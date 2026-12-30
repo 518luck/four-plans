@@ -127,6 +127,7 @@ function grepLines(
 
 export async function prepareFileTools(
   db: Pick<D1Database, "prepare">,
+  bucket: R2Bucket,
   sessionId: string | undefined,
   pending: PendingFile[],
   catalog: AiChatTool[],
@@ -179,7 +180,7 @@ export async function prepareFileTools(
         const file =
           current ??
           (sessionId && args.path
-            ? await readAttachment(db, sessionId, args.path)
+            ? await readAttachment(db, bucket, sessionId, args.path)
             : null);
         if (!file) throw new HttpError(400, "当前会话中没有该附件");
         const kind = fileKind(file.name);
@@ -196,7 +197,7 @@ export async function prepareFileTools(
           const page = args.page ?? 1;
           const image = current
             ? current.images?.[page - 1]
-            : await readImage(db, sessionId!, args.path!, page);
+            : await readImage(db, bucket, sessionId!, args.path!, page);
           if (!image) throw new HttpError(400, "附件页码超出范围");
           return {
             content: [

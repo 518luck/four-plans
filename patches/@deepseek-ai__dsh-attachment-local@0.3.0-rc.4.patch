@@ -26,7 +26,7 @@ diff --git a/lib/index.js b/lib/index.js
 @@ -599,3 +601,3 @@
  	try {
 -		data = new Uint8Array(await readFile(normalizedImagePath(root, ref), { signal }));
-+		data = io ? io.read(sha256) : new Uint8Array(await readFile(normalizedImagePath(root, ref), { signal }));
++		data = io ? await io.read(sha256) : new Uint8Array(await readFile(normalizedImagePath(root, ref), { signal }));
  	} catch (error) {
 @@ -681,3 +683,3 @@
  */
@@ -70,7 +70,7 @@ diff --git a/lib/index.js b/lib/index.js
 +async function readCached(path, target, expectedAlpha, signal, io) {
  	try {
 -		const data = new Uint8Array(await readFile(path, { signal }));
-+		const data = io ? io.read(path) : new Uint8Array(await readFile(path, { signal }));
++		const data = io ? await io.read(path) : new Uint8Array(await readFile(path, { signal }));
  		if (data.byteLength > target.maxImageBytes) return void 0;
 @@ -888,3 +891,3 @@
  */
@@ -145,8 +145,8 @@ diff --git a/lib/types/index.d.ts b/lib/types/index.d.ts
 +export declare function useImageCodec(codec: unknown): void;
  export interface Config {
 +    io?: {
-+        read(key: string): Uint8Array;
-+        chunks(key: string, name?: string): Iterable<Uint8Array>;
++        read(key: string): Promise<Uint8Array>;
++        chunks(key: string, name?: string): AsyncIterable<Uint8Array>;
 +        put(key: string, data: Uint8Array, owner?: string, name?: string): Promise<void>;
 +        putStream(data: AsyncIterable<Uint8Array>, signal: AbortSignal | undefined, hash: { update(chunk: Uint8Array): void; digest(encoding: "hex"): string }, name: string): Promise<{ sha256: string; bytes: number }>;
 +    };

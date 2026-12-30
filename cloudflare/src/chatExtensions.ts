@@ -37,6 +37,7 @@ function personalityExtension(settings: MascotChatSettings) {
 export function chatExtensions(
   db: Pick<D1Database, "prepare" | "batch">,
   {
+    bucket,
     discussionOnly,
     now,
     space,
@@ -55,6 +56,7 @@ export function chatExtensions(
     boardTurn,
     onCreatePlan,
   }: {
+    bucket: R2Bucket;
     discussionOnly?: boolean;
     now: Date;
     space: AiChatSpace;
@@ -101,11 +103,20 @@ export function chatExtensions(
   // Keep declaration order stable when the model's input window is tight.
   if (files && (files.length || sessionId))
     sources.push(({ inputBudget }) =>
-      prepareFileTools(db, sessionId, files, tools, inputBudget, imageInput),
+      prepareFileTools(
+        db,
+        bucket,
+        sessionId,
+        files,
+        tools,
+        inputBudget,
+        imageInput,
+      ),
     );
   sources.push(({ inputBudget }) =>
     prepareChatSkills(
       db,
+      bucket,
       inputBudget,
       imageInput,
       includeProductSkill,

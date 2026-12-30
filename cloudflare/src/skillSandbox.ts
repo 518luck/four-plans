@@ -14,6 +14,7 @@ import { upstreamDetails, upstreamError } from "./upstream";
 import { logger, redactLogText } from "../../shared/logger";
 
 export type SkillExecution = {
+  bucket: R2Bucket;
   sandbox: NonNullable<Env["SKILL_SANDBOX"]>;
   artifacts: Artifact[];
 };
@@ -264,7 +265,14 @@ export function runSkillTool(
           : (scratch.get(name) ??
             execution.artifacts.find((f) => f.name === name));
         const selected =
-          local ?? (await artifactInput(db, sessionId, name, messageId));
+          local ??
+          (await artifactInput(
+            db,
+            execution.bucket,
+            sessionId,
+            name,
+            messageId,
+          ));
         if ("messageId" in selected)
           sources.push({ name, messageId: selected.messageId });
         const { data } = selected;

@@ -19,6 +19,7 @@ import { SessionDatabase } from "./persistence";
 export async function createSessionHost(
   storage: DurableObjectStorage,
   database: D1Database,
+  bucket: R2Bucket,
   isFinished: (sessionId: string, requestId: string) => Promise<boolean>,
 ) {
   const ctx = new Context();
@@ -35,7 +36,7 @@ export async function createSessionHost(
       ctx,
       storage,
     );
-    const uploads = await installUploads(ctx, storage);
+    const uploads = await installUploads(ctx, storage, bucket);
     const index = await installSessionQuery(ctx, storage);
     await installController(ctx, path);
     const browser = installBrowserEvents(ctx);

@@ -38,9 +38,10 @@ export const imageLimits = {
 export async function installUploads(
   ctx: Context,
   storage: DurableObjectStorage,
+  bucket: R2Bucket,
 ) {
   const originals = new Originals(storage.sql);
-  const io = new AttachmentObjects(storage);
+  const io = new AttachmentObjects(storage, bucket);
   new LocalAttachmentStore(ctx, {
     io,
     ...imageLimits,

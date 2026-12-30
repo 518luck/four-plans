@@ -378,7 +378,7 @@ async function completedOpening(db: DB, requestId: string, content: string) {
   return { session, userMessage, assistantMessage };
 }
 
-type ChatSource = { database: D1Database } & (
+type ChatSource = { database: D1Database; bucket: R2Bucket } & (
   | {
       sessionToken: string;
       sandbox?: Env["SKILL_SANDBOX"];
@@ -626,9 +626,12 @@ export async function prepareAiChatMessage(
   const includeProductSkill =
     includeContext && "sessionToken" in source && !source.side;
   const extensions = chatExtensions(db, {
+    bucket: source.bucket,
     discussionOnly,
     includeProductSkill,
-    skillExecution: sandbox ? { sandbox, artifacts } : undefined,
+    skillExecution: sandbox
+      ? { sandbox, artifacts, bucket: source.bucket }
+      : undefined,
     boardTurn,
     onCreatePlan:
       "sessionToken" in source && allowCreate
@@ -879,8 +882,13 @@ export async function prepareAiChatMessage(
         )
         .bind(id, requestId),
     );
-    writes.push(...saveMessages, ...saveAttachments(db, userMessage.id, files));
-    writes.push(...saveArtifacts(db, replyId, artifacts));
+    writes.push(...saveMessages);
+    writes.push(
+      ...(await saveAttachments(db, source.bucket, userMessage.id, files)),
+    );
+    writes.push(
+      ...(await saveArtifacts(db, source.bucket, replyId, artifacts)),
+    );
     if (boardTurn?.tag)
       writes.push(insertTag(db, boardTurn.tag, userMessage.id));
     if (newPlan) writes.push(insertTask(db, newPlan, userMessage.id));

@@ -36,7 +36,7 @@ skillRoutes.post("/", async (c) => {
     ["name", "description", "instructions"],
     maxBytes,
   );
-  return c.json(await createAiChatSkill(c.var.db, body), 201);
+  return c.json(await createAiChatSkill(c.var.db, c.env.FILES, body), 201);
 });
 
 skillRoutes.put("/", async (c) => {
@@ -45,7 +45,7 @@ skillRoutes.put("/", async (c) => {
     ["markdown", "files", "originalName"],
     maxBytes + 2 * SKILL_PACKAGE_MAX_BYTES,
   );
-  return c.json(await importAiChatSkill(c.var.db, body));
+  return c.json(await importAiChatSkill(c.var.db, c.env.FILES, body));
 });
 
 skillRoutes.get("/discover", async (c) => {
@@ -77,6 +77,10 @@ skillRoutes.get("/builtin", (c) =>
 
 skillRoutes.get("/package", async (c) => {
   const query = new URL(c.req.url).searchParams;
-  const skill = await getSkillPackage(c.var.db, query.get("name") ?? "");
+  const skill = await getSkillPackage(
+    c.var.db,
+    c.env.FILES,
+    query.get("name") ?? "",
+  );
   return query.has("download") ? downloadSkill(skill) : c.json(skill);
 });

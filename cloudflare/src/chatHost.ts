@@ -1,3 +1,4 @@
+import { sweepFiles } from "./chatFiles";
 import { Hono } from "hono";
 import {
   cancelAiChatSend,
@@ -50,6 +51,7 @@ export class ChatHost {
     return (this.host ??= createSessionHost(
       this.ctx.storage,
       this.env.DB,
+      this.env.FILES,
       (session, id) => this.receipts.finished(session, id),
     ).catch((error) => {
       this.host = undefined;
@@ -96,6 +98,11 @@ const missing = () => new HttpError(404, "生成任务不存在", "not_found");
 routes.onError(apiErrorResponse);
 routes.notFound(() => {
   throw missing();
+});
+routes.post("/maintain-files", async (c) => {
+  const host = await c.env.sessions();
+  await host.uploads.io.maintain();
+  return empty();
 });
 routes.post("/scheduled-send", (c) => directResponse(c.env, c.req.raw, true));
 routes.post("/revoke", async (c) => {
@@ -186,6 +193,12 @@ chat.delete("/sessions/:id{[a-f0-9]{24}}", async (c) => {
     branches.remove(session);
     await host.remove(session);
     receipts.remove(session);
+    c.env.ctx.waitUntil(
+      Promise.all([
+        host.uploads.io.sweep(),
+        sweepFiles(c.env.db, c.env.env.FILES),
+      ]),
+    );
     return empty();
   } finally {
     writers.delete(session);

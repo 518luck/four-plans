@@ -1,3 +1,4 @@
+import { storeFile, fileBytes, type FileRef } from "./chatFiles";
 import type { AgentTool } from "./agent/messages";
 import {
   isModelInvocable,
@@ -58,21 +59,36 @@ export async function setAiChatSkillEnabled(
   return skillSummary(row);
 }
 
-export function createAiChatSkill(db: DB, body: Record<string, unknown>) {
+export function createAiChatSkill(
+  db: DB,
+  bucket: R2Bucket,
+  body: Record<string, unknown>,
+) {
   const metadata = stringify({
     name: text(body.name).trim().normalize("NFKC"),
     description: text(body.description).trim(),
   });
   const markdown = `---\n${metadata}---\n${text(body.instructions)}`;
-  return saveSkill(db, markdown, [], null);
+  return saveSkill(db, bucket, markdown, [], null);
 }
 
-export function importAiChatSkill(db: DB, body: Record<string, unknown>) {
-  return saveSkill(db, text(body.markdown), body.files, body.originalName);
+export function importAiChatSkill(
+  db: DB,
+  bucket: R2Bucket,
+  body: Record<string, unknown>,
+) {
+  return saveSkill(
+    db,
+    bucket,
+    text(body.markdown),
+    body.files,
+    body.originalName,
+  );
 }
 
 async function saveSkill(
   db: DB,
+  bucket: R2Bucket,
   markdown: string,
   inputFiles: unknown,
   originalName: unknown,
@@ -145,10 +161,19 @@ async function saveSkill(
     statements.push(
       db
         .prepare(
-          `INSERT INTO ai_chat_skill_files(user_id,name,path,base64)
-           SELECT 1,?,?,? WHERE changes()=1`,
+          `INSERT INTO ai_chat_skill_files(user_id,name,path,base64,object_key)
+           SELECT 1,?,?,'',? WHERE changes()=1`,
         )
-        .bind(name, path, base64),
+        .bind(
+          name,
+          path,
+          await storeFile(
+            db,
+            bucket,
+            "skill_files",
+            Uint8Array.fromBase64(base64),
+          ),
+        ),
     );
 
   const results = await db.batch<SkillRow>(statements);
@@ -165,7 +190,12 @@ async function saveSkill(
   throw new HttpError(409, "同名技能已存在，请换一个名称", "skill_exists");
 }
 
-async function readPackage(db: DB, name: string, enabledOnly: boolean) {
+async function readPackage(
+  db: DB,
+  bucket: R2Bucket,
+  name: string,
+  enabledOnly: boolean,
+) {
   const [main, resources] = await db.batch([
     db
       .prepare(
@@ -174,7 +204,7 @@ async function readPackage(db: DB, name: string, enabledOnly: boolean) {
       .bind(name, Number(enabledOnly)),
     db
       .prepare(
-        "SELECT path,base64 FROM ai_chat_skill_files WHERE user_id=1 AND name=? ORDER BY path",
+        "SELECT path,base64,object_key FROM ai_chat_skill_files WHERE user_id=1 AND name=? ORDER BY path",
       )
       .bind(name),
   ]);
@@ -183,12 +213,21 @@ async function readPackage(db: DB, name: string, enabledOnly: boolean) {
   if (!markdown) throw new HttpError(404, "找不到这项技能", "not_found");
   return {
     markdown,
-    files: resources.results as SkillFile[],
+    files: await Promise.all(
+      (resources.results as (SkillFile & FileRef)[]).map(
+        async ({ path, base64, object_key }) => ({
+          path,
+          base64: object_key
+            ? (await fileBytes(bucket, object_key)).toBase64()
+            : base64,
+        }),
+      ),
+    ),
   };
 }
 
-export async function getSkillPackage(db: DB, name: string) {
-  const pack = await readPackage(db, name, false);
+export async function getSkillPackage(db: DB, bucket: R2Bucket, name: string) {
+  const pack = await readPackage(db, bucket, name, false);
   return { ...parseSkillMarkdown(pack.markdown), ...pack };
 }
 
@@ -212,10 +251,15 @@ function resource({ path, base64 }: SkillFile): SkillManifestResource {
   return { path, content: base64, encoding: "base64" };
 }
 
-async function activate(db: DB, name: string, builtin: boolean) {
+async function activate(
+  db: DB,
+  bucket: R2Bucket,
+  name: string,
+  builtin: boolean,
+) {
   const pack = builtin
     ? officePackage(name)
-    : await readPackage(db, name, true);
+    : await readPackage(db, bucket, name, true);
   const parsed = parseSkill(pack.markdown);
   if (!parsed.ok) throw parsed.error;
   if (!isModelInvocable(parsed.value))
@@ -284,6 +328,7 @@ function skillPage(text: string, offset: number, budget: number) {
 
 export async function prepareChatSkills(
   db: DB,
+  bucket: R2Bucket,
   inputBudget: number,
   imageInput: boolean,
   includeProductSkill: boolean,
@@ -372,7 +417,8 @@ export async function prepareChatSkills(
         };
       }
       const loaded =
-        active.get(name) ?? (await activate(db, name, builtins.has(name)));
+        active.get(name) ??
+        (await activate(db, bucket, name, builtins.has(name)));
       if (active.has(name) && !builtins.has(name))
         await requireEnabled(db, name);
       let instructions = loaded.instructions;

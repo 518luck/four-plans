@@ -40,7 +40,12 @@ chatRoutes.on(["POST", "GET", "DELETE"], ["/runs", "/runs/*"], (c) =>
 );
 
 chatRoutes.get("/artifacts/:id/:name?", (c) =>
-  downloadArtifact(c.var.db, c.req.param("id"), c.req.param("name")),
+  downloadArtifact(
+    c.var.db,
+    c.env.FILES,
+    c.req.param("id"),
+    c.req.param("name"),
+  ),
 );
 
 chatRoutes.get("/artifacts/:id/:name/versions", async (c) =>
@@ -53,6 +58,7 @@ chatRoutes.get(
   (c) =>
     downloadArtifact(
       c.var.db,
+      c.env.FILES,
       c.req.param("id"),
       c.req.param("name"),
       Number(c.req.param("version")),
@@ -60,7 +66,7 @@ chatRoutes.get(
 );
 chatRoutes.put("/artifacts/:id/:name", async (c) => {
   const { id, name } = c.req.param();
-  await updateArtifact(c.var.db, id, name, c.req.raw);
+  await updateArtifact(c.var.db, c.env.FILES, id, name, c.req.raw);
   return c.body(null, 204);
 });
 
@@ -81,8 +87,11 @@ chatRoutes.on(
     const { id, path, page } = c.req.param();
     const sessionId =
       id === "mascot" ? await mascotSessionId(beijingDate(now)) : id;
-    if (!page) return c.json(await readAttachment(db, sessionId, path));
-    return imageResponse(await readImage(db, sessionId, path, Number(page)));
+    if (!page)
+      return c.json(await readAttachment(db, c.env.FILES, sessionId, path));
+    return imageResponse(
+      await readImage(db, c.env.FILES, sessionId, path, Number(page)),
+    );
   },
 );
 

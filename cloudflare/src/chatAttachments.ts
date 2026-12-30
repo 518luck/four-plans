@@ -1,3 +1,4 @@
+import { storeFile, fileBytes, withBase64, type FileRef } from "./chatFiles";
 import type {
   FileAttachmentRef,
   ImageMediaType,
@@ -69,35 +70,54 @@ export function fileInfo({
   return { path, name, lines, size, pages };
 }
 
-export function saveAttachments(
+export async function saveAttachments(
   db: DB,
+  bucket: R2Bucket,
   messageId: string,
   files: PendingFile[],
 ) {
-  return files.flatMap((file) => [
-    db
-      .prepare(
-        `INSERT INTO ai_chat_attachments(path,message_id,name,lines,size,content,pages)
-      SELECT ?,id,?,?,?,?,? FROM ai_chat_messages WHERE id=?`,
-      )
-      .bind(
-        file.path,
-        file.name,
-        file.lines,
-        file.size,
-        file.text,
-        file.pages,
-        messageId,
-      ),
-    ...(file.images ?? []).map((image, i) =>
+  const writes: D1PreparedStatement[] = [];
+  for (const file of files) {
+    const key = await storeFile(
+      db,
+      bucket,
+      "attachments",
+      new TextEncoder().encode(file.text),
+    );
+    writes.push(
       db
         .prepare(
-          `INSERT INTO ai_chat_attachment_images(path,page,mime_type,data)
-      SELECT path,?,?,? FROM ai_chat_attachments WHERE path=? AND message_id=?`,
+          `INSERT INTO ai_chat_attachments(path,message_id,name,lines,size,content,pages,object_key)
+      SELECT ?,id,?,?,?,'',?,? FROM ai_chat_messages WHERE id=?`,
         )
-        .bind(i + 1, image.mimeType, image.data, file.path, messageId),
-    ),
-  ]);
+        .bind(
+          file.path,
+          file.name,
+          file.lines,
+          file.size,
+          file.pages,
+          key,
+          messageId,
+        ),
+    );
+    for (const [i, image] of (file.images ?? []).entries()) {
+      const imageKey = await storeFile(
+        db,
+        bucket,
+        "attachment_images",
+        Uint8Array.fromBase64(image.data),
+      );
+      writes.push(
+        db
+          .prepare(
+            `INSERT INTO ai_chat_attachment_images(path,page,mime_type,data,object_key)
+      SELECT path,?,?,'',? FROM ai_chat_attachments WHERE path=? AND message_id=?`,
+          )
+          .bind(i + 1, image.mimeType, imageKey, file.path, messageId),
+      );
+    }
+  }
+  return writes;
 }
 
 const fromFiles = `FROM ai_chat_attachments AS file
@@ -121,31 +141,44 @@ export async function listAttachments(
 }
 const matchFile =
   "WHERE session.user_id=1 AND msg.session_id=? AND file.path=?";
-export async function readAttachment(db: DB, sessionId: string, path: string) {
+export async function readAttachment(
+  db: DB,
+  bucket: R2Bucket,
+  sessionId: string,
+  path: string,
+) {
   const file = await db
-    .prepare(`SELECT file.name,file.content AS text ${fromFiles} ${matchFile}`)
+    .prepare(
+      `SELECT file.name,file.object_key,file.content AS text ${fromFiles} ${matchFile}`,
+    )
     .bind(sessionId, path)
-    .first<ChatFile>();
+    .first<ChatFile & FileRef>();
   if (!file) throw new HttpError(404, "当前会话中没有该附件", "not_found");
-  return file;
+  return {
+    name: file.name,
+    text: file.object_key
+      ? new TextDecoder().decode(await fileBytes(bucket, file.object_key))
+      : file.text,
+  };
 }
 
 export async function readImage(
   db: DB,
+  bucket: R2Bucket,
   sessionId: string,
   path: string,
   page: number,
 ) {
   const image = await db
     .prepare(
-      `SELECT img.mime_type AS mimeType,img.data ${fromFiles}
+      `SELECT img.mime_type AS mimeType,img.object_key,img.data ${fromFiles}
     JOIN ai_chat_attachment_images img ON img.path=file.path ${matchFile} AND img.page=?`,
     )
     .bind(sessionId, path, page)
-    .first<StoredImage>();
+    .first<StoredImage & FileRef>();
   if (!image)
     throw new HttpError(404, "当前会话中没有该图片或页码", "not_found");
-  return image;
+  return withBase64(bucket, image);
 }
 
 export function imageResponse(image: StoredImage) {

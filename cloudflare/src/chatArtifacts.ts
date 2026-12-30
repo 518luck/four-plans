@@ -1,3 +1,5 @@
+import { Buffer } from "node:buffer";
+import { storeFile, fileBytes, type FileRef } from "./chatFiles";
 import { unzipSync, zipSync } from "fflate";
 import {
   AI_CHAT_SKILL_FILE_MAX_BYTES,
@@ -20,14 +22,32 @@ export function artifactLinks(id: string, files: Artifact[]) {
   return "\n\n" + links.join(" · ");
 }
 
-export function saveArtifacts(db: DB, id: string, files: Artifact[]) {
-  return files.map(({ name, data }) =>
-    db
-      .prepare(
-        "INSERT INTO ai_chat_artifacts(message_id,name,data) SELECT id,?,? FROM ai_chat_messages WHERE id=? AND role='assistant'",
-      )
-      .bind(name, data, id),
-  );
+export async function saveArtifacts(
+  db: DB,
+  bucket: R2Bucket,
+  id: string,
+  files: Artifact[],
+) {
+  const writes: D1PreparedStatement[] = [];
+  for (const { name, data } of files) {
+    const key = await storeFile(db, bucket, "artifacts", data);
+    writes.push(
+      db
+        .prepare(
+          "INSERT INTO ai_chat_artifacts(message_id,name,data,object_key,byte_size) SELECT id,?,X'',?,? FROM ai_chat_messages WHERE id=? AND role='assistant'",
+        )
+        .bind(name, key, data.length, id),
+    );
+  }
+  return writes;
+}
+async function artifactBytes(
+  bucket: R2Bucket,
+  row: FileRef & { data: number[] },
+) {
+  return row.object_key
+    ? fileBytes(bucket, row.object_key)
+    : new Uint8Array(row.data);
 }
 
 export async function artifactHistory(db: DB, id: string, name: string) {
@@ -43,6 +63,7 @@ export async function artifactHistory(db: DB, id: string, name: string) {
 }
 export async function downloadArtifact(
   db: DB,
+  bucket: R2Bucket,
   id: string,
   name?: string,
   version?: number,
@@ -51,7 +72,7 @@ export async function downloadArtifact(
     version !== undefined ? "ai_chat_artifact_versions" : "ai_chat_artifacts";
   const { results } = await db
     .prepare(
-      `SELECT a.name,a.data FROM ${table} a
+      `SELECT a.name,a.object_key,a.data FROM ${table} a
     JOIN ai_chat_messages m ON m.id=a.message_id
     JOIN ai_chat_sessions s ON s.id=m.session_id
     WHERE s.user_id=1 AND a.message_id=? AND (? IS NULL OR a.name=?) ${version !== undefined ? "AND a.id=?" : ""} ORDER BY a.name`,
@@ -62,14 +83,18 @@ export async function downloadArtifact(
       name ?? null,
       ...(version === undefined ? [] : [version]),
     )
-    .all<{ name: string; data: number[] }>();
+    .all<FileRef & { name: string; data: number[] }>();
   if (!results.length)
     throw new HttpError(404, "文件不存在或会话已删除", "not_found");
   const bytes = name
-    ? new Uint8Array(results[0].data)
+    ? await artifactBytes(bucket, results[0])
     : zipSync(
         Object.fromEntries(
-          results.map((f) => [f.name, new Uint8Array(f.data)]),
+          await Promise.all(
+            results.map(
+              async (f) => [f.name, await artifactBytes(bucket, f)] as const,
+            ),
+          ),
         ),
         { level: 0 },
       );
@@ -87,6 +112,7 @@ export async function downloadArtifact(
 
 export async function updateArtifact(
   db: DB,
+  bucket: R2Bucket,
   id: string,
   name: string,
   request: Request,
@@ -111,18 +137,28 @@ export async function updateArtifact(
     throw new HttpError(400, "文件损坏，无法保存");
   }
   if (required.size) throw new HttpError(400, "文件格式与原文件不符");
+  const current = await db
+    .prepare(
+      `SELECT a.data,a.object_key FROM ai_chat_artifacts a JOIN ai_chat_messages m ON m.id=a.message_id JOIN ai_chat_sessions s ON s.id=m.session_id
+  WHERE a.message_id=? AND a.name=? AND s.user_id=1 AND m.role='assistant'`,
+    )
+    .bind(id, name)
+    .first<FileRef & { data: number[] }>();
+  if (!current) throw new HttpError(404, "文件不存在或会话已删除", "not_found");
+  if (Buffer.from(bytes).equals(await artifactBytes(bucket, current))) return;
+  const key = await storeFile(db, bucket, "artifacts", bytes);
   const result = await db
     .prepare(
-      `UPDATE ai_chat_artifacts SET data=?1
+      `UPDATE ai_chat_artifacts SET data=X'',object_key=?1,byte_size=?5,revision=revision+1
      WHERE message_id=?2 AND name=?3 AND EXISTS (
        SELECT 1 FROM ai_chat_messages m JOIN ai_chat_sessions s ON s.id=m.session_id
        WHERE m.id=?2 AND s.user_id=1 AND m.role='assistant'
      ) AND (
-       SELECT coalesce(sum(length(data)),0) FROM ai_chat_artifacts
+       SELECT coalesce(sum(coalesce(byte_size,length(data))),0) FROM ai_chat_artifacts
        WHERE message_id=?2 AND name<>?3
      ) <= ?4`,
     )
-    .bind(bytes, id, name, SKILL_PACKAGE_MAX_BYTES - bytes.length)
+    .bind(key, id, name, SKILL_PACKAGE_MAX_BYTES - bytes.length, bytes.length)
     .run();
   if (!result.meta.changes) {
     const file = await db
@@ -153,6 +189,7 @@ export async function recentArtifacts(db: DB, sessionId: string) {
 // Fetch at tool execution time, so a manual save since the last turn is visible.
 export async function artifactInput(
   db: DB,
+  bucket: R2Bucket,
   sessionId: string | undefined,
   name: string,
   messageId?: string,
@@ -161,11 +198,11 @@ export async function artifactInput(
     sessionId &&
     (await db
       .prepare(
-        `SELECT a.data,a.message_id AS messageId ${sessionFiles} AND a.name=? AND (? IS NULL OR a.message_id=?)
+        `SELECT a.object_key,a.data,a.message_id AS messageId ${sessionFiles} AND a.name=? AND (? IS NULL OR a.message_id=?)
      ${newestFirst} LIMIT 1`,
       )
       .bind(sessionId, name, messageId ?? null, messageId ?? null)
-      .first<{ data: number[]; messageId: string }>());
+      .first<FileRef & { data: number[]; messageId: string }>());
   if (!file) throw new HttpError(400, "当前会话找不到交付文件：" + name);
-  return { data: new Uint8Array(file.data), messageId: file.messageId };
+  return { data: await artifactBytes(bucket, file), messageId: file.messageId };
 }

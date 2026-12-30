@@ -42,6 +42,7 @@ function createOptions() {
     compatibilityDate: "2026-10-01",
     compatibilityFlags: ["enable_request_signal"],
     durableObjects: { CHAT_RUNS: { className: "ChatRuns", useSQLite: true } },
+    r2Buckets: ["FILES"],
     d1Databases: { DB: "fixture" },
     bindings: {
       BOOTSTRAP_TOKEN: "fixture-init-key",

@@ -27,6 +27,7 @@
     "LOCAL_CHAT_KEEPALIVE": true,
   },
   "durable_objects": { "bindings": [{ "name": "CHAT_RUNS", "class_name": "ChatRuns" }] },
+  "r2_buckets": [{ "binding": "FILES", "bucket_name": "four-plans-files" }],
   "d1_databases": [
     {
       "binding": "DB",
@@ -56,6 +57,7 @@
         "PUBLIC_ORIGIN": "https://four-plans.zhangluck598.workers.dev",
       },
       "durable_objects": { "bindings": [{ "name": "CHAT_RUNS", "class_name": "ChatRuns" }] },
+      "r2_buckets": [{ "binding": "FILES", "bucket_name": "four-plans-files" }],
       "d1_databases": [
         {
           "binding": "DB",

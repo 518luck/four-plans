@@ -1,3 +1,4 @@
+import { maintainFiles } from "./chatFiles";
 import { logger } from "../../shared/logger";
 import { Hono } from "hono";
 import { syncAlmanac } from "./almanac";
@@ -119,7 +120,11 @@ export default {
     response.headers.set("Referrer-Policy", "same-origin");
     return response;
   },
-  async scheduled(controller: ScheduledController, env: Env): Promise<void> {
+  async scheduled(
+    controller: ScheduledController,
+    env: Env,
+    ctx: ExecutionContext,
+  ): Promise<void> {
     const { cron } = controller;
     try {
       if (cron === "17 20 * * *") return await syncAlmanac(env);
@@ -128,6 +133,8 @@ export default {
         await syncHealthNews(env.DB, now);
         return;
       }
+      if (new Date(controller.scheduledTime).getUTCMinutes() % 5 === 0)
+        ctx.waitUntil(maintainFiles(env));
       await runScheduledTasks(env.DB, now, env.CHAT_RUNS);
     } catch (error) {
       const fields = httpErrorFields(error);
@@ -138,5 +145,5 @@ export default {
   },
 } satisfies ExportedHandler<Env>;
 
-// The deployed Durable Object namespace owns DSH logs and original files.
+// The deployed Durable Object namespace owns DSH logs and original file references.
 export { ChatHost as ChatRuns } from "./chatHost";

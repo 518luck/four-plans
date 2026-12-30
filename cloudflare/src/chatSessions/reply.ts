@@ -103,6 +103,7 @@ async function accept(
         account.now,
         {
           database: account.env.DB,
+          bucket: account.env.FILES,
           sessionToken,
           sandbox: account.env.SKILL_SANDBOX,
           side,

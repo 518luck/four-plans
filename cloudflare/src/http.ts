@@ -8,6 +8,7 @@ export interface Env {
   CHAT_RUNS: DurableObjectNamespace;
   LOCAL_CHAT_KEEPALIVE?: boolean;
   DB: D1Database;
+  FILES: R2Bucket;
   ASSETS: Fetcher;
   BROWSER: BrowserRun;
   PUBLIC_ORIGIN: string;

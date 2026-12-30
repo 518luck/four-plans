@@ -2254,6 +2254,18 @@ test("原文件随请求流式入库，重复发送不重复生成，跨会话�
   const file = await get(id);
   assert.equal(file.status, 200);
   assert.deepEqual(new Uint8Array(await file.arrayBuffer()), raw);
+  const bucket = await f.mf.getR2Bucket("FILES");
+  const originals = await bucket.list({ prefix: "originals/" });
+  const uploaded = await Promise.all(
+    originals.objects.map(async ({ key }) => (await bucket.get(key)).text()),
+  );
+  assert.ok(uploaded.includes("真实原文\r\n"));
+  const saved = await f.db
+    .prepare("SELECT content,object_key FROM ai_chat_attachments WHERE path=?")
+    .bind(path)
+    .first();
+  assert.equal(saved.content, "");
+  assert.equal(await (await bucket.get(saved.object_key)).text(), "提取的内容");
   assert.equal((await get("1".repeat(24))).status, 404);
   assert.equal((await f.send("DELETE", base)).status, 204);
   assert.equal((await get(id)).status, 404);

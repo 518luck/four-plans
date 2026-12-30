@@ -34,6 +34,25 @@ function fixture(t) {
       }),
     }),
   };
+  const objects = new Map();
+  const FILES = {
+    async put(key, data) {
+      objects.set(key, new Uint8Array(data));
+    },
+    async get(key) {
+      const data = objects.get(key);
+      return data
+        ? {
+            size: data.length,
+            body: new Response(data).body,
+            arrayBuffer: async () => data.slice().buffer,
+          }
+        : null;
+    },
+    async delete(keys) {
+      for (const key of keys) objects.delete(key);
+    },
+  };
   const storage = {
     kv: memoryKv(),
     sql: {
@@ -72,10 +91,11 @@ function fixture(t) {
   });
   return {
     db,
+    objects,
     storage,
     async restart() {
       await host?.dispose();
-      host = await new ChatHost({ storage }, { DB }).sessions();
+      host = await new ChatHost({ storage }, { DB, FILES }).sessions();
       return host;
     },
   };
@@ -599,8 +619,11 @@ test("DSH 上传中断、失败和关闭不发布回执，分块内容去重并�
     { code: "session/not-found" },
   );
   const ref = await attachments.saveFile({ data: bytes, name: "more.txt" });
-  assert.equal(f.db.prepare("SELECT count(*) n FROM dsh_chunks").get().n, 2);
-  f.db.exec("UPDATE dsh_chunks SET data=zeroblob(length(data)) WHERE seq=1");
+  assert.equal(f.db.prepare("SELECT count(*) n FROM dsh_chunks").get().n, 0);
+  const { object_key } = f.db
+    .prepare("SELECT object_key FROM dsh_r2 WHERE key=?")
+    .get(ref.attachmentId.slice(7));
+  f.objects.get(object_key).fill(0, 65536);
   await assert.rejects(attachments.saveFile({ data: bytes }), {
     code: "ATTACHMENT_CORRUPT",
   });
@@ -1229,4 +1252,28 @@ test("恢复队列仅移除同会话确认终止的请求，未知请求保持�
   } finally {
     await next.close();
   }
+});
+
+test("原件迁移先校验 R2 再释放旧分块，校验失败仍能读取旧数据", async (t) => {
+  const f = fixture(t);
+  const host = await f.restart();
+  const io = host.uploads.io;
+  f.db.exec(
+    "INSERT INTO dsh_objects VALUES('legacy','sha256:legacy',3); INSERT INTO dsh_chunks VALUES('legacy',0,X'010203'); INSERT INTO dsh_attachment_refs VALUES('parent','sha256:legacy')",
+  );
+  const expected = new Uint8Array([1, 2, 3]);
+  assert.deepEqual(await io.read("legacy"), expected);
+  const put = f.objects.set.bind(f.objects);
+  f.objects.set = (key) => put(key, new Uint8Array(3));
+  await assert.rejects(io.maintain(), /校验失败/);
+  assert.deepEqual(await io.read("legacy"), expected);
+  f.objects.set = put;
+  await io.maintain();
+  assert.equal(f.db.prepare("SELECT count(*) n FROM dsh_chunks").get().n, 0);
+  const next = await f.restart();
+  assert.deepEqual(await next.uploads.io.read("legacy"), expected);
+  next.uploads.io.remove("parent");
+  f.db.exec("UPDATE dsh_r2_gc SET due=0");
+  await next.uploads.io.sweep();
+  assert.equal(f.objects.size, 0);
 });

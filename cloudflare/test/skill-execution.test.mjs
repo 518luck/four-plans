@@ -487,13 +487,18 @@ test("standalone remote failures and incomplete or oversized replies never publi
 test("Word、Excel 编辑保存后单文件及 ZIP 读取新版，拒绝格式错误、只读和新增文件", async (t) => {
   const job = run("原件", "执行单.docx");
   job.args.outputs = ["执行单.docx", "预算.xlsx", "介绍.pptx", "手册.pdf"];
-  const { f, assistantMessage, session } = await setup(t, [activate, job], {
-    migrationCount: 69,
-  });
+  const { f, assistantMessage, session } = await setup(t, [activate, job]);
   const url = "/api/chat/artifacts/" + assistantMessage.id;
   const doc = url + "/" + encodeURIComponent("执行单.docx");
   assert.equal(await (await f.send("GET", doc)).text(), "原件");
-  await f.migrateTo();
+  const bucket = await f.mf.getR2Bucket("FILES");
+  const stored = await f.db
+    .prepare("SELECT object_key,length(data) AS len,byte_size FROM ai_chat_artifacts WHERE message_id=? AND name=?")
+    .bind(assistantMessage.id, "执行单.docx")
+    .first();
+  assert.equal(stored.len, 0);
+  assert.equal(stored.byte_size, Buffer.byteLength("原件"));
+  assert.equal(await (await bucket.get(stored.object_key)).text(), "原件");
   assert.deepEqual(await (await f.send("GET", doc + "/versions")).json(), []);
   const main = "/api/chat/sessions/" + session.id;
   const overview = await (await f.send("GET", main + "/overview")).json();
@@ -577,7 +582,7 @@ test("替换交付文件按同一条回复的新总量限制 6 MB，超限保留
   });
   for (let i = 0; i < 6; i++) {
     await f.db
-      .prepare("INSERT INTO ai_chat_artifacts VALUES(?,?,zeroblob(?))")
+      .prepare("INSERT INTO ai_chat_artifacts(message_id,name,data) VALUES(?,?,zeroblob(?))")
       .bind(id, i + ".png", 1048576 - (i ? 0 : bytes.length - 1))
       .run();
   }

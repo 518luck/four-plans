@@ -138,11 +138,12 @@ export async function directResponse(
   const database = account.env.DB;
   const source =
     scheduledTask !== undefined
-      ? { scheduledTask, database }
+      ? { scheduledTask, database, bucket: account.env.FILES }
       : {
           sessionToken: cookieToken(request),
           sandbox: account.env.SKILL_SANDBOX,
           database,
+          bucket: account.env.FILES,
           reserveDaily: (today: string) => {
             if (session === today) return;
             account.reserve(today);
