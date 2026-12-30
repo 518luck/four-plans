@@ -43,7 +43,12 @@ export default function WorkspaceBreadcrumb({
           <Fragment key={label}>
             <BreadcrumbItem>
               {onClick ? (
-                <Button variant="ghost" size="sm" onClick={onClick}>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  className="breadcrumb-link"
+                  onClick={onClick}
+                >
                   {label}
                 </Button>
               ) : (

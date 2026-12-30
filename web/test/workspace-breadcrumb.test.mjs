@@ -78,7 +78,9 @@ test("面包屑的感知范围可点击返回", () => {
       onOpenOverview: () => {},
     }),
   );
-  fireEvent.click(view.getByRole("button", { name: "感知范围" }));
+  const link = view.getByRole("button", { name: "感知范围" });
+  assert.ok(link.classList.contains("breadcrumb-link"));
+  fireEvent.click(link);
   assert.equal(closed, 1);
   view.unmount();
 });

@@ -1350,6 +1350,10 @@
   font-size: inherit;
 }
 
+.ai-chat-topbar .breadcrumb .breadcrumb-link {
+  font-weight: inherit;
+}
+
 @media (width > 900px) {
   .ai-chat-topbar {
     padding-inline-start: var(--workspace-header-start);
