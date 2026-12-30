@@ -121,19 +121,39 @@
   position: relative;
 }
 .ai-chat-main:has(.chat-summary-aside[data-presentation="docked"]) {
-  flex-direction: row;
+  /*
+   * The card floats over the panel gutter, as DSH's Session panel does: the
+   * chat keeps its full width so the scrollbar stays at the right edge, while
+   * the transcript and composer move into the space left of the card.
+   */
+  --summary-reserve: 348px;
+  --summary-column: min(
+    var(--chat-width),
+    calc(100% - var(--summary-reserve) - 2 * var(--workspace-gutter))
+  );
+  --summary-column-left: max(
+    var(--workspace-gutter),
+    calc((100% - var(--summary-reserve) - var(--chat-width)) / 2)
+  );
+  --summary-gutter: max(
+    calc((100% + var(--summary-reserve) - var(--chat-width)) / 2),
+    calc(var(--summary-reserve) + var(--workspace-gutter))
+  );
+  --summary-width: clamp(300px, calc(var(--summary-gutter) - 48px), 360px);
 }
 .ai-chat-main:has(.chat-summary-aside[data-presentation="docked"])
-  .ai-chat-stage {
-  min-width: 0;
+  :is(.ai-chat-thread, .ai-chat-compose-area) {
+  width: var(--summary-column);
+  margin-inline: var(--summary-column-left) auto;
 }
 .chat-summary-aside {
+  position: absolute;
+  top: 12px;
+  right: 8px;
+  z-index: 6;
   box-sizing: border-box;
-  flex: none;
-  align-self: flex-start;
-  width: 320px;
+  width: var(--summary-width, 320px);
   max-height: calc(100% - 24px);
-  margin: 12px 8px 0 0;
   padding: 6px 8px;
   overflow-y: auto;
   overscroll-behavior: contain;
@@ -148,10 +168,6 @@
     0 6px 20px rgb(0 0 0 / 8%);
 }
 .chat-summary-aside[data-presentation="overlay"] {
-  position: absolute;
-  top: 12px;
-  right: 8px;
-  z-index: 6;
   width: min(320px, calc(100% - 16px));
   box-shadow:
     0 0 0 1px color-mix(in srgb, var(--foreground) 8%, transparent),
