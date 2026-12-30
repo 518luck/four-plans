@@ -1395,9 +1395,7 @@ test("DSH 无回复失败只保存尝试和错误，下一轮仍能恢复", asyn
 });
 
 test("DSH SessionQuery 在 Worker 内检索生成中和已完成的消息", async (t) => {
-  const { f, release, calls } = await recorded(t, {
-    queryWorker: true,
-  });
+  const { f, release, calls } = await setup(t, { queryWorker: true });
   const { session } = await json(f, "POST", runs, start(a));
   await prefix(f, a);
   async function inspect(text) {
@@ -1750,7 +1748,7 @@ async function inspectAgent(f, id, method = "GET", selections) {
 }
 
 test("DSH AgentDefaultModel 顺序保存，失败不阻塞后续写入，临时选型不污染默认配置", async (t) => {
-  const { f, release, calls } = await recorded(t, { queryWorker: true });
+  const { f, release, calls } = await setup(t, { queryWorker: true });
   const selection = {
     provider: "fixture",
     model: "deepseek-v4-flash",
@@ -1879,7 +1877,7 @@ async function inspectWorkspace(f, id, action) {
 }
 
 test("DSH WorkspaceRegistry 后台任务校验活动状态，跨请求和重建保留归属，删除后清除登记", async (t) => {
-  const { f, release, calls } = await recorded(t, { queryWorker: true });
+  const { f, release, calls } = await setup(t, { queryWorker: true });
   const { session } = await json(f, "POST", runs, start(a));
   await prefix(f, a);
   const live = await inspectWorkspace(f, session.id, "archive");
@@ -1918,7 +1916,7 @@ test("DSH WorkspaceRegistry 后台任务校验活动状态，跨请求和重建�
 });
 
 test("DSH WorkspaceRegistry 显式停止并归档会中断生成且保留已收到的片段", async (t) => {
-  const { f, release, calls } = await recorded(t, { queryWorker: true });
+  const { f, release, calls } = await setup(t, { queryWorker: true });
   const { session } = await json(f, "POST", runs, start(a));
   await prefix(f, a);
   const stopped = await inspectWorkspace(f, session.id, "stop");
@@ -1935,7 +1933,7 @@ test(
   "DSH Session Controller 在生成中重连可见已输出内容，网关停止后仅保留前缀",
   { timeout: 10000 },
   async (t) => {
-    const { f, release, calls } = await recorded(t, { queryWorker: true });
+    const { f, release, calls } = await setup(t, { queryWorker: true });
     const { session } = await json(f, "POST", runs, start(a));
     await prefix(f, a);
     async function inspect(method = "GET") {
