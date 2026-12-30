@@ -382,16 +382,18 @@ export async function updateChatTool(
       canonicalJson(defaults.parameters)
     )
       next.parameters = result.definition.parameters;
-    const patch = JSON.stringify({
-      [name]: Object.keys(next).length ? next : null,
-    });
+    // 整体替换这一项。合并补丁会留下已删除的参数，还会把 Schema 中的 null 当作删除。
+    const value = Object.keys(next).length ? { [name]: next } : {};
     await db
       .prepare(
-        `INSERT INTO settings(key, value, updated_at) VALUES ('chat_tool_definitions', json_patch('{}', ?), ?)
-         ON CONFLICT(key) DO UPDATE SET value = json_patch(settings.value, ?),
+        `INSERT INTO settings(key, value, updated_at) VALUES ('chat_tool_definitions', ?1, ?2)
+         ON CONFLICT(key) DO UPDATE SET value = CASE
+           WHEN json_type(excluded.value, ?3) IS NULL THEN json_remove(settings.value, ?3)
+           ELSE json_set(settings.value, ?3, json_extract(excluded.value, ?3))
+         END,
          updated_at = excluded.updated_at`,
       )
-      .bind(patch, stamp, patch)
+      .bind(JSON.stringify(value), stamp, `$.${name}`)
       .run();
     return listChatTools(db);
   }

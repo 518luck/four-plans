@@ -893,6 +893,28 @@ test("工具函数定义可保存并在下一条消息生效，恢复默认后�
   assert.equal(requests[1].messages.at(-1).role, "tool");
   assert.match(requests[1].messages.at(-1).content, /今日 \/ 三天任务/);
 
+  // 再次保存时只保留新的参数定义，覆盖原有的必填字段，名称和说明恢复默认。
+  const parameters = {
+    type: "object",
+    properties: { query: { type: ["string", "null"], default: null } },
+  };
+  await json(f, "PATCH", toolsPath, {
+    name: "read_plans",
+    label: before.label,
+    description: before.description,
+    parameters,
+  });
+  const edited = byName((await json(f, "GET", toolsPath)).tools, "read_plans");
+  assert.deepEqual(edited.parameters, parameters);
+  assert.equal(edited.label, before.label);
+  assert.equal(edited.description, before.description);
+  await json(f, "POST", sendPath, { ...binding, content: "检查新定义" });
+  const changed = requests
+    .at(-1)
+    .tools.find((tool) => tool.function.name === "read_plans").function;
+  assert.deepEqual(changed.parameters, parameters);
+  assert.equal(changed.description, before.description);
+
   const reset = byName(
     (
       await json(f, "PATCH", toolsPath, {
