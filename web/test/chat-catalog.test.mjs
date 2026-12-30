@@ -799,12 +799,22 @@ test("感知范围展示全局共用项和各页面关联，日记、长期记�
           options,
           query,
           onSave() {},
-          onClose() {},
         }),
       ),
     );
   const settings = detail("");
   assert.equal(settings.querySelector("h1").textContent, "计划总览");
+  assert.ok(settings.querySelector("h1").classList.contains("sr-only"));
+  assert.equal(settings.querySelector("header"), null);
+  assert.equal(settings.querySelector('[aria-label="返回感知范围"]'), null);
+  assert.doesNotMatch(markup(settings), /本页另选|全局共用 \d+ 项/);
+  const toolbar = settings.querySelector(".perception-toolbar");
+  assert.ok(toolbar.querySelector(".perception-filters"));
+  const actions = toolbar.querySelector(".perception-toolbar-actions");
+  assert.ok(actions.querySelector('[aria-label="能力类别"]'));
+  const actionText = actions.textContent;
+  assert.ok(actionText.indexOf("全部类别") < actionText.indexOf("仅用全局"));
+  assert.ok(actionText.indexOf("仅用全局") < actionText.indexOf("保存配置"));
   assert.equal(settings.querySelector('[role="dialog"]'), null);
   const option = (name) =>
     settings.querySelector(`[role="checkbox"][aria-label="${name}"]`);

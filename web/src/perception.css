@@ -260,32 +260,19 @@
   background: currentColor;
 }
 
-.perception-editor-heading {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto;
-  align-items: center;
-  gap: 10px;
-  padding-bottom: 10px;
-  background: var(--background);
-}
-@container chat-main (height > 470px) {
-  .perception-editor-heading {
-    position: sticky;
-    top: 0;
-    z-index: 2;
-    padding-top: 8px;
-  }
-}
-.perception-editor-actions,
-.perception-toolbar {
+.perception-toolbar,
+.perception-toolbar-actions {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
   gap: 8px;
 }
 .perception-toolbar {
-  margin: 18px 0;
+  margin: 0 0 18px;
   justify-content: space-between;
+}
+.perception-toolbar-actions {
+  justify-content: flex-end;
 }
 .perception-filters span {
   font-size: 12px;
@@ -351,13 +338,6 @@
     padding-inline: 2px;
     font-size: 13px;
     gap: 4px;
-  }
-  .perception-editor-heading {
-    grid-template-columns: auto minmax(0, 1fr);
-  }
-  .perception-editor-actions {
-    grid-column: 1 / -1;
-    justify-content: space-between;
   }
   .perception-filters button {
     padding-inline: 6px;

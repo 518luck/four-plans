@@ -1,4 +1,4 @@
-import { useRef } from "react";
+import { useEffect, useRef } from "react";
 import type {
   PerceptionScope,
   PerceptionScopes,
@@ -60,12 +60,17 @@ export default function MascotContextPanel({
 }) {
   const preferences = useChatCatalog(visible, loadPreferences, onUnauthorized);
   const returnButton = useRef<HTMLButtonElement | null>(null);
-  if (!visible && !editing) return null;
-
-  function closeEditor() {
-    onEdit(null);
+  const wasEditing = useRef(false);
+  useEffect(() => {
+    if (editing) {
+      wasEditing.current = true;
+      return;
+    }
+    if (!wasEditing.current) return;
+    wasEditing.current = false;
     requestAnimationFrame(() => returnButton.current?.focus());
-  }
+  }, [editing]);
+  if (!visible && !editing) return null;
 
   const { items, setItems } = preferences;
   const failed = [preferences, catalog, skillCatalog, mcpCatalog].find(
@@ -93,7 +98,7 @@ export default function MascotContextPanel({
         body: jsonBody({ scope, items: selected }),
       });
       setItems(saved);
-      closeEditor();
+      onEdit(null);
     } catch (error) {
       if (error instanceof ApiError && error.status === 401) onUnauthorized();
       throw error;
@@ -139,7 +144,6 @@ export default function MascotContextPanel({
           options={options}
           query={detailQuery}
           onSave={save}
-          onClose={closeEditor}
         />
       )}
     </>

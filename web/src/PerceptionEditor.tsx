@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef, useState } from "react";
-import { ArrowLeft, Check } from "lucide-react";
+import { Check } from "lucide-react";
 import {
   perceptionScopeName,
   type PerceptionScope,
@@ -27,19 +27,16 @@ export default function PerceptionEditor({
   options,
   query,
   onSave,
-  onClose,
 }: {
   scope: PerceptionScope;
   scopes: PerceptionScopes;
   options: PerceptionOption[];
   query: string;
   onSave: (scope: PerceptionScope, items: string[]) => Promise<void>;
-  onClose: () => void;
 }) {
   const global = scope === "global";
   const common = new Set(global ? [] : scopes.global);
   const [draft, setDraft] = useState(() => new Set(scopes[scope] ?? []));
-  const localCount = [...draft].filter((id) => !common.has(id)).length;
   const [filter, setFilter] = useState("all");
   const [status, setStatus] = useState("all");
   const [saving, setSaving] = useState(false);
@@ -94,50 +91,14 @@ export default function PerceptionEditor({
       aria-labelledby="perception-detail-title"
       className="perception-editor"
     >
-      <header className="perception-editor-heading">
-        <Button
-          size="icon-sm"
-          variant="outline"
-          aria-label="返回感知范围"
-          title="返回感知范围"
-          disabled={saving}
-          onClick={onClose}
-        >
-          <ArrowLeft aria-hidden="true" />
-        </Button>
-        <h1
-          id="perception-detail-title"
-          className="text-xl font-semibold outline-none wrap-anywhere"
-          tabIndex={-1}
-          ref={title}
-        >
-          {perceptionScopeName(scope)}
-        </h1>
-        <div className="perception-editor-actions">
-          <Button
-            size="sm"
-            variant="ghost"
-            disabled={saving || !draft.size}
-            onClick={() => setDraft(new Set())}
-          >
-            {global ? "清空选择" : "仅用全局"}
-          </Button>
-          <Button size="sm" disabled={saving} onClick={() => void submit()}>
-            <Check data-icon="inline-start" aria-hidden="true" />
-            {saving ? "正在保存…" : "保存配置"}
-          </Button>
-        </div>
-        {error && (
-          <p role="alert" className="col-span-full text-sm text-destructive">
-            {error}
-          </p>
-        )}
-      </header>
-      <p className="text-[13px] text-muted-foreground">
-        {global
-          ? `已选 ${draft.size} 项，保存后所有页面共用。这里的勾选只影响展示。`
-          : `全局共用 ${common.size} 项，本页另选 ${localCount} 项。共用项请在全局感知中修改。`}
-      </p>
+      <h1
+        id="perception-detail-title"
+        className="sr-only"
+        tabIndex={-1}
+        ref={title}
+      >
+        {perceptionScopeName(scope)}
+      </h1>
       <div className="perception-toolbar">
         <ToggleGroup
           aria-label="勾选状态"
@@ -159,15 +120,34 @@ export default function PerceptionEditor({
             未选 <span>{total - selected}</span>
           </ToggleGroupItem>
         </ToggleGroup>
-        <SelectField
-          aria-label="能力类别"
-          size="sm"
-          items={categories}
-          value={filter}
-          onValueChange={setFilter}
-          className="w-fit"
-        />
+        <div className="perception-toolbar-actions">
+          <SelectField
+            aria-label="能力类别"
+            size="sm"
+            items={categories}
+            value={filter}
+            onValueChange={setFilter}
+            className="w-fit"
+          />
+          <Button
+            size="sm"
+            variant="ghost"
+            disabled={saving || !draft.size}
+            onClick={() => setDraft(new Set())}
+          >
+            {global ? "清空选择" : "仅用全局"}
+          </Button>
+          <Button size="sm" disabled={saving} onClick={() => void submit()}>
+            <Check data-icon="inline-start" aria-hidden="true" />
+            {saving ? "正在保存…" : "保存配置"}
+          </Button>
+        </div>
       </div>
+      {error && (
+        <p role="alert" className="mb-4 text-sm text-destructive">
+          {error}
+        </p>
+      )}
       <div>
         {!groups.size && (
           <p
