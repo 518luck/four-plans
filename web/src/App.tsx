@@ -1438,12 +1438,19 @@ export default function App() {
         <header className="page-header workspace-header">
           <WorkspaceBreadcrumb
             page={pageTitle}
-            parent={
-              parentView === "health"
-                ? "健康"
-                : navigation.find(([key]) => key === parentView)?.[1]
+            trail={
+              parentView
+                ? [
+                    {
+                      label:
+                        parentView === "health"
+                          ? "健康"
+                          : navigation.find(([key]) => key === parentView)![1],
+                      onClick: () => navigate(parentView),
+                    },
+                  ]
+                : []
             }
-            onOpenParent={parentView && (() => navigate(parentView))}
             onOpenOverview={resetView}
           />
           {(view === "blog" || view === "diary") && (

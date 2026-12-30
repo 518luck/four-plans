@@ -205,6 +205,8 @@ test("更多按所选页面展示分组和横向标签，Agent 循环无需搜�
         visible: true,
         tab,
         onTabChange: () => {},
+        editingScope: null,
+        onEditingScopeChange: () => {},
         config: { roles: [], settings: null },
         schedule: { revision: 0 },
       }),

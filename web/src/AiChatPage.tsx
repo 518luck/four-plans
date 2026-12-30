@@ -117,6 +117,10 @@ import ChatSidebar from "./ChatSidebar";
 import SidebarTopAction from "./SidebarTopAction";
 import WorkspaceBreadcrumb from "./WorkspaceBreadcrumb";
 import { chatMoreTabName, type ChatMoreTab } from "./chatMoreTabs";
+import {
+  perceptionScopeCrumb,
+  type PerceptionScope,
+} from "../../shared/perception";
 import type { ProductPage } from "../../shared/productContext";
 import { DeferredSection, LoadFailure } from "./LazySection";
 import PageLoading from "./PageLoading";
@@ -510,6 +514,8 @@ export default function AiChatPage({
     return () => observer.disconnect();
   }, [traceVisible]);
   const [moreTab, setMoreTab] = useState<ChatMoreTab>();
+  const [moreEditingScope, setMoreEditingScope] =
+    useState<PerceptionScope | null>(null);
   const [scheduledTaskId, setScheduledTaskId] = useState<string>();
   const [scheduleRevision, setScheduleRevision] = useState(0);
   const [roleSpace, setRoleSpace] = useState<AiChatSpace>("chat");
@@ -1963,6 +1969,26 @@ export default function AiChatPage({
     "assistant-config": "助手配置",
     more: "更多",
   };
+  const moreBreadcrumb =
+    section === "more" && moreTab
+      ? {
+          page:
+            moreTab === "context" && moreEditingScope
+              ? perceptionScopeCrumb(moreEditingScope)
+              : chatMoreTabName(moreTab),
+          trail: [
+            { label: "更多" },
+            ...(moreTab === "context" && moreEditingScope
+              ? [
+                  {
+                    label: chatMoreTabName(moreTab),
+                    onClick: () => setMoreEditingScope(null),
+                  },
+                ]
+              : []),
+          ],
+        }
+      : { page: pageLabel[section], trail: [] };
   const assistantLinks = ["mascot", "diary", "assistant-config"] as const;
 
   return (
@@ -1980,12 +2006,8 @@ export default function AiChatPage({
       />
       <header ref={setChatToolbar} className="ai-chat-topbar workspace-header">
         <WorkspaceBreadcrumb
-          page={
-            section === "more" && moreTab
-              ? chatMoreTabName(moreTab)
-              : pageLabel[section]
-          }
-          parent={section === "more" && moreTab ? "更多" : undefined}
+          page={moreBreadcrumb.page}
+          trail={moreBreadcrumb.trail}
           onOpenOverview={() => {
             if (canLeaveChat()) onOpenOverview();
           }}
@@ -2164,6 +2186,8 @@ export default function AiChatPage({
                 tab={moreTab}
                 reminders={reminders}
                 onTabChange={setMoreTab}
+                editingScope={moreEditingScope}
+                onEditingScopeChange={setMoreEditingScope}
                 config={config}
                 mascotName={mascotName}
                 schedule={{

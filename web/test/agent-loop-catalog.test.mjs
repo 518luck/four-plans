@@ -16,6 +16,8 @@ function openLoop(responses) {
     createElement(ChatMorePanel, {
       visible: true,
       tab: "agent-loop",
+      editingScope: null,
+      onEditingScopeChange: () => {},
       config: { roles: [], settings: null },
       schedule: { revision: 0 },
       onUnauthorized: vi.fn(),

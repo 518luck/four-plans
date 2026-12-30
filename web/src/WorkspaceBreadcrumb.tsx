@@ -1,3 +1,4 @@
+import { Fragment } from "react";
 import { Button } from "@/components/ui/button";
 import {
   Breadcrumb,
@@ -7,15 +8,18 @@ import {
   BreadcrumbSeparator,
 } from "@/components/ui/breadcrumb";
 
+export type BreadcrumbTrailItem = {
+  label: string;
+  onClick?: () => void;
+};
+
 export default function WorkspaceBreadcrumb({
   page,
-  parent,
-  onOpenParent,
+  trail = [],
   onOpenOverview,
 }: {
   page: string;
-  parent?: string;
-  onOpenParent?: () => void;
+  trail?: BreadcrumbTrailItem[];
   onOpenOverview: () => void;
 }) {
   return (
@@ -29,26 +33,26 @@ export default function WorkspaceBreadcrumb({
             aria-label="四格计划，返回计划总览"
           >
             <img src="/favicon.svg" alt="" width={18} height={18} />
-            <span className={parent ? "max-[360px]:sr-only" : undefined}>
+            <span className={trail.length ? "max-[360px]:sr-only" : undefined}>
               四格计划
             </span>
           </Button>
         </BreadcrumbItem>
         <BreadcrumbSeparator />
-        {parent && (
-          <>
+        {trail.map(({ label, onClick }) => (
+          <Fragment key={label}>
             <BreadcrumbItem>
-              {onOpenParent ? (
-                <Button variant="ghost" size="sm" onClick={onOpenParent}>
-                  {parent}
+              {onClick ? (
+                <Button variant="ghost" size="sm" onClick={onClick}>
+                  {label}
                 </Button>
               ) : (
-                <span className="breadcrumb-parent">{parent}</span>
+                <span className="breadcrumb-parent">{label}</span>
               )}
             </BreadcrumbItem>
             <BreadcrumbSeparator />
-          </>
-        )}
+          </Fragment>
+        ))}
         <BreadcrumbItem>
           <BreadcrumbPage>{page}</BreadcrumbPage>
         </BreadcrumbItem>

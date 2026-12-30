@@ -1,10 +1,10 @@
 import { useLayoutEffect, useRef, useState } from "react";
 import { ArrowLeft, Check } from "lucide-react";
-import type {
-  PerceptionScope,
-  PerceptionScopes,
+import {
+  perceptionScopeName,
+  type PerceptionScope,
+  type PerceptionScopes,
 } from "../../shared/perception";
-import { productPages } from "../../shared/productContext";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Label } from "@/components/ui/label";
@@ -111,7 +111,7 @@ export default function PerceptionEditor({
           tabIndex={-1}
           ref={title}
         >
-          {global ? "全局感知" : productPages[scope]}
+          {perceptionScopeName(scope)}
         </h1>
         <div className="perception-editor-actions">
           <Button

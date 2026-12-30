@@ -47,6 +47,8 @@ export default function ChatMorePanel({
   visible,
   tab,
   onTabChange,
+  editingScope,
+  onEditingScopeChange,
   config,
   reminders,
   mascotName,
@@ -58,6 +60,8 @@ export default function ChatMorePanel({
   visible: boolean;
   tab: ChatMoreTab;
   onTabChange: (tab: ChatMoreTab) => void;
+  editingScope: PerceptionScope | null;
+  onEditingScopeChange: (scope: PerceptionScope | null) => void;
   config: MascotSettingsState;
   reminders: ReminderExtensionState;
   mascotName: string;
@@ -98,9 +102,6 @@ export default function ChatMorePanel({
     onUnauthorized,
   );
   const [marketOpen, setMarketOpen] = useState(false);
-  const [editingScope, setEditingScope] = useState<PerceptionScope | null>(
-    null,
-  );
   const searchKey = tab === "context" && editingScope ? "contextDetail" : tab;
   const searchInput = useRef<HTMLInputElement>(null);
   const [searches, setSearches] = useState({
@@ -251,7 +252,7 @@ export default function ChatMorePanel({
             editing={editingScope}
             detailQuery={searches.contextDetail}
             onEdit={(scope) => {
-              setEditingScope(scope);
+              onEditingScopeChange(scope);
               setSearches((current) => ({ ...current, contextDetail: "" }));
             }}
             onUnauthorized={onUnauthorized}
