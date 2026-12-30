@@ -565,7 +565,7 @@ test("计划总览确认卡区分同名任务，已执行或跨日的卡片不�
   assert.doesNotMatch(expired, /确认执行/);
 });
 
-test("固定工具显示在工具表格中，标记为固定工具且不提供开关", () => {
+test("固定工具显示在工具表格中，开关保持开启且不能关闭", () => {
   const items = [
     {
       name: "read_plans",
@@ -611,15 +611,18 @@ test("固定工具显示在工具表格中，标记为固定工具且不提供�
       row.children[0].textContent,
       row.children[1].textContent,
       row.children[2].textContent,
-      row.children[5].textContent,
     ]),
     [
-      ["读取技能", "load_skill", "固定工具", "固定工具"],
-      ["运行技能", "run_skill", "固定工具", "固定工具"],
+      ["读取技能", "load_skill", "固定工具"],
+      ["运行技能", "run_skill", "固定工具"],
     ],
   );
   rows.forEach((row) => {
-    assert.equal(row.querySelector('[role="switch"]'), null);
+    const control = row.querySelector('[role="switch"]');
+    assert.ok(control);
+    assert.equal(control.getAttribute("aria-checked"), "true");
+    assert.equal(control.getAttribute("aria-disabled"), "true");
+    assert.match(control.getAttribute("aria-label"), /固定工具，不可关闭/);
     assert.equal(row.querySelectorAll("td").length, 6);
   });
   assert.deepEqual(

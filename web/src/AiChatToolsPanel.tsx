@@ -603,7 +603,7 @@ const sections = {
     category: "工具",
     title: "内置工具",
     intro:
-      "点击工具行查看说明和配置，开关自动保存。固定工具由系统提供，没有开关。",
+      "点击工具行查看说明和配置，开关自动保存。固定工具由系统提供，开关保持开启且不能关闭。",
   },
   extensions: {
     category: "扩展",
@@ -725,7 +725,15 @@ export default function AiChatToolsPanel({
   }
 
   function toggle({ name, label, mode, extension, fixed }: AiChatTool) {
-    if (fixed) return <Badge variant="secondary">固定工具</Badge>;
+    if (fixed)
+      return (
+        <Switch
+          aria-label={`${label}（固定工具，不可关闭）`}
+          aria-describedby={`${headingId}-${name}`}
+          checked
+          disabled
+        />
+      );
     if (alwaysEnabled(name)) return <Badge variant="secondary">始终启用</Badge>;
     const enabledMode = extension ? "auto" : "on_demand";
     return (
