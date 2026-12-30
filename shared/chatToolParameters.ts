@@ -110,10 +110,10 @@ export function historySources(plans: boolean, personal: boolean) {
   ];
 }
 
-export const loadSkillParameters = {
+export const skillParameters = {
   type: "object",
   properties: {
-    name: { type: "string", description: "目录中的技能名称" },
+    name: { type: "string", description: "技能目录中的精确名称" },
     offset: {
       type: "integer",
       minimum: 0,
@@ -121,7 +121,7 @@ export const loadSkillParameters = {
     },
     path: {
       type: "string",
-      description: "可选的包内相对路径，省略时读取 SKILL.md",
+      description: "可选，读取包内参考文件；省略时加载 SKILL.md 指令",
     },
   },
   required: ["name"],
@@ -142,7 +142,7 @@ export const runSkillParameters = {
     name: {
       type: "string",
       description:
-        "如需挂载已用 load_skill 读取的技能包，填写技能名。独立生成文件时省略或留空。",
+        "如需挂载已用 skill 加载过的技能包，填写技能名。独立生成文件时省略或留空。",
     },
     webUrl: {
       type: "string",

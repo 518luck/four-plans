@@ -21,7 +21,7 @@ const run = (records, state = "complete") => ({
 const user = row("user", 1, { text: "我的问题", source: "用户" });
 const system = row("system", 1, {
   prompt: "本轮角色",
-  tools: ["load_skill", "mcp__demo__lookup", "read_plans"],
+  tools: ["skill", "mcp__demo__lookup", "read_plans"],
 });
 const first = row("message", 1, {
   model: "测试模型",
@@ -56,7 +56,7 @@ const second = row("message", 2, {
   },
 });
 const skill = row("tool", 1, {
-  toolName: "load_skill",
+  toolName: "skill",
   skillName: "daily",
   args: '{"name":"daily","path":"docs/foo.md"}',
   callId: "one",
@@ -153,7 +153,7 @@ test("旧轮次、工具拒绝后重试、失败和中断均不推算输入、�
     run(
       [
         row("tool", 1, {
-          toolName: "load_skill",
+          toolName: "skill",
           args: '{"name":"截断',
           state: "failed",
         }),

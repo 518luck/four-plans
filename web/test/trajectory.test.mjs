@@ -515,7 +515,7 @@ test("长思考切到工具准备时结束活跃状态，技能名称保留在�
   send("m", "message", { thinking, preparingTool: true });
   assert.equal(trace.thoughts()[0].active, undefined);
   send("m", "message", { thinking, state: "complete" });
-  send("skill", "tool", { toolName: "load_skill", skillName: "office-docx" });
+  send("skill", "tool", { toolName: "skill", skillName: "office-docx" });
   assert.equal(trace.toolCalls().at(-1).skillName, "office-docx");
 });
 

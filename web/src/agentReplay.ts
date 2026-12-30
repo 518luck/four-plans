@@ -20,7 +20,11 @@ export const guardStates = {
 };
 
 export function callCategory(tool: TraceRecord) {
-  if (tool.toolName === "load_skill" || tool.toolName === "run_skill")
+  if (
+    tool.toolName === "skill" ||
+    tool.toolName === "load_skill" ||
+    tool.toolName === "run_skill"
+  )
     return "skill";
   return tool.toolName?.startsWith("mcp__") ? "mcp" : "tool";
 }
@@ -36,7 +40,9 @@ export function callLabel(tool: TraceRecord) {
   }
   const skill = tool.skillName || (typeof args?.name === "string" && args.name);
   const path = typeof args?.path === "string" ? args.path : "";
-  const target = skill || (name === "load_skill" ? "技能名未记录" : "");
+  const target =
+    skill ||
+    (name === "skill" || name === "load_skill" ? "技能名未记录" : "");
   return [name, target, path].filter(Boolean).join(" · ");
 }
 

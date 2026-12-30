@@ -27,7 +27,8 @@ import {
 } from "../../shared/contracts";
 import { messageTokens, toolReadLimits } from "./agent/context";
 import { boolean, HttpError, text } from "./domain";
-import { loadSkillParameters } from "../../shared/chatToolParameters";
+import { skillParameters } from "../../shared/chatToolParameters";
+import { renderSkillContent } from "@deepseek-ai/dsh-skill";
 
 type DB = Pick<D1Database, "prepare" | "batch">;
 type SkillRow = AiChatSkillMetadata & { enabled: number };
@@ -337,7 +338,7 @@ export async function prepareChatSkills(
   sessionId?: string,
 ) {
   const guide =
-    "以下是可用的 Agent Skills。根据名称和描述判断是否适用。先用 load_skill 读取指令，再按需用 path 读取包内资源。技能声明不授予额外工具权限。" +
+    "以下是可用的 Agent Skills。根据名称和描述判断是否适用。先用 skill 加载技能完整说明，需要包内参考文件时再传 path；长文按返回的 offset 续读。技能声明不授予额外工具权限。" +
     (execution
       ? "办公文件优先读取对应 office- 技能。用 run_skill 实际执行，挂载技能需带相同 name。用相对路径访问脚本。只报告成功交付的文件。涉及已有文件时必须先用 inputs 读取当前版本，不能按历史描述猜测内容。"
       : "脚本只读，不能执行。");
@@ -372,11 +373,11 @@ export async function prepareChatSkills(
   const available = new Set(catalog.map(({ name }) => name));
   const active = new Map<string, Awaited<ReturnType<typeof activate>>>();
   const tool: AgentTool = {
-    name: "load_skill",
-    label: "读取技能",
+    name: "skill",
+    label: "加载技能说明",
     description:
-      "读取技能说明或用 path 读取包内参考文件，长文按返回的 offset 续读或跳到指定章节。",
-    parameters: loadSkillParameters,
+      "加载技能完整说明，或用 path 读取包内参考文件，长文按返回的 offset 续读或跳到指定章节。",
+    parameters: skillParameters,
     execute: async (_id, args) => {
       const {
         name,
@@ -391,12 +392,33 @@ export async function prepareChatSkills(
         throw new HttpError(400, "请使用技能目录中的名称");
       if (typeof path !== "string")
         throw new HttpError(400, "请使用包内相对路径");
+      const main = path === "SKILL.md";
+      const rendered = (text: string) =>
+        renderSkillContent({
+          name,
+          provider: "four-plans",
+          resourceBase: {
+            kind: "opaque",
+            description:
+              name === productSkillName
+                ? "使用 skill 的 path 参数读取 references/ 下的章节，长文按 offset 续读。"
+                : execution
+                  ? "用 run_skill 的 name 参数挂载该技能包；参考文件也可用 skill 的 path 参数读取。"
+                  : "包内参考文件可用 skill 的 path 参数读取。",
+          },
+          content: text,
+        });
       if (name === productSkillName) {
-        const text = productFiles.get(path.replace(/^\.\//, ""));
+        const file = path.replace(/^\.\//, "");
+        const text = productFiles.get(file);
         if (!text) throw new HttpError(400, "找不到该文件，请核对包内相对路径");
+        const content = skillPage(text, offset, limits.page);
         return {
           content: [
-            { type: "text", text: skillPage(text, offset, limits.page) },
+            {
+              type: "text",
+              text: file === "SKILL.md" ? rendered(content) : content,
+            },
           ],
           details: undefined,
         };
@@ -434,12 +456,14 @@ export async function prepareChatSkills(
         instructions = file.content;
       }
       // Imported packages sometimes describe a previous, read-only installation.
-      if (execution && !builtins.has(name) && path === "SKILL.md")
+      if (execution && !builtins.has(name) && main)
         instructions += `\n\n【四格计划当前环境】本轮已启用 run_skill。使用此技能的脚本或模板时，每次调用都要传入 "name":"${name}"，否则沙盒中没有该技能的文件。用上面清单中的相对路径直接访问文件。技能中关于四格计划只能读取脚本的旧环境说明已过时。遵守用户本轮的执行范围，只报告实际运行结果。`;
       instructions = skillPage(instructions, offset, limits.page);
-      if (path === "SKILL.md") active.set(name, loaded);
+      if (main) active.set(name, loaded);
       return {
-        content: [{ type: "text", text: instructions }],
+        content: [
+          { type: "text", text: main ? rendered(instructions) : instructions },
+        ],
         details: undefined,
       };
     },
@@ -452,7 +476,7 @@ export async function prepareChatSkills(
           throw new HttpError(400, "四格计划内置技能仅供查阅，不能执行");
         const skill = active.get(name);
         if (!skill)
-          throw new HttpError(400, "请先用 load_skill 读取此技能的指令");
+          throw new HttpError(400, "请先用 skill 加载此技能的指令");
         if (!builtins.has(name)) await requireEnabled(db, name);
         return skill.pack;
       }),

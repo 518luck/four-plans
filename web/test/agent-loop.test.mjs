@@ -22,11 +22,11 @@ test("读手册先给目录，两次工具结果分别带回索引和计划章�
   assert.doesNotMatch(detail(), /references\/|重要程度/);
 
   for (const [node, text] of [
-    [/模型判断/, /load_skill\(.*name/],
+    [/模型判断/, /skill\(.*name/],
     [/执行工具/, /SKILL\.md/],
     [/接收结果/, /references\/plans\.md/],
     [/组装上下文/, /技能说明和章节索引/],
-    [/模型判断/, /load_skill\(.*path: "references\/plans.md"/],
+    [/模型判断/, /skill\(.*path: "references\/plans.md"/],
     [/执行工具/, /只读取指定章节/],
     [/接收结果/, /重要程度/],
     [/组装上下文/, /技能说明和章节索引.*计划章节/],
@@ -99,7 +99,7 @@ test("原理说明可核对项目和实际依赖中的关键片段", () => {
     [/查看源码 · 模型能看到/, /messages:[\s\S]*tools: tools\.map/],
     [
       /查看源码 · Skill/,
-      /SELECT name, description[\s\S]*load_skill[\s\S]*productFiles\.get[\s\S]*run_skill/,
+      /SELECT name, description[\s\S]*skill[\s\S]*productFiles\.get[\s\S]*run_skill/,
     ],
     [
       /查看源码 · 工具在哪/,

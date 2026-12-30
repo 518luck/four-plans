@@ -63,7 +63,7 @@ export const loopPoints: LoopPoint[] = [
     stage: "tools",
     label: "Skill 调用",
     detail:
-      "load_skill 读取 SKILL.md，指定 path 可再读参考文件。支持沙盒的普通聊天还可用 run_skill 执行代码，挂载技能前须在本轮读过它的指令。",
+      "skill 加载 SKILL.md，指定 path 可再读参考文件。支持沙盒的普通聊天还可用 run_skill 执行代码，挂载技能前须在本轮读过它的指令。",
   },
   {
     category: "mcp",
@@ -91,7 +91,7 @@ export const loopPoints: LoopPoint[] = [
     stage: "result",
     label: "Skill 内容",
     detail:
-      "load_skill 返回指令或参考文件，run_skill 返回执行结果。模型在下一次判断时才能使用这些内容。读取技能不会增加工具权限。",
+      "skill 返回带 skill_content 包装的指令或参考文件，run_skill 返回执行结果。模型在下一次判断时才能使用这些内容。读取技能不会增加工具权限。",
   },
   {
     category: "mcp",

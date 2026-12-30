@@ -15,7 +15,7 @@ export type ContextText = { instruction: string; text: string };
 // Compare the placeholder by identity. A tool can return the same words as data.
 const foldedSkillPage = {
   type: "text",
-  text: "已收起较早的技能内容，按需用 offset 读取。",
+  text: "已收起较早的技能内容，需要时再用 skill 加载。",
 } as const;
 
 export function inputContextCounts(messages: TurnMessage[]) {
@@ -161,7 +161,7 @@ export function prepareContext(
       if (
         i < messages.length - 1 &&
         message.role === "tool" &&
-        message.toolName === "load_skill" &&
+        (message.toolName === "skill" || message.toolName === "load_skill") &&
         !message.isError &&
         !message.images?.length &&
         message.content.every((block) => block.type === "text")

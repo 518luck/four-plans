@@ -239,7 +239,9 @@ export function createTrajectory(
     const tool = catalog.find((item) => item.name === toolName);
     const record = calls.get(toolCallId) ?? toolRecord(call);
     if (
-      (toolName === "load_skill" || toolName === "run_skill") &&
+      (toolName === "skill" ||
+        toolName === "load_skill" ||
+        toolName === "run_skill") &&
       typeof args?.name === "string"
     )
       record.skillName = args.name.trim().slice(0, 128);

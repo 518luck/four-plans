@@ -92,7 +92,7 @@ async function setup(
   assert.equal(reply.status, 200, await reply.clone().text());
   return { f, requests, ...(await reply.json()) };
 }
-const activate = { name: "load_skill", args: { name: "author" } };
+const activate = { name: "skill", args: { name: "author" } };
 
 test("四格计划内置技能只能按需查阅，不能作为执行包发送到沙盒", async (t) => {
   const name = "four-plans";
@@ -100,7 +100,7 @@ test("四格计划内置技能只能按需查阅，不能作为执行包发送�
   const { requests } = await setup(
     t,
     [
-      { name: "load_skill", args: { name } },
+      { name: "skill", args: { name } },
       { name: "run_skill", args: { name, outputs: ["manual.md"] } },
     ],
     {
@@ -213,7 +213,7 @@ test("skill execution requires activation, rejects traversal and never publishes
     run("outside", "../outside.md"),
     run("short"),
   ]);
-  assert.match(requests[1].messages.at(-1).content, /load_skill/);
+  assert.match(requests[1].messages.at(-1).content, /skill/);
   assert.match(requests[3].messages.at(-1).content, /Validation failed/);
   assert.doesNotMatch(assistantMessage.content, /artifacts/);
   assert.equal(
@@ -244,7 +244,7 @@ test("without installed skills a standalone job can generate and convert files, 
   );
   const names = requests[0].tools.map((t) => t.function.name);
   assert.ok(names.includes("run_skill"));
-  assert.ok(names.includes("load_skill"));
+  assert.ok(names.includes("skill"));
   assert.doesNotMatch(
     JSON.stringify(requests[0]),
     /scripts\/office|Creating with pptxgenjs/,
@@ -375,7 +375,7 @@ test("a skill can opt out of model activation and execution", async (t) => {
     { frontmatter: "disable-model-invocation: true\n" },
   );
   assert.match(requests[1].messages.at(-1).content, /禁止模型自主调用/);
-  assert.match(requests[2].messages.at(-1).content, /请先用 load_skill/);
+  assert.match(requests[2].messages.at(-1).content, /请先用 skill/);
   assert.doesNotMatch(assistantMessage.content, /artifacts/);
 });
 
@@ -600,7 +600,7 @@ test("替换交付文件按同一条回复的新总量限制 6 MB，超限保留
 test("内置官方技能按需加载原包，包含校验资源和许可证", async (t) => {
   const sizes = { docx: 61, pptx: 58, xlsx: 53, pdf: 12 };
   const steps = Object.keys(sizes).flatMap((ext) => [
-    { name: "load_skill", args: { name: "office-" + ext } },
+    { name: "skill", args: { name: "office-" + ext } },
     {
       name: "run_skill",
       args: { name: "office-" + ext, commands: [["true"]], outputs: [] },
@@ -633,7 +633,7 @@ test("内置官方技能按需加载原包，包含校验资源和许可证", as
 });
 
 test("较小窗口只读 PPT 所需章节", async (t) => {
-  const steps = [{ name: "load_skill", args: { name: "office-pptx" } }];
+  const steps = [{ name: "skill", args: { name: "office-pptx" } }];
   const { f, requests, session } = await setup(t, steps, {
     contextWindow: 16384,
     install: false,
@@ -642,7 +642,7 @@ test("较小窗口只读 PPT 所需章节", async (t) => {
   assert.match(text, /offset=\d+/);
   const offset = Number(text.match(/(\d+) QA \(Required\)/)[1]);
   steps[requests.length] = {
-    name: "load_skill",
+    name: "skill",
     args: { name: "office-pptx", offset },
   };
   const res = await f.send("POST", "/api/chat/send", {
@@ -733,7 +733,7 @@ test("8K 连续翻阅 PPT 技能时可保留最新页与工具配对", async (t)
       if (prev.length) pages.push(last);
       if (prev.length && !offset) return;
       return {
-        name: "load_skill",
+        name: "skill",
         args: { name: "office-pptx", offset: offset || 0 },
       };
     },

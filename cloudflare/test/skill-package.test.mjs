@@ -188,7 +188,7 @@ test("renaming rewrites skill references in the submitted text files and ZIP onl
   const files = [
     ["agents/openai.yaml", prompt],
     ["references/notes.md", notes + "\n" + similar],
-    ["scripts/example.py", 'load_skill(name="report-pro")'],
+    ["scripts/example.py", 'skill(name="report-pro")'],
     ["assets/config.yaml", "skill: report-pro\n"],
     ["assets/zero.bin", "\0$report-pro"],
     ["assets/raw.bin", Buffer.from([255, ...Buffer.from("$report-pro")])],
@@ -235,7 +235,7 @@ test("renaming rewrites skill references in the submitted text files and ZIP onl
   );
   assert.equal(
     contents["scripts/example.py"].toString(),
-    'load_skill(name="周报")',
+    'skill(name="周报")',
   );
   assert.equal(contents["assets/config.yaml"].toString(), "skill: 周报\n");
   assert.equal(contents["notes.txt"].toString(), "草稿 $周报");
@@ -402,7 +402,7 @@ test("ZIP preview rejects invalid roots, paths, invalid metadata and oversized p
   assert.equal(root.name, "report");
 });
 
-test("load_skill discloses paths on activation, then reads only the selected text file of an enabled skill", async (t) => {
+test("skill discloses paths on activation, then reads only the selected text file of an enabled skill", async (t) => {
   const requests = [];
   let wanted;
   const f = await fixture(t, {
@@ -420,7 +420,7 @@ test("load_skill discloses paths on activation, then reads only the selected tex
                   id: "call_" + toolCount,
                   type: "function",
                   function: {
-                    name: "load_skill",
+                    name: "skill",
                     arguments: JSON.stringify({
                       name: "weekly",
                       path: toolCount === 0 ? undefined : wanted,

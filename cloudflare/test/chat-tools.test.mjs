@@ -120,7 +120,7 @@ test("built-in tools only read records on demand and disappear from the next tur
   await json(f, "GET", toolsPath, undefined, 401);
   await set("read_plans", "off", 401);
   await setup(f);
-  await set("load_skill", "off", 400);
+  await set("skill", "off", 400);
   await set("run_skill", "off", 400);
   await set("tool_summary", "off", 400);
   await set("read_plans", "invalid", 400);
@@ -145,7 +145,7 @@ test("built-in tools only read records on demand and disappear from the next tur
     ["compact_context", "auto"],
     ["watchdog", "auto"],
     ["tool_summary", "auto"],
-    ["load_skill", "on_demand"],
+    ["skill", "on_demand"],
     ["run_skill", "on_demand"],
   ]);
   const { tools } = await json(f, "GET", toolsPath);
@@ -166,11 +166,11 @@ test("built-in tools only read records on demand and disappear from the next tur
     ...Object.keys(boardTools),
   ]);
   assert.deepEqual(namesInGroup("attachments"), ["ls", "grep", "read"]);
-  assert.deepEqual(namesInGroup("fixed"), ["load_skill", "run_skill"]);
+  assert.deepEqual(namesInGroup("fixed"), ["skill", "run_skill"]);
   assert.deepEqual(
     tools.filter((tool) => tool.fixed).map(({ name, label }) => [name, label]),
     [
-      ["load_skill", "读取技能说明"],
+      ["skill", "加载技能说明"],
       ["run_skill", "运行沙盒任务"],
     ],
   );
@@ -185,7 +185,7 @@ test("built-in tools only read records on demand and disappear from the next tur
   const { session } = await send({ content: "你好" });
   assert.equal(requests.length, 1);
   assert.deepEqual(names(requests[0]), [
-    "load_skill",
+    "skill",
     "read_plans",
     "read_quit_summary",
   ]);
@@ -215,11 +215,11 @@ test("built-in tools only read records on demand and disappear from the next tur
     ["compact_context", "auto"],
     ["watchdog", "auto"],
     ["tool_summary", "auto"],
-    ["load_skill", "on_demand"],
+    ["skill", "on_demand"],
     ["run_skill", "on_demand"],
   ]);
   await send({ sessionId: session.id });
-  assert.deepEqual(names(requests[1]), ["load_skill", "read_plans"]);
+  assert.deepEqual(names(requests[1]), ["skill", "read_plans"]);
   assert.doesNotMatch(
     JSON.stringify(requests[1]),
     /准备项目说明|本轮无烟|read_quit_summary/,
@@ -232,7 +232,7 @@ test("built-in tools only read records on demand and disappear from the next tur
   await set("read_quit_summary", "on_demand");
   await send({ space: "mascot", includeContext: true });
   assert.deepEqual(names(requests[3]), [
-    "load_skill",
+    "skill",
     "read_quit_summary",
     "read_history",
   ]);
@@ -247,24 +247,24 @@ test("built-in tools only read records on demand and disappear from the next tur
   assert.doesNotMatch(JSON.stringify(requests[5]), /本轮无烟：|准备项目说明/);
 
   await send({ content: "纯文本" });
-  assert.deepEqual(names(requests[6]), ["load_skill", "read_quit_summary"]);
+  assert.deepEqual(names(requests[6]), ["skill", "read_quit_summary"]);
   assert.deepEqual(names(requests[7]), []);
   assert.doesNotMatch(
     JSON.stringify(requests[7]),
-    /本轮无烟：|准备项目说明|read_quit_summary|four-plans|load_skill/,
+    /本轮无烟：|准备项目说明|read_quit_summary|four-plans|skill/,
   );
   await set("read_quit_summary", "off");
   await send({ sessionId: session.id });
-  assert.deepEqual(names(requests[8]), ["load_skill"]);
+  assert.deepEqual(names(requests[8]), ["skill"]);
   const noRecords =
     /本轮无烟|准备项目说明|read_plans|read_quit_summary|查询个人记录|今日 \/ 三天任务/;
   assert.doesNotMatch(JSON.stringify(requests[8]), noRecords);
   await send({ space: "mascot", content: "你好" });
-  assert.deepEqual(names(requests[9]), ["load_skill", "read_history"]);
+  assert.deepEqual(names(requests[9]), ["skill", "read_history"]);
   assert.doesNotMatch(JSON.stringify(requests[9]), noRecords);
   await set("read_plans", "on_demand");
   await send({ sessionId: session.id, content: "你好" });
-  assert.deepEqual(names(requests[10]), ["load_skill", "read_plans"]);
+  assert.deepEqual(names(requests[10]), ["skill", "read_plans"]);
   assert.doesNotMatch(
     JSON.stringify(requests[10]),
     /准备项目说明|read_quit_summary/,
@@ -522,25 +522,25 @@ test("changing tools, MCP or skills never changes the other sources or the role"
   await changeSkill("daily-review", false);
   const first = await send();
   assert.deepEqual(first.tools, [
-    "load_skill",
     "mcp__notes__lookup",
     "read_plans",
+    "skill",
   ]);
   assert.match(first.system, /weekly-review/);
   assert.doesNotMatch(first.system, /daily-review/);
   await changeSkill("weekly-review", false);
   const second = await send();
   assert.deepEqual(second.tools, [
-    "load_skill",
     "mcp__notes__lookup",
     "read_plans",
+    "skill",
   ]);
   assert.match(second.system, /"name":"four-plans"/);
   assert.doesNotMatch(second.system, /weekly-review|daily-review/);
   await configure(false);
   await changeSkill("daily-review", true);
   const third = await send(false);
-  assert.deepEqual(third.tools, ["load_skill"]);
+  assert.deepEqual(third.tools, ["skill"]);
   assert.match(third.system, /daily-review/);
   assert.doesNotMatch(
     third.system,
@@ -791,7 +791,7 @@ test("工具目录携带服务端实际参数 schema，历史检索来源随设�
     "date",
     "bucket",
   ]);
-  assert.deepEqual(byName(tools, "load_skill").parameters.required, ["name"]);
+  assert.deepEqual(byName(tools, "skill").parameters.required, ["name"]);
   assert.ok(byName(tools, "run_skill").parameters.properties.commands);
   assert.ok(byName(tools, "read_plan_board").parameters.properties.tagsOnly);
   assert.ok(byName(tools, "ls").parameters.properties);

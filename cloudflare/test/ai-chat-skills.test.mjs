@@ -67,7 +67,7 @@ test("多云和普通聊天均能按目录读取同一份手册，一次只发�
       return completion(
         "已查阅",
         body,
-        args ? [{ name: "load_skill", args }] : [],
+        args ? [{ name: "skill", args }] : [],
       );
     },
   });
@@ -296,7 +296,7 @@ test("the model sees the directory first and only receives the requested skill b
               id: "call_skill",
               type: "function",
               function: {
-                name: "load_skill",
+                name: "skill",
                 arguments: '{"name":"weekly-review"}',
               },
             },
@@ -381,12 +381,16 @@ test("the model sees the directory first and only receives the requested skill b
     assert.ok(system.includes(value), value);
   assert.deepEqual(
     first.tools.map(({ function: tool }) => tool.name),
-    ["load_skill"],
+    ["skill"],
   );
   assert.ok(!JSON.stringify(first).includes("先归纳交付。"));
   assert.ok(!JSON.stringify(second.messages[0]).includes("先归纳交付。"));
   assert.equal(second.messages.at(-1).role, "tool");
-  assert.equal(second.messages.at(-1).content, instructions);
+  assert.match(
+    second.messages.at(-1).content,
+    /<skill_content name="weekly-review">/,
+  );
+  assert.ok(second.messages.at(-1).content.includes(instructions));
   assert.ok(!JSON.stringify(second).includes("把决定和行动项分开。"));
 
   await send("纯文本模型");

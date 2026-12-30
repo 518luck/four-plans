@@ -35,6 +35,7 @@ const actions = new Map<string, [string, LucideIcon]>([
   ["ls", ["列出附件", Files]],
   ["grep", ["搜索附件", Search]],
   ["read", ["读取附件", BookOpen]],
+  ["skill", ["加载技能", Settings]],
   ["load_skill", ["加载技能", Settings]],
   ["run_skill", ["运行技能", Terminal]],
   ["read_plans", ["查看近期计划", CalendarCheck]],
@@ -148,7 +149,8 @@ const ChatToolSummary = memo(function ChatToolSummary({
                   {action}{" "}
                   {skillName
                     ? skillLabel(skillName)
-                    : toolName !== "load_skill" &&
+                    : toolName !== "skill" &&
+                      toolName !== "load_skill" &&
                       toolName !== "run_skill" && (
                         <code className="text-xs">{toolName}</code>
                       )}

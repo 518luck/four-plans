@@ -77,22 +77,22 @@ export const examples = {
       title: "先提供 Skill 目录",
       detail:
         "系统把可用技能的名称和描述放进提示词，并附上工具声明。模型需要手册正文时，再请求读取。",
-      sample: `${productSkillName} · 回答四格计划和多云的使用、配置和排障问题\n工具声明 · load_skill（读取技能）`,
+      sample: `${productSkillName} · 回答四格计划和多云的使用、配置和排障问题\n工具声明 · skill（加载技能说明）`,
     },
     [
       {
-        request: `load_skill({ name: "${productSkillName}" })`,
+        request: `skill({ name: "${productSkillName}" })`,
         reason:
           "这是产品用法问题。模型根据技能描述，请求读取「四格计划」的说明。",
         action:
-          "系统检查技能是否在本轮目录内。省略 path 时，load_skill 读取 SKILL.md 的正文。",
+          "系统检查技能是否在本轮目录内。省略 path 时，skill 加载 SKILL.md，并用 skill_content 包装结果。",
         result: "计划总览、创建、修改星级与确认\nreferences/plans.md",
         added: "技能说明和章节索引",
       },
       {
-        request: `load_skill({ name: "${productSkillName}", path: "references/plans.md" })`,
+        request: `skill({ name: "${productSkillName}", path: "references/plans.md" })`,
         reason:
-          "模型从索引找到计划章节，再次请求 load_skill，这次指定文件路径。",
+          "模型从索引找到计划章节，再次调用 skill，这次指定文件路径。",
         action:
           "系统只读取指定章节。查手册不会修改星级，也不会让模型获得修改计划的权限。",
         result: "点任务右侧的星星，在「重要程度」里选 1 到 5 星。",

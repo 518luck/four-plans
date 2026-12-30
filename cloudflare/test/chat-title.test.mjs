@@ -111,7 +111,7 @@ test("无全局默认时按本轮实际模型概括完整问题，标题和回�
   assert.equal(calls.length, 4);
   assert.deepEqual(
     calls[3].body.tools.map((tool) => tool.function.name),
-    ["load_skill", "read_plans", "read_quit_summary", "read_history", "propose_reschedule"],
+    ["skill", "read_plans", "read_quit_summary", "read_history", "propose_reschedule"],
   );
 });
 

@@ -63,7 +63,7 @@ test("看板未关联的技能仍可读取，感知范围不改变工具、助�
     outboundService: async (request) => {
       const body = await request.json();
       calls.push(body);
-      const load = { name: "load_skill", args: { name: "meeting" } };
+      const load = { name: "skill", args: { name: "meeting" } };
       return completion("已整理", body, calls.length === 1 ? [load] : []);
     },
   });
@@ -109,6 +109,7 @@ test("看板未关联的技能仍可读取，感知范围不改变工具、助�
   assert.match(system, /meeting/);
   const names = calls[0].tools.map((tool) => tool.function.name);
   assert.ok(names.includes("read_quit_summary"));
-  assert.ok(names.includes("load_skill"));
-  assert.equal(calls[1].messages.at(-1).content, "提取会议决定。");
+  assert.ok(names.includes("skill"));
+  assert.match(calls[1].messages.at(-1).content, /<skill_content name="meeting">/);
+  assert.ok(calls[1].messages.at(-1).content.includes("提取会议决定。"));
 });

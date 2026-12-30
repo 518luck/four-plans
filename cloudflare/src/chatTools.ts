@@ -3,10 +3,10 @@ import {
   fileToolParameters,
   historyParameters,
   historySources,
-  loadSkillParameters,
   noParameters,
   rescheduleParameters,
   runSkillParameters,
+  skillParameters,
 } from "../../shared/chatToolParameters";
 import { boardToolParameters } from "../../shared/boardToolParameters";
 import { DEFAULT_COMPACTION_SETTINGS } from "../../shared/chatWindow.mjs";
@@ -86,13 +86,13 @@ const selectableTools = {
 
 const fixedTools: AiChatTool[] = [
   {
-    name: "load_skill",
-    label: "读取技能说明",
-    description: "读取技能说明和参考文件，长文按需续读。",
+    name: "skill",
+    label: "加载技能说明",
+    description: "加载技能完整说明，或读取包内参考文件，长文按需续读。",
     group: "fixed",
     mode: "on_demand",
     fixed: true,
-    parameters: loadSkillParameters,
+    parameters: skillParameters,
   },
   {
     name: "run_skill",

@@ -189,7 +189,7 @@ test("工具明细省略成功状态，保留执行中、失败和中断提示",
       calls: ["complete", "running", "failed", "interrupted"].map((state) => ({
         id: state,
         state,
-        toolName: "load_skill",
+        toolName: "skill",
         skillName: "office-docx",
         replyOffset: 0,
       })),

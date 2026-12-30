@@ -131,7 +131,7 @@ test("Skill 目录展示内置和用户技能，切换到调用和返回阶段�
     /four-plans.*同名用户技能优先.*weekly-review.*已停用/s,
   );
   click("执行工具", skill);
-  assert.match(dialog().textContent, /load_skill.*SKILL.md.*run_skill/s);
+  assert.match(dialog().textContent, /skill.*SKILL.md.*run_skill/s);
   click("接收结果", skill);
   assert.match(dialog().textContent, /读取技能不会增加工具权限/);
   assert.deepEqual(requests, [["/api/chat/skills", "GET"]]);

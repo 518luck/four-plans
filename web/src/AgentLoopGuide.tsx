@@ -53,11 +53,11 @@ export default function AgentLoopGuide() {
       <Step
         step="loopSkill"
         title="Skill 什么时候进入上下文？"
-        guide="从技能目录的生成，到 load_skill 取回内容，再到 run_skill 检查技能是否已加载。"
+        guide="从技能目录的生成，到 skill 加载内容，再到 run_skill 检查技能是否已加载。"
       >
         <p>
           先把可用技能的名称和描述放进提示词。模型选中技能后，用{" "}
-          <code>load_skill</code> 读取 <code>SKILL.md</code>
+          <code>skill</code> 加载 <code>SKILL.md</code> 并用 <code>skill_content</code> 包装
           ，指令作为工具结果进入下一次请求。需要参考文件时，再指定{" "}
           <code>path</code> 读取。
         </p>

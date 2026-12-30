@@ -243,7 +243,7 @@ export const chatExtensionSource = {
     skills(/SELECT name, description FROM ai_chat_skills/),
     skills(/if \(includeProductSkill &&/, /^  }$/),
     skills(/toolPrompt: catalog\.length/, /: undefined,/),
-    skills(/name: "load_skill"/, /读取技能说明或用 path/),
+    skills(/name: "skill"/, /加载技能完整说明/),
     skills(/if \(name === productSkillName\) \{/, /^      }$/),
     skills(/let instructions = loaded\.instructions/, /^        }\);/),
     skills(/instructions = skillPage/, /^      };/),
