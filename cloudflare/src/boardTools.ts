@@ -129,34 +129,23 @@ function editPatch(
   today: string,
 ): BoardChange["patch"] {
   const patch: BoardChange["patch"] = {};
-  let fields = 0;
-  let movedTo: string | undefined;
-  if (input.title !== undefined) {
-    patch.title = input.title as string;
-    fields++;
-  }
-  if (input.notes !== undefined) {
-    patch.notes = input.notes as string;
-    fields++;
-  }
-  if (input.importance !== undefined) {
+  if (input.title !== undefined) patch.title = input.title as string;
+  if (input.notes !== undefined) patch.notes = input.notes as string;
+  if (input.importance !== undefined)
     patch.importance = input.importance as Task["importance"];
-    fields++;
-  }
   if (input.bucket !== undefined || input.date !== undefined) {
-    const start =
-      (input.date as string | undefined) ??
-      (input.bucket !== undefined ? today : task.date);
+    const start = (input.date as string | undefined) ?? today;
     if (start < today) return bad("不能移动到过去的日期");
     if (input.bucket !== undefined) patch.bucket = input.bucket as Bucket;
     patch.date = start;
-    patch.deadline = "";
-    movedTo = start;
-    fields++;
+    if (start !== task.date || (patch.bucket && patch.bucket !== task.bucket))
+      patch.deadline = "";
+    if (start !== task.date && (task.reminderTime || input.reminderTime))
+      patch.reminderDate = start;
   }
   if (input.deadline !== undefined || input.remainingDays !== undefined) {
     if (input.deadline === "") return bad("请提供有效截止日");
-    if ((input.deadline === undefined) === (input.remainingDays === undefined))
+    if (input.deadline !== undefined && input.remainingDays !== undefined)
       return bad("提供截止日或剩余天数中的一项");
     if (input.deadline !== undefined) {
       patch.deadline = input.deadline as string;
@@ -166,7 +155,6 @@ function editPatch(
         return bad("剩余天数超出范围");
       patch.deadline = addDays(today, days - 1);
     }
-    fields++;
   }
   if (
     input.reminderTime !== undefined ||
@@ -179,16 +167,14 @@ function editPatch(
       input.reminderTime === ""
         ? ""
         : ((input.reminderDate as string | undefined) ??
-          (movedTo && movedTo !== task.date
-            ? movedTo
-            : (task.reminderDate ?? task.date)));
+          patch.reminderDate ??
+          (task.reminderDate || task.date));
     patch.reminderAdvance =
       input.reminderTime === ""
         ? 0
         : ((input.reminderAdvance as number | undefined) ??
           task.reminderAdvance ??
           0);
-    fields++;
   }
   if (input.tagIds !== undefined || input.mode !== undefined) {
     if (input.tagIds === undefined || input.mode === undefined)
@@ -200,9 +186,8 @@ function editPatch(
         : input.mode === "add"
           ? [...new Set([...task.tagIds, ...requested])]
           : requested;
-    fields++;
   }
-  if (!fields) return bad("请提供要修改的计划内容");
+  if (!Object.keys(patch).length) return bad("请提供要修改的计划内容");
   return patch;
 }
 
@@ -320,12 +305,6 @@ export function prepareBoardTools(
       if (action === "shelve" && (task.done || task.recurringId))
         return bad("只能搁置未完成的普通计划");
       const current = { ...task, ...previous?.patch };
-      if (
-        previous?.patch.date &&
-        previous.patch.date !== task.date &&
-        previous.patch.reminderDate === undefined
-      )
-        current.reminderDate = current.date;
       const patch =
         action === "edit"
           ? {

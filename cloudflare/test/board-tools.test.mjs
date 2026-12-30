@@ -301,6 +301,20 @@ test("提醒按提前量校验并跟随新日期，跨日后确认失效", async
   await decide(scheduled, "apply", 409);
 });
 
+test("先改提醒时间再移动计划，确认后提醒随新日期生效", async (t) => {
+  const { f, send, decide } = await setup(t);
+  const { id } = await f.create("today", date, "取件");
+  const proposal = await send([
+    read(),
+    call("update_plan", { id, reminderTime: "19:30" }),
+    call("update_plan", { id, date: "2026-10-14" }),
+  ]);
+  await decide(proposal);
+  const moved = (await f.board("2026-10-14")).buckets.today[0];
+  assert.equal(moved.reminderDate, moved.date);
+  assert.equal(moved.reminderTime, "19:30");
+});
+
 test("今日语录只读真实缓存，换日时间确认后保存，过时的草案不能覆盖手动修改", async (t) => {
   const { f, send, decide, json, outputs } = await setup(t);
   await f.db
@@ -330,6 +344,30 @@ test("今日语录只读真实缓存，换日时间确认后保存，过时的�
   await json("PUT", "/api/settings/recurring-cutoff", { cutoffTime: "06:00" });
   await decide(stale, "apply", 409);
   assert.equal((await f.board()).recurringCutoffTime, "06:00");
+});
+
+test("编辑时带回原日期和所在格保留自定义截止日，真正移动才清除", async (t) => {
+  const { f, send, decide, json } = await setup(t);
+  const { id } = await f.create("week", date, "周任务");
+  const deadline = "2026-10-17";
+  await json("PATCH", "/api/tasks/" + id, { version: 1, deadline });
+  const renamed = await send([
+    read(),
+    call("update_plan", { id, title: "新标题", date, bucket: "week" }),
+  ]);
+  await decide(renamed);
+  const task = (await f.board()).buckets.week[0];
+  assert.equal(task.title, "新标题");
+  assert.equal(task.deadline, deadline);
+  const moved = await send([
+    read(),
+    call("update_plan", { id, date: "2026-10-14" }),
+  ]);
+  await decide(moved);
+  assert.equal(
+    (await f.board("2026-10-14")).buckets.week[0].deadline,
+    undefined,
+  );
 });
 
 test("编辑计划一次提交多个字段，只改日期时保持原计划格，并拒绝不完整的组合", async (t) => {
