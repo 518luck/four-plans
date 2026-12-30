@@ -730,6 +730,9 @@ export default function AiChatToolsPanel({
           {detailsTrigger(tool)}
           <div className="flex items-center gap-2.5 font-medium">{title}</div>
         </TableCell>
+        <TableCell className="whitespace-normal wrap-anywhere">
+          <code className="font-mono text-xs">{name}</code>
+        </TableCell>
         <TableCell>{toolCategory(tool)}</TableCell>
         <TableCell>
           <ChatCatalogKind kind="Tool" />
@@ -794,6 +797,7 @@ export default function AiChatToolsPanel({
         <TableHeader>
           <TableRow>
             <TableHead>工具名称</TableHead>
+            <TableHead>英文名称</TableHead>
             <TableHead>{renderFilter()}</TableHead>
             <TableHead>技术标签</TableHead>
             <TableHead>说明</TableHead>
@@ -803,7 +807,7 @@ export default function AiChatToolsPanel({
         {Array.from(categories, ([name, rows]) => (
           <TableBody key={name}>
             <TableRow>
-              <TableHead scope="rowgroup" colSpan={5}>
+              <TableHead scope="rowgroup" colSpan={6}>
                 <div className="flex items-center gap-2">
                   <span className="font-semibold">{name}</span>{" "}
                   <span className="text-xs font-normal text-muted-foreground">

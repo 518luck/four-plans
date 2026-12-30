@@ -467,7 +467,7 @@ test("内置工具默认合并为一张表，表头下拉菜单筛选分类，�
   assert.equal(document.querySelectorAll("table").length, 1);
   assert.deepEqual(
     Array.from(document.querySelectorAll("thead th"), (el) => el.textContent),
-    ["工具名称", "全部分类", "技术标签", "说明", "启用"],
+    ["工具名称", "英文名称", "全部分类", "技术标签", "说明", "启用"],
   );
   const groupTitles = (doc) =>
     Array.from(doc.querySelectorAll('tbody th[scope="rowgroup"]'), (th) =>
@@ -486,33 +486,30 @@ test("内置工具默认合并为一张表，表头下拉菜单筛选分类，�
     Array.from(rows, (row) => [
       row.children[0].textContent,
       row.children[1].textContent,
+      row.children[2].textContent,
     ]),
     [
-      ["查看近期计划", "界面感知 / 计划总览"],
-      ["创建计划", "界面感知 / 计划总览"],
-      ["计划改期草案", "界面感知 / 计划总览"],
-      ["查看戒烟进度", "界面感知 / 戒烟"],
-      ["历史检索", "界面感知 / 历史"],
-      ["新页面工具", "界面感知"],
-      ["列出附件", "会话附件"],
+      ["查看近期计划", "read_plans", "界面感知 / 计划总览"],
+      ["创建计划", "create_plan", "界面感知 / 计划总览"],
+      ["计划改期草案", "propose_reschedule", "界面感知 / 计划总览"],
+      ["查看戒烟进度", "read_quit_summary", "界面感知 / 戒烟"],
+      ["历史检索", "read_history", "界面感知 / 历史"],
+      ["新页面工具", "new_tool", "界面感知"],
+      ["列出附件", "ls", "会话附件"],
     ],
   );
   rows.forEach((row) => {
     const cells = row.querySelectorAll("td");
     const label = cells[0].textContent;
-    assert.equal(cells[2].textContent, "Tool");
+    assert.equal(cells[3].textContent, "Tool");
     assert.equal(
-      cells[4].querySelector('[role="switch"]').getAttribute("aria-label"),
+      cells[5].querySelector('[role="switch"]').getAttribute("aria-label"),
       label,
     );
   });
   const heading = document.querySelector("header.sr-only");
   assert.equal(heading.querySelector("h1").textContent, "内置工具");
   assert.match(heading.textContent, /已启用 6 项，共 7 项/);
-  assert.doesNotMatch(
-    document.querySelector("table").textContent,
-    /create_plan/,
-  );
   assert.match(render("直接新增"), /工具详情：创建计划/);
   const filtered = render(" CREATE_Plan ");
   assert.deepEqual(groupTitles(parseHtml(filtered)), ["计划总览 1 项"]);
