@@ -135,6 +135,26 @@ test("定位前按真实高度测量路径并滚到目标，落点短暂高亮",
   cleanup();
 });
 
+test("屏外消息实际高度与估算不同时，滚动第一帧保持原可见消息的位置", (t) => {
+  const { pane, items, scrollToMessage, advance } = setup(t, { start: 720 });
+  const anchor = items[2];
+  const rect = anchor.getBoundingClientRect;
+  anchor.getBoundingClientRect = () => {
+    const extra = items[0].style.contentVisibility === "visible" ? 150 : 0;
+    return frameRect(rect().top + extra);
+  };
+  const before = anchor.getBoundingClientRect().top;
+  const cleanup = animateLocate({
+    pane,
+    target: items[3],
+    messageId: "m3",
+    scrollToMessage,
+  });
+  advance(0);
+  assert.equal(anchor.getBoundingClientRect().top, before);
+  cleanup();
+});
+
 test("定位滚动中用户滚动或按键时停止并恢复原布局", (t) => {
   for (const event of ["wheel", "keydown"]) {
     const { pane, items, frames, scrollToMessage, advance } = setup(t);

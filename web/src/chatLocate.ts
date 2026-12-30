@@ -74,14 +74,11 @@ export function animateLocate({
   // content-visibility estimates hide the real heights of offscreen items.
   // Keep the measured items rendered until the scroll settles, and compensate
   // for their height changes so the starting viewport does not jump.
+  const anchorTop = anchor?.getBoundingClientRect().top;
   for (const item of measured) item.style.contentVisibility = "visible";
-  const anchorTop = anchor
-    ? anchor.getBoundingClientRect().top - paneRect.top
-    : null;
-  void pane.scrollHeight;
-  if (anchor && anchorTop !== null) {
-    const shifted = anchor.getBoundingClientRect().top - paneRect.top;
-    pane.scrollTop += shifted - anchorTop;
+  if (anchor && anchorTop !== undefined) {
+    const shift = anchor.getBoundingClientRect().top - anchorTop;
+    pane.scrollTop += shift;
   }
 
   const start = pane.scrollTop;
@@ -95,20 +92,6 @@ export function animateLocate({
   pane.scrollTop = start;
 
   const distance = Math.abs(destination - start);
-  if (distance <= 1) {
-    restore();
-    target.setAttribute("data-located", "");
-    const timer = window.setTimeout(
-      () => target.removeAttribute("data-located"),
-      LOCATE_HIGHLIGHT_MS + 100,
-    );
-    return () => {
-      window.clearTimeout(timer);
-      target.removeAttribute("data-located");
-    };
-  }
-
-  const duration = locateDuration(distance);
   let frame = 0;
   let highlightTimer: number | undefined;
   let stopped = false;
@@ -159,6 +142,12 @@ export function animateLocate({
     cleanup();
   }
 
+  if (distance <= 1) {
+    finish();
+    return cleanup;
+  }
+
+  const duration = locateDuration(distance);
   let startedAt: number | undefined;
   const tick = (now: number) => {
     if (stopped) return;
