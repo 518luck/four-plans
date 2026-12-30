@@ -350,3 +350,57 @@ test("历史图片读取短暂失败能恢复，连续失败提供重试，切�
   assert.equal(image().getAttribute("src"), path.replace(id, "mascot"));
   assert.equal(retry(), null);
 });
+
+test("待发图片沿用已发送缩略图，受理后移除发送状态", async (t) => {
+  const { component, main, root } = await workspace(t, ChatAttachmentsModule);
+  const image = {
+    name: "image.png",
+    text: "",
+    images: [{ mimeType: "image/png", data: "AA==" }],
+  };
+  const show = (props) =>
+    act(() =>
+      root.render(
+        createElement(component.ChatAttachments, { files: [image], ...props }),
+      ),
+    );
+  const tile = () => main.querySelector('[data-slot="attachment"]');
+  const trigger = () => main.querySelector('[data-slot="attachment-trigger"]');
+
+  await show({ pending: true });
+  assert.ok(tile().classList.contains("chat-image-tile"));
+  assert.equal(tile().getAttribute("data-state"), "done");
+  assert.equal(main.querySelector(".chat-image-status").textContent, "发送中…");
+  assert.equal(trigger().disabled, true);
+
+  await show({ local: true });
+  assert.ok(tile().classList.contains("chat-image-tile"));
+  assert.equal(main.querySelector(".chat-image-status"), null);
+  assert.equal(trigger().disabled, false);
+  assert.equal(
+    main.querySelector("img").getAttribute("src"),
+    "data:image/png;base64,AA==",
+  );
+
+  await show({ pending: "failed" });
+  assert.equal(main.querySelector(".chat-image-status").textContent, "未发送");
+  assert.equal(trigger().disabled, true);
+
+  const text = { name: "notes.txt", text: "笔记" };
+  const showText = (props) =>
+    act(() =>
+      root.render(
+        createElement(component.ChatAttachments, { files: [text], ...props }),
+      ),
+    );
+  await showText({ pending: true });
+  assert.ok(!tile().classList.contains("chat-image-tile"));
+  assert.equal(tile().getAttribute("data-state"), "processing");
+  assert.equal(main.querySelector(".chat-image-status"), null);
+  assert.match(main.textContent, /发送中…/);
+
+  await showText({ local: true });
+  assert.equal(tile().getAttribute("data-state"), "done");
+  assert.match(main.textContent, /2 字 · 查看原文/);
+  assert.equal(trigger().disabled, false);
+});

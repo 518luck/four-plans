@@ -45,6 +45,7 @@ type Props =
       disabled: boolean;
     }
   | { files: ChatFile[]; pending: true | "failed" | "confirm" | "restore" }
+  | { files: ChatFile[]; local: true }
   | { files: ChatAttachment[]; sessionId: string };
 
 function imageSource(
@@ -212,6 +213,7 @@ export function ChatAttachments(props: Props) {
   const [error, setError] = useState("");
   const editable = "onChange" in props;
   const pending = "pending" in props;
+  const local = "local" in props;
   const disabled = pending || (editable && props.disabled);
   const sessionId = "sessionId" in props ? props.sessionId : undefined;
   const [preview, setPreview] = useState<number>();
@@ -219,15 +221,21 @@ export function ChatAttachments(props: Props) {
   async function open(index: number) {
     if (pending) return;
     setError("");
-    const kind = fileKind(props.files[index].name);
+    const item = props.files[index];
+    const kind = fileKind(item.name);
     if (kind === "image" || kind === "pdf") {
       setPreview(index);
       return;
     }
-    if (editable) {
-      setEditor({ index, text: props.files[index].text });
+    if (editable && "text" in item) {
+      setEditor({ index, text: item.text });
       return;
     }
+    if (local && "text" in item) {
+      setEditor({ index, text: item.text });
+      return;
+    }
+    if (editable || local) return;
     try {
       const file = await request<ChatFile>(
         `/api/chat/sessions/${props.sessionId}/attachments/${props.files[index].path}`,
@@ -257,9 +265,19 @@ export function ChatAttachments(props: Props) {
           const draft = "text" in item;
           const kind = fileKind(item.name);
           const pages = draft ? item.images?.length : item.pages;
+          const statusLabel =
+            "pending" in props
+              ? props.pending === true
+                ? "发送中…"
+                : {
+                    failed: "未发送",
+                    confirm: "待确认",
+                    restore: "已受理",
+                  }[props.pending]
+              : undefined;
           const compact = props.files.length === 4 && kind !== "text";
           const Icon = kind === "table" ? FileSpreadsheet : FileText;
-          const action = draft && kind === "text" ? "编辑" : "查看";
+          const action = editable && kind === "text" ? "编辑" : "查看";
           const name =
             draft && kind === "text" && item.name.startsWith("粘贴文本")
               ? item.text.trimStart().slice(0, 48).split(/\r?\n/)[0]
@@ -267,12 +285,15 @@ export function ChatAttachments(props: Props) {
           return (
             <Attachment
               key={draft ? index : item.path}
-              state={pending && props.pending === true ? "processing" : "done"}
+              state={pending && kind !== "image" ? "processing" : "done"}
               size="sm"
               className={cn(
                 "flex-nowrap",
-                kind === "image" && !pending && "chat-image-tile",
-                compact ? "min-w-0 w-[154px]" : "w-52",
+                kind === "image"
+                  ? "chat-image-tile"
+                  : compact
+                    ? "min-w-0 w-[154px]"
+                    : "w-52",
               )}
             >
               <AttachmentMedia variant={kind === "image" ? "image" : "icon"}>
@@ -285,20 +306,24 @@ export function ChatAttachments(props: Props) {
                 ) : (
                   <Icon aria-hidden="true" />
                 )}
+                {kind === "image" && statusLabel && (
+                  <span
+                    className="chat-image-status"
+                    role="status"
+                    aria-label={`${item.name}：${statusLabel}`}
+                  >
+                    {"pending" in props && props.pending === true && (
+                      <Spinner aria-hidden="true" />
+                    )}
+                    <span>{statusLabel}</span>
+                  </span>
+                )}
               </AttachmentMedia>
               <AttachmentContent>
                 <AttachmentTitle title={item.name}>{name}</AttachmentTitle>
                 <AttachmentDescription>
-                  {pending ? (
-                    props.pending === true ? (
-                      "发送中…"
-                    ) : (
-                      {
-                        failed: "未发送",
-                        confirm: "待确认",
-                        restore: "已受理",
-                      }[props.pending]
-                    )
+                  {statusLabel ? (
+                    statusLabel
                   ) : (
                     <>
                       {kind === "image" && "查看图片"}
@@ -306,7 +331,7 @@ export function ChatAttachments(props: Props) {
                       {kind === "table" && "查看表格"}
                       {kind === "word" && "查看正文"}
                       {kind === "text" &&
-                        `${(draft ? Array.from(item.text).length : item.size).toLocaleString()} 字 · ${draft ? "展开编辑" : "查看原文"}`}
+                        `${(draft ? Array.from(item.text).length : item.size).toLocaleString()} 字 · ${editable ? "展开编辑" : "查看原文"}`}
                     </>
                   )}
                 </AttachmentDescription>

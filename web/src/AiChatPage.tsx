@@ -1570,8 +1570,12 @@ export default function AiChatPage({
               )}
               {message.id === "pending" && turn && turn.files.length > 0 && (
                 <ChatAttachments
-                  pending={failed ? (failed.recovery?.kind ?? "failed") : true}
                   files={turn.files}
+                  {...(failed
+                    ? { pending: failed.recovery?.kind ?? "failed" }
+                    : pending?.admitted
+                      ? { local: true }
+                      : { pending: true })}
                 />
               )}
               {message.content && (

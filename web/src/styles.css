@@ -1728,6 +1728,27 @@ summary {
 .ai-chat-thread .chat-image-tile .attachment-reload-label {
   display: inline;
 }
+.chat-image-status {
+  position: absolute;
+  inset: 0;
+  z-index: 20;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  padding: 4px;
+  background: rgb(0 0 0 / 45%);
+  color: white;
+  font-size: 12px;
+  line-height: 1.25;
+  text-align: center;
+  pointer-events: none;
+}
+.chat-image-status svg {
+  width: 18px;
+  height: 18px;
+}
 .workspace-chat-bar .chat-controls > [data-slot="attachment-group"] {
   flex-wrap: nowrap;
   overflow-x: auto;
