@@ -10,6 +10,11 @@ import { originalUpload, type UploadHost } from "./chatDock/upload";
 import { ChatPlugins } from "./chatPlugins/ChatPlugins";
 import { useChatFiles } from "./chatFiles/ChatFiles";
 import { ChatTurnNavigator } from "./ChatTurnNavigator";
+import {
+  animateLocate,
+  findLocateTarget,
+  LOCATE_SCROLL_MARGIN,
+} from "./chatLocate";
 import { ChatAttachments } from "./ChatAttachments";
 import { beijingDate } from "../../shared/planDates.mts";
 import type { BoopFaceSkin } from "boopface";
@@ -200,25 +205,37 @@ const emptyConversation = {
 function RunPosition({
   messageId,
   request,
+  viewport,
+  animate = false,
 }: {
   messageId: string;
   request?: object;
+  viewport?: RefObject<HTMLDivElement | null>;
+  animate?: boolean;
 }) {
   const { scrollToMessage } = useMessageScroller();
   useLayoutEffect(() => {
+    const pane = viewport?.current;
+    const target = animate && pane ? findLocateTarget(pane, messageId) : null;
+    if (
+      pane &&
+      target &&
+      !window.matchMedia("(prefers-reduced-motion: reduce)").matches
+    )
+      return animateLocate({ pane, target, messageId, scrollToMessage });
     // Offscreen items get their actual height only after the jump.
     const position = () =>
       scrollToMessage(messageId, {
         align: "start",
         behavior: "instant",
-        scrollMargin: 20,
+        scrollMargin: LOCATE_SCROLL_MARGIN,
       });
     let frame = requestAnimationFrame(() => {
       position();
       frame = requestAnimationFrame(position);
     });
     return () => cancelAnimationFrame(frame);
-  }, [messageId, scrollToMessage, request]);
+  }, [animate, messageId, scrollToMessage, request, viewport]);
   return null;
 }
 
@@ -2209,7 +2226,12 @@ export default function AiChatPage({
               autoScroll
             >
               {jump && !jump.trajectory && !traceVisible && (
-                <RunPosition request={jump} messageId={jump.id} />
+                <RunPosition
+                  animate
+                  request={jump}
+                  messageId={jump.id}
+                  viewport={viewport}
+                />
               )}
               <MessageScroller className="ai-chat-scroll" inert={traceVisible}>
                 <MessageScrollerViewport ref={viewport}>

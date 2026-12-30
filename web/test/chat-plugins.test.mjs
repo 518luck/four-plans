@@ -331,6 +331,64 @@ test("窄屏摘要为浮层，点外部、按 Esc 或再次点入口收起", asy
   assert.equal(aside(), null);
 });
 
+test("窄屏摘要浮层中点击定位后收起卡片", async (t) => {
+  const { root, toolbar, main } = mount(t);
+  vi.stubGlobal("matchMedia", (query) => ({
+    matches: false,
+    media: query,
+    addEventListener() {},
+    removeEventListener() {},
+  }));
+  vi.spyOn(globalThis, "fetch").mockImplementation(async (path) =>
+    path.endsWith("/originals")
+      ? Response.json([])
+      : Response.json({ runs: [], turnIds: [], outputs: [], nextCursor: null }),
+  );
+  const jumps = [];
+  const live = [];
+  const stream = { subscribe: () => () => {}, snapshot: () => live };
+  const messages = [
+    {
+      role: "user",
+      id: "q",
+      content: "问题",
+      attachments: [{ path: "abc", name: "a.png", size: 4 }],
+    },
+  ];
+  function Draft() {
+    const dock = useDock("");
+    const { layout } = dock.surface;
+    return createElement(ChatPlugins, {
+      sessionId: "",
+      toolbar,
+      messages,
+      started: true,
+      files: {},
+      overview: {
+        dock: {
+          ...dock,
+          renderTabs: (render) =>
+            render(layout.tabs[layout.nodes[layout.activePaneId].activeTabId]),
+        },
+        stream,
+        sides: { items: [] },
+        locate: (id, trace) => jumps.push([id, trace]),
+      },
+    });
+  }
+  await act(async () => root.render(createElement(Draft)));
+  await act(async () => toolbar.querySelector("[data-summary-toggle]").click());
+  const aside = () => main.querySelector(".chat-summary-aside");
+  assert.equal(aside().dataset.presentation, "overlay");
+  await act(async () =>
+    aside().querySelector('[aria-label="定位消息"]').click(),
+  );
+  assert.deepEqual(jumps, [["q", false]]);
+  assert.equal(aside().dataset.state, "closing");
+  await finishAsideAnimation(aside());
+  assert.equal(aside(), null);
+});
+
 test("减少动态效果时摘要立即开关，不保留退出节点", async (t) => {
   const { root, toolbar, main } = mount(t);
   vi.stubGlobal("matchMedia", (query) => ({

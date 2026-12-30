@@ -447,7 +447,15 @@ function Body({
 }: Props & { overview: Overview }) {
   const { stream, locate, active } = overview;
   const live = useSyncExternalStore(stream.subscribe, stream.snapshot);
-  const { history, originals, error, refresh } = useContext(SummaryContext)!;
+  const { history, originals, error, refresh, setOpen, presentation } =
+    useContext(SummaryContext)!;
+  const inAside = useContext(InSummaryAside);
+  // On phones the card overlays the chat; close it so the located message and
+  // its landing highlight are visible.
+  const go = (id: string, trace?: boolean) => {
+    if (inAside && presentation === "overlay") setOpen(false);
+    locate(id, trace);
+  };
   const tasks = new Map(history.runs.map((r) => [r.id, r]));
   for (const run of live)
     if (!tasks.has(run.id)) tasks.set(run.id, overviewRun(run));
@@ -464,7 +472,7 @@ function Body({
       data-dismiss
       title={trace ? "查看轨迹" : "定位消息"}
       aria-label={trace ? "查看轨迹" : "定位消息"}
-      onClick={() => locate(id, trace)}
+      onClick={() => go(id, trace)}
     >
       <LocateFixed />
     </button>
@@ -542,7 +550,7 @@ function Body({
                   <button
                     data-dismiss
                     title="查看读取轨迹"
-                    onClick={() => locate(read, true)}
+                    onClick={() => go(read, true)}
                   >
                     <BookOpen />
                   </button>
@@ -564,8 +572,8 @@ function Body({
                   data-dismiss
                   onClick={() =>
                     s.message && messageIds.has(s.message)
-                      ? locate(s.message)
-                      : locate(s.run, true)
+                      ? go(s.message)
+                      : go(s.run, true)
                   }
                 >
                   <BookOpen />
@@ -611,7 +619,7 @@ function Body({
                 <button
                   data-dismiss
                   title={label}
-                  onClick={() => locate(run.id, true)}
+                  onClick={() => go(run.id, true)}
                 >
                   <Workflow />
                   <span>{label}</span>
@@ -643,7 +651,7 @@ function Body({
             <button
               data-dismiss
               key={i}
-              onClick={() => locate(message, !messageIds.has(message))}
+              onClick={() => go(message, !messageIds.has(message))}
             >
               <Check />
               <span>{label}</span>
