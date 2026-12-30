@@ -1351,6 +1351,8 @@
 }
 
 .ai-chat-topbar .breadcrumb .breadcrumb-link {
+  margin-inline: -6px;
+  padding-inline: 6px;
   font-weight: inherit;
 }
 
