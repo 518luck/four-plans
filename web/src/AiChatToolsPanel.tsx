@@ -61,6 +61,9 @@ import {
   Files,
   FileSearch,
   BookOpen,
+  Settings,
+  Sparkles,
+  Terminal,
   TextCursorInput,
   Wrench,
   type LucideIcon,
@@ -200,6 +203,24 @@ export const toolDetails: Record<
       "新图片直接随问题发送。查看历史图片或 PDF 页面需使用视觉模型，长文本按行读取。",
     example: "请解释 PDF 第 2 页的图表。",
   },
+  load_skill: {
+    summary: "读取技能说明和参考文件",
+    Icon: Settings,
+    scope:
+      "读取本轮技能目录中某个技能的 SKILL.md；指定 path 可读取包内参考文件，长文按 offset 续读。只返回说明文字，不执行脚本，也不增加工具权限。",
+    condition:
+      "会话有可用技能时由系统自动提供，没有开关。模型先读取指令，再按需读取参考文件。",
+    example: "帮我用全文写作技能写一篇关于时间管理的文章。",
+  },
+  run_skill: {
+    summary: "在沙盒中执行命令、抓取网页和生成文件",
+    Icon: Terminal,
+    scope:
+      "在一次性断网沙盒中执行 commands 并交付 outputs 列出的文件。可按 name 挂载本轮已读取的技能包，用 files 提交临时脚本，用 inputs 读取已有文件，或用 webUrl 抓取公开网页。单次共用 90 秒，结束后销毁。",
+    condition:
+      "仅在支持沙盒的普通聊天中由系统自动提供，没有开关。网页抓取只支持单个公网 HTTPS 域名和同域资源。",
+    example: "查一下现在的美元兑人民币汇率，再算 16 美元是多少。",
+  },
   compact_context: {
     Icon: Minimize2,
     scope:
@@ -264,7 +285,7 @@ function toolFields(name: string) {
       : [
           name === "create_plan"
             ? "写入范围"
-            : Object.hasOwn(boardTools, name)
+            : Object.hasOwn(boardTools, name) || name === "run_skill"
               ? "使用范围"
               : "读取范围",
           "调用条件",
@@ -336,9 +357,11 @@ export function ToolDetails({
           <Badge variant="secondary">
             {status
               ? "暂未生效"
-              : alwaysEnabled(tool.name)
-                ? "始终启用"
-                : modeLabels[tool.mode]}
+              : tool.fixed
+                ? "固定工具"
+                : alwaysEnabled(tool.name)
+                  ? "始终启用"
+                  : modeLabels[tool.mode]}
           </Badge>
           {toggle}
         </div>
@@ -446,6 +469,7 @@ export function PromptEditor({
 const toolGroups = {
   system: "界面感知",
   attachments: "会话附件",
+  fixed: "固定工具",
 };
 
 function toolCategory({ group, name }: AiChatTool) {
@@ -516,6 +540,7 @@ function toolFilters(tools: AiChatTool[]) {
   ];
   const other = tools.filter((tool) => tool.group !== "system");
   const attachments = other.filter((tool) => tool.group === "attachments");
+  const fixed = other.filter((tool) => tool.group === "fixed");
   const groups: FilterGroup[] = [
     {
       title: "",
@@ -525,6 +550,12 @@ function toolFilters(tools: AiChatTool[]) {
           label: "全部",
           Icon: LayoutGrid,
           entries: [...byPage, ...other],
+        },
+        {
+          id: "fixed",
+          label: toolGroups.fixed,
+          Icon: Sparkles,
+          entries: fixed,
         },
       ],
     },
@@ -571,7 +602,8 @@ const sections = {
   tools: {
     category: "工具",
     title: "内置工具",
-    intro: "点击工具行查看配置、原理和源码，开关自动保存。",
+    intro:
+      "点击工具行查看说明和配置，开关自动保存。固定工具由系统提供，没有开关。",
   },
   extensions: {
     category: "扩展",
@@ -692,7 +724,8 @@ export default function AiChatToolsPanel({
     );
   }
 
-  function toggle({ name, label, mode, extension }: AiChatTool) {
+  function toggle({ name, label, mode, extension, fixed }: AiChatTool) {
+    if (fixed) return <Badge variant="secondary">固定工具</Badge>;
     if (alwaysEnabled(name)) return <Badge variant="secondary">始终启用</Badge>;
     const enabledMode = extension ? "auto" : "on_demand";
     return (
@@ -933,7 +966,7 @@ export default function AiChatToolsPanel({
           activeModel={activeModel}
           tool={detail}
           status={status(detail)}
-          toggle={!detail.extension && toggle(detail)}
+          toggle={!detail.extension && !detail.fixed && toggle(detail)}
           onClose={() => setDetailName(undefined)}
         >
           {detail.extension?.name === "generate_title" && (

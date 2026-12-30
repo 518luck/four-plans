@@ -173,9 +173,11 @@ function ToolList({ items }: { items: AiChatTool[] }) {
               <span className="ml-auto shrink-0 text-xs text-secondary-foreground">
                 {mode === "off"
                   ? "已关闭"
-                  : requirement
-                    ? "需先开启其他工具"
-                    : "按需调用"}
+                  : tool.fixed
+                    ? "固定工具"
+                    : requirement
+                      ? "需先开启其他工具"
+                      : "按需调用"}
               </span>
             </summary>
             <div className="grid gap-2 pb-4 text-[13px]">

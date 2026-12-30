@@ -49,7 +49,8 @@ export function perceptionCatalog(
   );
   const builtins: PerceptionOption[] = [];
   const extensions: PerceptionOption[] = [];
-  for (const { name, label, description, mode, extension } of tools) {
+  for (const { name, label, description, mode, extension, fixed } of tools) {
+    if (fixed) continue;
     const target = extension ? extensions : builtins;
     target.push({
       id: extension ? `extension:${name}` : `tool:${name}`,

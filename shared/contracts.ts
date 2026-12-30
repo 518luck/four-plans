@@ -267,7 +267,8 @@ export interface ChatCompactionSettings {
   keepRecentTokens: number;
 }
 export interface AiChatTool {
-  group?: "system" | "attachments";
+  group?: "system" | "attachments" | "fixed";
+  fixed?: boolean;
   extension?:
     | { name: "watchdog" }
     | { name: "tool_summary" }

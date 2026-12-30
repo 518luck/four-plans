@@ -565,6 +565,78 @@ test("计划总览确认卡区分同名任务，已执行或跨日的卡片不�
   assert.doesNotMatch(expired, /确认执行/);
 });
 
+test("固定工具显示在工具表格中，标记为固定工具且不提供开关", () => {
+  const items = [
+    {
+      name: "read_plans",
+      label: "查看近期计划",
+      group: "system",
+      description: "",
+      mode: "off",
+    },
+    {
+      name: "load_skill",
+      label: "读取技能",
+      group: "fixed",
+      description: "读取技能说明",
+      mode: "on_demand",
+      fixed: true,
+    },
+    {
+      name: "run_skill",
+      label: "运行技能",
+      group: "fixed",
+      description: "在沙盒中生成文件",
+      mode: "on_demand",
+      fixed: true,
+    },
+  ];
+  const render = (search) =>
+    renderToStaticMarkup(
+      createElement(AiChatToolsPanel, {
+        section: "tools",
+        visible: true,
+        search,
+        catalog: { items },
+        config: { settings: null },
+      }),
+    );
+  const html = render("");
+  const document = parseHtml(html);
+  assert.match(html, /已启用 2 项，共 3 项/);
+  const rows = document.querySelectorAll('tbody tr[data-group="fixed"]');
+  assert.equal(rows.length, 2);
+  assert.deepEqual(
+    Array.from(rows, (row) => [
+      row.children[0].textContent,
+      row.children[1].textContent,
+      row.children[2].textContent,
+      row.children[5].textContent,
+    ]),
+    [
+      ["读取技能", "load_skill", "固定工具", "固定工具"],
+      ["运行技能", "run_skill", "固定工具", "固定工具"],
+    ],
+  );
+  rows.forEach((row) => {
+    assert.equal(row.querySelector('[role="switch"]'), null);
+    assert.equal(row.querySelectorAll("td").length, 6);
+  });
+  assert.deepEqual(
+    Array.from(document.querySelectorAll('tbody th[scope="rowgroup"]'), (th) =>
+      th.textContent.trim(),
+    ),
+    ["计划总览 1 项", "固定工具 2 项"],
+  );
+  const filtered = render("run_skill");
+  assert.match(filtered, /工具分类：全部，1 项/);
+  assert.match(filtered, /工具详情：运行技能/);
+  assert.equal(
+    parseHtml(filtered).querySelectorAll('tbody tr[data-group="fixed"]').length,
+    1,
+  );
+});
+
 test("感知范围展示全局共用项和各页面关联，日记、长期记忆和主动关心留在扩展", async (t) => {
   const Tools = AiChatToolsPanel;
   const items = [

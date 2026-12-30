@@ -73,6 +73,25 @@ const selectableTools = {
   ...fileTools,
 };
 
+const fixedTools: AiChatTool[] = [
+  {
+    name: "load_skill",
+    label: "读取技能",
+    description: "读取技能说明和参考文件，长文按需续读。",
+    group: "fixed",
+    mode: "on_demand",
+    fixed: true,
+  },
+  {
+    name: "run_skill",
+    label: "运行技能",
+    description: "在一次性断网沙盒中执行命令、抓取网页和生成文件。",
+    group: "fixed",
+    mode: "on_demand",
+    fixed: true,
+  },
+];
+
 function catalog(value: string | null): AiChatTool[] {
   const modes: {
     [name: string]: unknown;
@@ -136,7 +155,7 @@ function catalog(value: string | null): AiChatTool[] {
       extension: { name: "tool_summary" },
     },
   );
-  return tools;
+  return [...tools, ...fixedTools];
 }
 
 export async function listChatTools(db: Pick<DB, "prepare">) {
@@ -159,6 +178,8 @@ export async function updateChatTool(
     name === "tool_summary"
   )
     return bad("这项扩展由系统自动管理，不能修改");
+  if (typeof name === "string" && fixedTools.some((tool) => tool.name === name))
+    return bad("这项工具由系统固定提供，不能修改");
   if (
     typeof name !== "string" ||
     (!title && !Object.hasOwn(selectableTools, name))
