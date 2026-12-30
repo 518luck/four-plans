@@ -31,7 +31,7 @@
   flex: none;
   min-height: 0;
   min-width: 0;
-  width: clamp(310px, 31%, 396px);
+  width: 52%;
   background: var(--background);
   border-inline-start: 1px solid var(--border);
   font-size: 13px;
@@ -39,14 +39,6 @@
 .chat-dock[data-open="false"] {
   width: 0;
   border: none;
-}
-.chat-dock[data-open="true"][data-wide="true"] {
-  width: 52%;
-}
-@media (min-width: 1051px) {
-  .chat-dock[data-open="true"][data-document="true"] {
-    width: min(64.4%, calc(100% - 350px));
-  }
 }
 .ai-chat-main .chat-dock[data-full="true"][data-open="true"] {
   position: absolute;
@@ -213,43 +205,49 @@
   color: var(--muted);
 }
 
-.chat-dock[data-document="true"] [data-dockkit-strip] {
+.chat-dock [data-dockkit-strip] {
   height: 44px;
   padding: 6px 6px 6px 9px;
   border-bottom: 1px solid var(--border);
 }
-.chat-dock[data-document="true"] [data-dockkit-tab] {
+.chat-dock [data-dockkit-tab] {
   height: 32px;
   padding-right: 28px;
   border-radius: 8px;
   font-size: 14px;
 }
-.chat-dock[data-document="true"] [data-dockkit-tab-title] {
+.chat-dock [data-dockkit-tab][aria-selected] [data-dockkit-tab-title] {
   mask-image: none;
 }
-.chat-dock[data-document="true"] [data-dockkit-tab][aria-selected="true"] {
+.chat-dock [data-dockkit-tab-close] {
+  top: 6px;
+}
+.chat-dock [data-dockkit-tab][aria-selected="true"] {
   box-shadow: inset 0 0 0 1px var(--border);
 }
-[data-theme="dark"] .chat-dock[data-document="true"] [data-dockkit-strip] {
+[data-theme="dark"] .chat-dock [data-dockkit-strip] {
   background: #191919;
   border-color: #343434;
 }
-[data-theme="dark"]
-  .chat-dock[data-document="true"]
-  [data-dockkit-tab][aria-selected="true"] {
+[data-theme="dark"] .chat-dock [data-dockkit-tab][aria-selected="true"] {
   background: #2a2a2a;
   color: #ededed;
 }
 
+/* Keep room for the menu when a different tab is selected. */
+.chat-dock [data-dockkit-tab]:has(.doc-tab-menu) {
+  min-width: 120px;
+}
 .doc-tab-menu {
-  display: none;
+  display: flex;
+  visibility: hidden;
   flex: none;
   padding: 2px;
   border-radius: 4px;
   cursor: pointer;
 }
 [data-dockkit-tab][aria-selected="true"] .doc-tab-menu {
-  display: flex;
+  visibility: visible;
 }
 .doc-tab-menu:hover {
   background: var(--surface-muted);

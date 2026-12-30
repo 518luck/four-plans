@@ -62,14 +62,6 @@ export default function Panel({
       aria-label="会话面板"
       data-full={full}
       data-open={layout.expanded}
-      data-document={Object.values(layout.nodes).some(
-        (p) =>
-          p.kind === "pane" &&
-          p.host === "dock" &&
-          p.activeTabId &&
-          ["doc", "docs"].includes(layout.tabs[p.activeTabId].kind),
-      )}
-      data-wide={Object.values(layout.tabs).some((t) => t.kind !== "guide")}
     >
       <svg
         width="0"
