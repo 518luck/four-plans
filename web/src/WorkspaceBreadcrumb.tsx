@@ -38,9 +38,13 @@ export default function WorkspaceBreadcrumb({
         {parent && (
           <>
             <BreadcrumbItem>
-              <Button variant="ghost" size="sm" onClick={onOpenParent}>
-                {parent}
-              </Button>
+              {onOpenParent ? (
+                <Button variant="ghost" size="sm" onClick={onOpenParent}>
+                  {parent}
+                </Button>
+              ) : (
+                <span className="breadcrumb-parent">{parent}</span>
+              )}
             </BreadcrumbItem>
             <BreadcrumbSeparator />
           </>

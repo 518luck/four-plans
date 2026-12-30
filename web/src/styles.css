@@ -1031,6 +1031,15 @@ summary {
   font-size: 10px;
   color: var(--muted);
 }
+.breadcrumb-parent {
+  display: inline-flex;
+  align-items: center;
+  height: 2rem;
+  padding-inline: 10px;
+  font-size: 0.875rem;
+  font-weight: 500;
+  white-space: nowrap;
+}
 .segmented-control {
   --segment-radius: var(--theme-radius-md, 9px);
   --segment-padding: 3px;

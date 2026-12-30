@@ -116,7 +116,7 @@ import ChatHistoryHeading from "./ChatHistoryHeading";
 import ChatSidebar from "./ChatSidebar";
 import SidebarTopAction from "./SidebarTopAction";
 import WorkspaceBreadcrumb from "./WorkspaceBreadcrumb";
-import type { ChatMoreTab } from "./ChatMorePanel";
+import { chatMoreTabName, type ChatMoreTab } from "./chatMoreTabs";
 import type { ProductPage } from "../../shared/productContext";
 import { DeferredSection, LoadFailure } from "./LazySection";
 import PageLoading from "./PageLoading";
@@ -1980,7 +1980,12 @@ export default function AiChatPage({
       />
       <header ref={setChatToolbar} className="ai-chat-topbar workspace-header">
         <WorkspaceBreadcrumb
-          page={pageLabel[section]}
+          page={
+            section === "more" && moreTab
+              ? chatMoreTabName(moreTab)
+              : pageLabel[section]
+          }
+          parent={section === "more" && moreTab ? "更多" : undefined}
           onOpenOverview={() => {
             if (canLeaveChat()) onOpenOverview();
           }}

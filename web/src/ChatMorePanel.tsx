@@ -16,20 +16,7 @@ import {
 } from "@/components/ui/input-group";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Tabs as BaseTabs } from "@base-ui/react/tabs";
-import {
-  ChevronDown,
-  Clock3,
-  Plug,
-  Puzzle,
-  Radar,
-  RefreshCw,
-  Search,
-  Smile,
-  Sparkles,
-  UserRound,
-  Wrench,
-  X,
-} from "lucide-react";
+import { ChevronDown, Search, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import AgentLoopPanel from "./AgentLoopPanel";
 import AgentLoopCatalog from "./AgentLoopCatalog";
@@ -38,6 +25,12 @@ import AiChatRolesPanel from "./AiChatRolesPanel";
 import AiChatSkillsPanel from "./AiChatSkillsPanel";
 import type { ActiveChatModel } from "./aiChatModels";
 import AiChatToolsPanel from "./AiChatToolsPanel";
+import {
+  moreGroupFor,
+  moreGroups,
+  type ChatMoreTab,
+  type MoreGroup,
+} from "./chatMoreTabs";
 import { useChatCatalog, useToolCatalog } from "./useChatCatalog";
 import { listAiChatSkills } from "./api";
 import MascotContextPanel from "./MascotContextPanel";
@@ -48,29 +41,6 @@ import ScheduledTasksPanel, {
 } from "./ScheduledTasksPanel";
 import type { ReminderExtensionState } from "./FeishuReminderExtension";
 import type { MascotSettingsState } from "./useMascotSettings";
-
-const pluginTabs = [
-  { id: "mcp", name: "MCP", icon: Plug },
-  { id: "skills", name: "技能", icon: Sparkles },
-  { id: "extensions", name: "扩展", icon: Puzzle },
-  { id: "schedule", name: "定时任务", icon: Clock3 },
-  { id: "roles", name: "角色", icon: UserRound },
-  { id: "personalities", name: "性格", icon: Smile },
-] as const;
-
-const capabilityTabs = [
-  { id: "tools", name: "工具", icon: Wrench },
-  { id: "context", name: "感知范围", icon: Radar },
-  { id: "agent-loop", name: "Agent 循环", icon: RefreshCw },
-] as const;
-
-const groups = [
-  { id: "plugins", label: "插件", tabs: pluginTabs },
-  { id: "capabilities", label: "能力", tabs: capabilityTabs },
-] as const;
-
-type Group = (typeof groups)[number];
-export type ChatMoreTab = Group["tabs"][number]["id"];
 
 export default function ChatMorePanel({
   activeModel,
@@ -95,10 +65,8 @@ export default function ChatMorePanel({
   selectedRoleId?: string;
   onUnauthorized: () => void;
 }) {
-  const group = groups.find((entry) =>
-    entry.tabs.some((item) => item.id === tab),
-  )!;
-  const lastTab = useRef<Record<Group["id"], ChatMoreTab>>({
+  const group = moreGroupFor(tab);
+  const lastTab = useRef<Record<MoreGroup["id"], ChatMoreTab>>({
     plugins: "mcp",
     capabilities: "tools",
   });
@@ -236,11 +204,11 @@ export default function ChatMorePanel({
                 <DropdownMenuRadioGroup
                   value={group.id}
                   onValueChange={(next) => {
-                    const selected = groups.find(({ id }) => id === next);
+                    const selected = moreGroups.find(({ id }) => id === next);
                     if (selected) onTabChange(lastTab.current[selected.id]);
                   }}
                 >
-                  {groups.map(({ id, label }) => (
+                  {moreGroups.map(({ id, label }) => (
                     <DropdownMenuRadioItem key={id} value={id} closeOnClick>
                       {label}
                     </DropdownMenuRadioItem>
