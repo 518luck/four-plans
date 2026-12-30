@@ -207,10 +207,10 @@
   text-decoration: line-through #ef4444;
 }
 
-/* 博客正文随页面滚动，允许滚轮和触摸手势传给外层。 */
+/* 博客正文随工作区页面滚动，编辑区自身不再形成滚动容器。 */
 .blog-editor-form .diary-dialog-body .diary-markdown-content,
 .blog-editor-form .diary-markdown-source .cm-scroller {
-  overscroll-behavior-y: auto;
+  overflow: visible;
 }
 
 .blog-writing {
