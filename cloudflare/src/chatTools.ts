@@ -10,6 +10,14 @@ import {
 } from "../../shared/chatToolParameters";
 import { boardToolParameters } from "../../shared/boardToolParameters";
 import { DEFAULT_COMPACTION_SETTINGS } from "../../shared/chatWindow.mjs";
+import {
+  canonicalJson,
+  validateToolDefinition,
+  validateToolDescription,
+  validateToolLabel,
+  validateToolParameters,
+  type ToolDefinition,
+} from "../../shared/toolDefinition";
 import type { AgentTool } from "./agent/messages";
 import type { AiChatTool, ChatModelBinding } from "../../shared/contracts";
 import { bad, text } from "./domain";
@@ -19,6 +27,7 @@ import { boardTools } from "../../shared/boardTools";
 import { requireLlmProvider } from "./llm";
 import { fileTools } from "./chatFileTools";
 import { loadQuitSummary } from "./quitSummary";
+import { Validator } from "@cfworker/json-schema";
 
 type DB = Pick<D1Database, "prepare" | "batch">;
 
@@ -125,9 +134,50 @@ function catalogParameters(
   return undefined;
 }
 
+function isEditableTool(name: string) {
+  return (
+    Object.hasOwn(selectableTools, name) ||
+    fixedTools.some((tool) => tool.name === name)
+  );
+}
+
+function readToolDefinitions(value: string | null) {
+  if (!value) return {};
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(value);
+  } catch {
+    return {};
+  }
+  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return {};
+  const definitions: Record<string, Partial<ToolDefinition>> = {};
+  for (const [name, entry] of Object.entries(parsed)) {
+    if (!isEditableTool(name)) continue;
+    if (!entry || typeof entry !== "object" || Array.isArray(entry)) continue;
+    const stored: Partial<ToolDefinition> = {};
+    const label = validateToolLabel(entry.label);
+    if (label.ok) stored.label = label.label;
+    else if (entry.label !== undefined) continue;
+    const description = validateToolDescription(entry.description);
+    if (description.ok) stored.description = description.description;
+    else if (entry.description !== undefined) continue;
+    const parameters = validateToolParameters(entry.parameters);
+    if (parameters.ok) stored.parameters = parameters.parameters;
+    else if (entry.parameters !== undefined) continue;
+    if (
+      stored.label !== undefined ||
+      stored.description !== undefined ||
+      stored.parameters !== undefined
+    )
+      definitions[name] = stored;
+  }
+  return definitions;
+}
+
 function catalog(
   value: string | null,
   personalDiaryAccess = false,
+  definitions: Record<string, Partial<ToolDefinition>> = {},
 ): AiChatTool[] {
   const modes: {
     [name: string]: unknown;
@@ -138,15 +188,68 @@ function catalog(
     name === "create_plan" || Object.hasOwn(boardTools, name)
       ? modes[name] === "on_demand"
       : modes[name] !== "off";
-  const tools: AiChatTool[] = Object.entries(selectableTools).map(
-    ([name, { label, description }]) => ({
-      name,
+  function applyDefinition(
+    tool: AiChatTool,
+    defaultLabel: string,
+    defaultDescription: string,
+    defaultParameters: Record<string, unknown> | undefined,
+  ): AiChatTool {
+    if (!defaultParameters) return tool;
+    const custom = definitions[tool.name];
+    const base = {
+      ...tool,
+      label: defaultLabel,
+      description: defaultDescription,
+      parameters: defaultParameters,
+    };
+    const label =
+      custom?.label !== undefined && custom.label !== defaultLabel
+        ? custom.label
+        : defaultLabel;
+    const description =
+      custom?.description !== undefined &&
+      custom.description !== defaultDescription
+        ? custom.description
+        : defaultDescription;
+    const parameters =
+      custom?.parameters !== undefined &&
+      canonicalJson(custom.parameters) !== canonicalJson(defaultParameters)
+        ? custom.parameters
+        : defaultParameters;
+    if (
+      label === defaultLabel &&
+      description === defaultDescription &&
+      parameters === defaultParameters
+    )
+      return base;
+    return {
+      ...base,
       label,
       description,
-      group: Object.hasOwn(fileTools, name) ? "attachments" : "system",
-      mode: enabled(name) ? "on_demand" : "off",
-      parameters: catalogParameters(name, enabled, personalDiaryAccess),
-    }),
+      parameters,
+      customized: true,
+      defaultLabel,
+      defaultDescription,
+      defaultParameters,
+    };
+  }
+  const tools: AiChatTool[] = Object.entries(selectableTools).map(
+    ([name, { label, description }]) => {
+      const parameters = catalogParameters(name, enabled, personalDiaryAccess);
+      return applyDefinition(
+        {
+          name,
+          label,
+          description,
+          group: Object.hasOwn(fileTools, name) ? "attachments" : "system",
+          mode: enabled(name) ? "on_demand" : "off",
+          parameters,
+        },
+        label,
+        description,
+        parameters,
+      );
+    },
   );
   tools.push(
     {
@@ -190,15 +293,29 @@ function catalog(
       extension: { name: "tool_summary" },
     },
   );
-  return [...tools, ...fixedTools];
+  return [
+    ...tools,
+    ...fixedTools.map((tool) =>
+      applyDefinition(tool, tool.label, tool.description, tool.parameters),
+    ),
+  ];
 }
 
 export async function listChatTools(db: Pick<DB, "prepare">) {
-  const value = await db
-    .prepare("SELECT value FROM settings WHERE key = 'chat_tool_modes'")
-    .first<string>("value");
-  const { personalDiaryAccess } = await loadMascotSettings(db);
-  return catalog(value, personalDiaryAccess === true);
+  const [value, definitions, { personalDiaryAccess }] = await Promise.all([
+    db
+      .prepare("SELECT value FROM settings WHERE key = 'chat_tool_modes'")
+      .first<string>("value"),
+    db
+      .prepare("SELECT value FROM settings WHERE key = 'chat_tool_definitions'")
+      .first<string>("value"),
+    loadMascotSettings(db),
+  ]);
+  return catalog(
+    value,
+    personalDiaryAccess === true,
+    readToolDefinitions(definitions),
+  );
 }
 
 export async function updateChatTool(
@@ -214,8 +331,72 @@ export async function updateChatTool(
     name === "tool_summary"
   )
     return bad("这项扩展由系统自动管理，不能修改");
+  if (
+    body.label !== undefined ||
+    body.description !== undefined ||
+    body.parameters !== undefined
+  ) {
+    if (typeof name !== "string" || !isEditableTool(name))
+      return bad("请选择有效的内置工具");
+    if (
+      mode !== undefined ||
+      body.prompt !== undefined ||
+      body.providerId !== undefined ||
+      body.model !== undefined
+    )
+      return bad("请单独保存函数定义");
+    if (
+      body.label === undefined ||
+      body.description === undefined ||
+      body.parameters === undefined
+    )
+      return bad("请同时提交工具显示名称、函数说明和参数定义");
+    const result = validateToolDefinition({
+      label: body.label,
+      description: body.description,
+      parameters: body.parameters,
+    });
+    if (!result.ok) return bad(result.error);
+    try {
+      new Validator(result.definition.parameters);
+    } catch {
+      return bad("参数定义不是有效的 JSON Schema");
+    }
+    const [modesValue, { personalDiaryAccess }] = await Promise.all([
+      db
+        .prepare("SELECT value FROM settings WHERE key = 'chat_tool_modes'")
+        .first<string>("value"),
+      loadMascotSettings(db),
+    ]);
+    const defaults = catalog(modesValue, personalDiaryAccess === true).find(
+      (tool) => tool.name === name,
+    );
+    if (!defaults) return bad("请选择有效的内置工具");
+    const next: Partial<ToolDefinition> = {};
+    if (result.definition.label !== defaults.label)
+      next.label = result.definition.label;
+    if (result.definition.description !== defaults.description)
+      next.description = result.definition.description;
+    if (
+      canonicalJson(result.definition.parameters) !==
+      canonicalJson(defaults.parameters)
+    )
+      next.parameters = result.definition.parameters;
+    const patch = JSON.stringify({
+      [name]: Object.keys(next).length ? next : null,
+    });
+    await db
+      .prepare(
+        `INSERT INTO settings(key, value, updated_at) VALUES ('chat_tool_definitions', json_patch('{}', ?), ?)
+         ON CONFLICT(key) DO UPDATE SET value = json_patch(settings.value, ?),
+         updated_at = excluded.updated_at`,
+      )
+      .bind(patch, stamp, patch)
+      .run();
+    return listChatTools(db);
+  }
   if (typeof name === "string" && fixedTools.some((tool) => tool.name === name))
-    return bad("这项工具由系统固定提供，不能修改");
+    return bad("这项工具由系统固定提供，不能关闭");
   if (
     typeof name !== "string" ||
     (!title && !Object.hasOwn(selectableTools, name))
@@ -252,16 +433,15 @@ export async function updateChatTool(
       return bad("请选择有效的工具使用方式");
     patch = { [name]: mode };
   }
-  const value = await db
+  await db
     .prepare(
       `INSERT INTO settings(key, value, updated_at) VALUES ('chat_tool_modes', ?, ?)
        ON CONFLICT(key) DO UPDATE SET value = json_patch(settings.value, excluded.value),
-       updated_at = excluded.updated_at RETURNING value`,
+       updated_at = excluded.updated_at`,
     )
     .bind(JSON.stringify(patch), stamp)
-    .first<string>("value");
-  const { personalDiaryAccess } = await loadMascotSettings(db);
-  return catalog(value, personalDiaryAccess === true);
+    .run();
+  return listChatTools(db);
 }
 
 export function prepareBuiltInTools(db: DB, now: Date, catalog: AiChatTool[]) {

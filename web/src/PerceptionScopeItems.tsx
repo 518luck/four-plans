@@ -439,6 +439,8 @@ export default function PerceptionScopeItems({
           tool={detailTool}
           status={toolStatus(detailTool, catalog.items)}
           toggle={!detailTool.extension && toggleForTool(detailTool)}
+          save={catalog.save}
+          saving={catalog.saving}
           onClose={() => setDetailToolName(null)}
         >
           {detailTool.extension?.name === "generate_title" && (

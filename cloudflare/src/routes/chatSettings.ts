@@ -22,6 +22,9 @@ chatSettingsRoutes.patch("/tools", async (c) => {
     "mode",
     "providerId",
     "model",
+    "label",
+    "description",
+    "parameters",
   ]);
   return c.json({ tools: await updateChatTool(db, body, stamp) });
 });

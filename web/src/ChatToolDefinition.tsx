@@ -1,10 +1,29 @@
-import { useState } from "react";
-import { Check, Copy } from "lucide-react";
+import { useId, useState } from "react";
+import { Check, Copy, Pencil, RotateCcw } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import type { AiChatTool } from "../../shared/contracts";
+import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
+import type { AiChatTool, AiChatToolPatch } from "../../shared/contracts";
 import { boardTools } from "../../shared/boardTools";
+import {
+  TOOL_DESCRIPTION_LIMIT,
+  TOOL_LABEL_LIMIT,
+  validateToolDescription,
+  validateToolLabel,
+  validateToolParameters,
+} from "../../shared/toolDefinition";
 
-type ToolDefinition = Pick<AiChatTool, "name" | "description" | "parameters">;
+type ToolDefinition = Pick<
+  AiChatTool,
+  | "name"
+  | "label"
+  | "description"
+  | "parameters"
+  | "customized"
+  | "defaultLabel"
+  | "defaultDescription"
+  | "defaultParameters"
+>;
 
 const notes: Record<string, string> = {
   create_plan: "日期用 YYYY-MM-DD，提醒时间用 HH:mm，提前量为 0–120 分钟。",
@@ -97,17 +116,67 @@ function parameterSummary(parameters: Record<string, unknown>) {
   return required < count ? "未列入 required 的参数可选。" : "全部参数必填。";
 }
 
+function parseDraftParameters(text: string) {
+  try {
+    const parsed: unknown = JSON.parse(text);
+    return parsed && typeof parsed === "object" && !Array.isArray(parsed)
+      ? (parsed as Record<string, unknown>)
+      : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 export function hasToolDefinition(tool: Pick<AiChatTool, "parameters">) {
   return tool.parameters !== undefined && tool.parameters !== null;
 }
 
-export default function ChatToolDefinition({ tool }: { tool: ToolDefinition }) {
+export default function ChatToolDefinition({
+  tool,
+  save,
+  saving = false,
+  initialEditing = false,
+}: {
+  tool: ToolDefinition;
+  save?: (patch: AiChatToolPatch) => Promise<boolean>;
+  saving?: boolean;
+  initialEditing?: boolean;
+}) {
+  const id = useId();
   const [copied, setCopied] = useState(false);
-  const { name, description, parameters } = tool;
+  const [editing, setEditing] = useState(initialEditing);
+  const [draftLabel, setDraftLabel] = useState(tool.label);
+  const [draftDescription, setDraftDescription] = useState(tool.description);
+  const [draftParameters, setDraftParameters] = useState(() =>
+    JSON.stringify(tool.parameters ?? {}, null, 2),
+  );
+  const [error, setError] = useState("");
+  const {
+    name,
+    label,
+    description,
+    parameters,
+    customized,
+    defaultLabel,
+    defaultDescription,
+    defaultParameters,
+  } = tool;
   if (!parameters) return null;
   const definition = JSON.stringify({ name, description, parameters }, null, 2);
-  const hint = parameterSummary(parameters);
+  const defaults = {
+    label: defaultLabel ?? label,
+    description: defaultDescription ?? description,
+    parameters: defaultParameters ?? parameters,
+  };
+  const defaultsParameters = JSON.stringify(defaults.parameters, null, 2);
+  const shownParameters =
+    (editing && parseDraftParameters(draftParameters)) || parameters;
+  const hint = parameterSummary(shownParameters);
   const result = resultFor(name);
+  const isDefaultDraft =
+    draftLabel.trim() === defaults.label &&
+    draftDescription.trim() === defaults.description &&
+    draftParameters === defaultsParameters;
   function copy() {
     const clipboard = navigator.clipboard;
     if (!clipboard?.writeText) return;
@@ -119,27 +188,221 @@ export default function ChatToolDefinition({ tool }: { tool: ToolDefinition }) {
       () => undefined,
     );
   }
+  function startEdit() {
+    setDraftLabel(label);
+    setDraftDescription(description);
+    setDraftParameters(JSON.stringify(parameters, null, 2));
+    setError("");
+    setEditing(true);
+  }
+  function cancelEdit() {
+    setDraftLabel(label);
+    setDraftDescription(description);
+    setDraftParameters(JSON.stringify(parameters, null, 2));
+    setError("");
+    setEditing(false);
+  }
+  function restoreDefaults() {
+    setDraftLabel(defaults.label);
+    setDraftDescription(defaults.description);
+    setDraftParameters(defaultsParameters);
+    setError("");
+  }
+  async function submit() {
+    if (!save || saving) return;
+    const nextLabel = validateToolLabel(draftLabel);
+    if (!nextLabel.ok) return setError(nextLabel.error);
+    const nextDescription = validateToolDescription(draftDescription);
+    if (!nextDescription.ok) return setError(nextDescription.error);
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(draftParameters);
+    } catch {
+      return setError("参数定义 JSON 格式不正确，请检查括号、引号和逗号");
+    }
+    const nextParameters = validateToolParameters(parsed);
+    if (!nextParameters.ok) return setError(nextParameters.error);
+    setError("");
+    if (
+      await save({
+        name,
+        label: nextLabel.label,
+        description: nextDescription.description,
+        parameters: nextParameters.parameters,
+      })
+    ) {
+      setEditing(false);
+      setDraftLabel(nextLabel.label);
+      setDraftDescription(nextDescription.description);
+      setDraftParameters(JSON.stringify(nextParameters.parameters, null, 2));
+    }
+  }
   return (
     <div className="grid min-w-0 gap-3 rounded-lg bg-muted p-3 text-sm leading-relaxed">
       <div className="flex items-start justify-between gap-2">
         <span className="text-xs text-muted-foreground">
-          标准工具定义（JSON Schema）
+          {editing
+            ? "编辑工具"
+            : customized
+              ? "自定义工具定义"
+              : "标准工具定义（JSON Schema）"}
         </span>
-        <Button
-          type="button"
-          variant="ghost"
-          size="icon-xs"
-          className="-my-1 shrink-0"
-          aria-label="复制函数定义"
-          title={copied ? "已复制" : "复制 JSON"}
-          onClick={copy}
-        >
-          {copied ? <Check /> : <Copy />}
-        </Button>
+        {!editing && (
+          <div className="-my-1 flex shrink-0 items-center gap-0.5">
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon-xs"
+              className="shrink-0"
+              aria-label="复制函数定义"
+              title={copied ? "已复制" : "复制 JSON"}
+              onClick={copy}
+            >
+              {copied ? <Check /> : <Copy />}
+            </Button>
+            {save && (
+              <Button
+                type="button"
+                variant="ghost"
+                size="xs"
+                aria-label="编辑工具定义"
+                onClick={startEdit}
+                disabled={saving}
+              >
+                <Pencil data-icon="inline-start" aria-hidden="true" />
+                编辑
+              </Button>
+            )}
+          </div>
+        )}
       </div>
-      <pre className="overflow-x-auto text-[13px] leading-5 wrap-anywhere whitespace-pre-wrap">
-        <code>{definition}</code>
-      </pre>
+      {editing ? (
+        <>
+          <div className="grid gap-1.5">
+            <label htmlFor={`${id}-label`} className="text-xs font-medium">
+              显示名称
+            </label>
+            <Input
+              id={`${id}-label`}
+              data-autofocus
+              maxLength={TOOL_LABEL_LIMIT}
+              value={draftLabel}
+              disabled={saving}
+              aria-invalid={!!error}
+              aria-describedby={`${id}-label-help`}
+              onChange={(event) => {
+                setDraftLabel(event.target.value);
+                setError("");
+              }}
+            />
+            <p
+              id={`${id}-label-help`}
+              className="text-xs leading-relaxed text-muted-foreground"
+            >
+              仅用于列表和详情展示，不会发给模型。英文函数名固定为{" "}
+              <code>{name}</code>，不能修改。
+            </p>
+          </div>
+          <div className="grid gap-1.5">
+            <label
+              htmlFor={`${id}-description`}
+              className="text-xs font-medium"
+            >
+              说明
+            </label>
+            <Textarea
+              id={`${id}-description`}
+              rows={3}
+              maxLength={TOOL_DESCRIPTION_LIMIT}
+              className="resize-y field-sizing-fixed"
+              value={draftDescription}
+              readOnly={saving}
+              aria-describedby={`${id}-description-help`}
+              onChange={(event) => {
+                setDraftDescription(event.target.value);
+                setError("");
+              }}
+            />
+            <p
+              id={`${id}-description-help`}
+              className="text-xs leading-relaxed text-muted-foreground"
+            >
+              发给模型的函数说明，和英文函数名一起决定模型是否调用。
+            </p>
+          </div>
+          <div className="grid gap-1.5">
+            <label htmlFor={`${id}-parameters`} className="text-xs font-medium">
+              参数定义 JSON
+            </label>
+            <Textarea
+              id={`${id}-parameters`}
+              rows={10}
+              className="min-h-48 resize-y field-sizing-fixed font-mono text-[13px] leading-5"
+              value={draftParameters}
+              readOnly={saving}
+              spellCheck={false}
+              autoCapitalize="off"
+              autoComplete="off"
+              aria-invalid={!!error}
+              aria-describedby={error ? `${id}-error` : `${id}-help`}
+              onChange={(event) => {
+                setDraftParameters(event.target.value);
+                setError("");
+              }}
+            />
+          </div>
+          <p
+            id={`${id}-help`}
+            className="text-xs leading-relaxed text-muted-foreground"
+          >
+            JSON Schema 对象，type 必须为
+            object。保存后从下一条消息起生效，模型会收到新的说明和参数；工具的执行逻辑不变。
+          </p>
+          {error && (
+            <p
+              id={`${id}-error`}
+              role="alert"
+              className="text-sm text-destructive"
+            >
+              {error}
+            </p>
+          )}
+          <div className="flex flex-wrap items-center gap-2">
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              disabled={saving || isDefaultDraft}
+              onClick={restoreDefaults}
+            >
+              <RotateCcw data-icon="inline-start" aria-hidden="true" />
+              恢复默认
+            </Button>
+            <span className="flex-1" />
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              disabled={saving}
+              onClick={cancelEdit}
+            >
+              取消
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              disabled={saving}
+              onClick={() => void submit()}
+            >
+              {saving ? "正在保存…" : "保存修改"}
+            </Button>
+          </div>
+        </>
+      ) : (
+        <pre className="overflow-x-auto text-[13px] leading-5 wrap-anywhere whitespace-pre-wrap">
+          <code>{definition}</code>
+        </pre>
+      )}
       <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1.5 border-t border-border pt-2.5">
         <dt className="font-medium">参数</dt>
         <dd className="text-muted-foreground">

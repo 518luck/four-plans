@@ -55,9 +55,11 @@ export function useToolCatalog(visible: boolean, onUnauthorized: () => void) {
     setError("");
     try {
       catalog.setItems(await updateChatTool(patch));
+      return true;
     } catch (cause) {
       if (cause instanceof ApiError && cause.status === 401) onUnauthorized();
       else setError((cause as Error).message);
+      return false;
     } finally {
       setSaving(false);
     }

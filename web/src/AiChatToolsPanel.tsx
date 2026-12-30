@@ -52,6 +52,7 @@ import {
   LayoutGrid,
   PanelsTopLeft,
   Paperclip,
+  Pencil,
   History,
   CalendarClock,
   ShieldCheck,
@@ -302,6 +303,9 @@ export function ToolDetails({
   tool,
   status,
   toggle,
+  save,
+  saving,
+  initialEditing,
   children,
   onClose,
 }: {
@@ -309,6 +313,9 @@ export function ToolDetails({
   tool: AiChatTool;
   status?: string;
   toggle?: ReactNode;
+  save?: (patch: AiChatToolPatch) => Promise<boolean>;
+  saving?: boolean;
+  initialEditing?: boolean;
   children: ReactNode;
   onClose: () => void;
 }) {
@@ -365,7 +372,14 @@ export function ToolDetails({
           {toggle}
         </div>
         {status && <p className="text-muted-foreground">{status}</p>}
-        {showDefinition && <ChatToolDefinition tool={tool} />}
+        {showDefinition && (
+          <ChatToolDefinition
+            tool={tool}
+            save={save}
+            saving={saving}
+            initialEditing={initialEditing}
+          />
+        )}
         {tool.extension?.name === "compact_context" && (
           <CompactionWindow
             activeModel={activeModel}
@@ -417,7 +431,7 @@ export function PromptEditor({
 }: {
   extension: Extract<AiChatTool["extension"], { name: "generate_title" }>;
   disabled: boolean;
-  save: (patch: AiChatToolPatch) => Promise<void>;
+  save: (patch: AiChatToolPatch) => Promise<boolean>;
 }) {
   const id = useId();
   const [draft, setDraft] = useState(extension.prompt);
@@ -645,6 +659,7 @@ export default function AiChatToolsPanel({
   } = catalog;
   const [selectedGroup, setSelectedGroup] = useState("all");
   const [detailName, setDetailName] = useState<string>();
+  const [detailEdit, setDetailEdit] = useState(false);
   if (!visible) return null;
   const detail = tools?.find((t) => t.name === detailName);
   const { category, title, intro } = sections[section];
@@ -717,6 +732,7 @@ export default function AiChatToolsPanel({
         disabled={saving}
         onClick={() => {
           setError("");
+          setDetailEdit(false);
           setDetailName(name);
         }}
       />
@@ -752,6 +768,12 @@ export default function AiChatToolsPanel({
     const { name, label, group, description } = tool;
     const Icon = toolDetails[name]?.Icon ?? Wrench;
     const note = status(tool);
+    const shownDescription =
+      tool.customized &&
+      tool.defaultDescription !== undefined &&
+      tool.description !== tool.defaultDescription
+        ? tool.description
+        : (toolDetails[name]?.summary ?? description);
     const title = (
       <>
         <span className="ai-chat-catalog-icon">
@@ -781,10 +803,29 @@ export default function AiChatToolsPanel({
           id={`${headingId}-${name}`}
           className="whitespace-normal wrap-anywhere"
         >
-          {toolDetails[name]?.summary ?? description}
+          {shownDescription}
           {note && <p>{note}</p>}
         </TableCell>
-        <TableCell>{toggle(tool)}</TableCell>
+        <TableCell>
+          <div className="relative flex items-center justify-center gap-1">
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon-xs"
+              aria-label={`编辑工具：${label}`}
+              title="编辑"
+              disabled={saving}
+              onClick={() => {
+                setError("");
+                setDetailName(name);
+                setDetailEdit(true);
+              }}
+            >
+              <Pencil aria-hidden="true" />
+            </Button>
+            {toggle(tool)}
+          </div>
+        </TableCell>
       </TableRow>
     );
   }
@@ -974,7 +1015,13 @@ export default function AiChatToolsPanel({
           tool={detail}
           status={status(detail)}
           toggle={!detail.extension && !detail.fixed && toggle(detail)}
-          onClose={() => setDetailName(undefined)}
+          save={save}
+          saving={saving}
+          initialEditing={detailEdit}
+          onClose={() => {
+            setDetailName(undefined);
+            setDetailEdit(false);
+          }}
         >
           {detail.extension?.name === "generate_title" && (
             <FieldGroup className="flex-1">

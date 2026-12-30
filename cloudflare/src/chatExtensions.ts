@@ -14,7 +14,7 @@ import type {
   Task,
 } from "../../shared/contracts";
 import { personalityTuning } from "../../shared/mascotPersonalities.mjs";
-import type { ExtensionSource } from "./agent/extensions";
+import type { AgentExtension, ExtensionSource } from "./agent/extensions";
 import { roleExtension } from "./aiChatRoles";
 import { prepareChatSkills } from "./aiChatSkills";
 import type { SkillExecution } from "./skillSandbox";
@@ -28,6 +28,7 @@ import {
   isHostArtifactTool,
 } from "./chatArtifacts/agent/guard";
 import { connectMcpTools } from "./mcpTools";
+import { canonicalJson } from "../../shared/toolDefinition";
 
 function personalityExtension(settings: MascotChatSettings) {
   const tuning = personalityTuning(
@@ -37,6 +38,60 @@ function personalityExtension(settings: MascotChatSettings) {
   return {
     system: `用户为你选的聊天性格是「${tuning.label}」。用这种口吻回应：${tuning.voice}`,
   };
+}
+
+type ToolDefinition = {
+  description?: string;
+  parameters?: Record<string, unknown>;
+};
+
+function applyToolDefinitions(
+  sources: ExtensionSource[],
+  tools: AiChatTool[],
+): ExtensionSource[] {
+  const definitions = new Map<string, ToolDefinition>();
+  for (const tool of tools) {
+    if (!tool.customized) continue;
+    const description =
+      tool.defaultDescription === undefined ||
+      tool.description !== tool.defaultDescription
+        ? tool.description
+        : undefined;
+    const parameters =
+      tool.parameters &&
+      (tool.defaultParameters === undefined ||
+        canonicalJson(tool.parameters) !==
+          canonicalJson(tool.defaultParameters))
+        ? tool.parameters
+        : undefined;
+    if (description !== undefined || parameters !== undefined)
+      definitions.set(tool.name, { description, parameters });
+  }
+  if (!definitions.size) return sources;
+  const apply = (extension: AgentExtension): AgentExtension => {
+    if (!extension.tools?.length) return extension;
+    let changed = false;
+    const next = extension.tools.map((tool) => {
+      const custom = definitions.get(tool.name);
+      if (!custom) return tool;
+      changed = true;
+      return {
+        ...tool,
+        ...(custom.description !== undefined && {
+          description: custom.description,
+        }),
+        ...(custom.parameters !== undefined && {
+          parameters: custom.parameters,
+        }),
+      };
+    });
+    return changed ? { ...extension, tools: next } : extension;
+  };
+  const wrap = (source: ExtensionSource): ExtensionSource =>
+    typeof source === "function"
+      ? async (turn) => apply(await source(turn))
+      : { connect: async (turn) => apply(await source.connect(turn)) };
+  return sources.map(wrap);
 }
 
 export function chatExtensions(
@@ -208,5 +263,5 @@ export function chatExtensions(
       }
     },
   });
-  return sources;
+  return applyToolDefinitions(sources, tools);
 }

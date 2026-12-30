@@ -719,7 +719,7 @@
   }
 
   thead th:last-child {
-    width: 72px;
+    width: 108px;
   }
 
   :is(th, td):last-child:not([colspan]) {

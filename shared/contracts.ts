@@ -283,13 +283,24 @@ export interface AiChatTool {
   description: string;
   /** The tool's actual JSON Schema for its arguments, as registered on the server. */
   parameters?: Record<string, unknown>;
+  /** The saved definition replaces the default when it differs from the server default. */
+  customized?: boolean;
+  defaultLabel?: string;
+  defaultDescription?: string;
+  defaultParameters?: Record<string, unknown>;
   mode: AiChatToolMode;
   binding?: ChatModelBinding;
 }
 export type AiChatToolPatch =
   | { name: string; mode: AiChatToolMode }
   | { name: "generate_title"; prompt: string }
-  | ({ name: "generate_title" } & ChatModelBinding);
+  | ({ name: "generate_title" } & ChatModelBinding)
+  | {
+      name: string;
+      label: string;
+      description: string;
+      parameters: Record<string, unknown>;
+    };
 export interface AiChatSkillMetadata {
   name: string;
   description: string;

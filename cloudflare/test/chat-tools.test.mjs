@@ -521,20 +521,12 @@ test("changing tools, MCP or skills never changes the other sources or the role"
   };
   await changeSkill("daily-review", false);
   const first = await send();
-  assert.deepEqual(first.tools, [
-    "mcp__notes__lookup",
-    "read_plans",
-    "skill",
-  ]);
+  assert.deepEqual(first.tools, ["mcp__notes__lookup", "read_plans", "skill"]);
   assert.match(first.system, /weekly-review/);
   assert.doesNotMatch(first.system, /daily-review/);
   await changeSkill("weekly-review", false);
   const second = await send();
-  assert.deepEqual(second.tools, [
-    "mcp__notes__lookup",
-    "read_plans",
-    "skill",
-  ]);
+  assert.deepEqual(second.tools, ["mcp__notes__lookup", "read_plans", "skill"]);
   assert.match(second.system, /"name":"four-plans"/);
   assert.doesNotMatch(second.system, /weekly-review|daily-review/);
   await configure(false);
@@ -805,13 +797,447 @@ test("工具目录携带服务端实际参数 schema，历史检索来源随设�
   await json(f, "PUT", "/api/assistant/settings", {
     personalDiaryAccess: true,
   });
-  assert.deepEqual(
-    history((await json(f, "GET", toolsPath)).tools),
-    ["memory", "plans", "diary"],
-  );
+  assert.deepEqual(history((await json(f, "GET", toolsPath)).tools), [
+    "memory",
+    "plans",
+    "diary",
+  ]);
   await json(f, "PATCH", toolsPath, { name: "read_plans", mode: "off" });
-  assert.deepEqual(
-    history((await json(f, "GET", toolsPath)).tools),
-    ["memory", "diary"],
+  assert.deepEqual(history((await json(f, "GET", toolsPath)).tools), [
+    "memory",
+    "diary",
+  ]);
+});
+
+test("工具函数定义可保存并在下一条消息生效，恢复默认后移除覆盖", async (t) => {
+  const requests = [];
+  const f = await fixture(t, {
+    outboundService: async (request) => {
+      const body = await request.json();
+      requests.push(body);
+      const last = body.messages.at(-1);
+      if (
+        last.role === "user" &&
+        last.content === "查看近期计划" &&
+        names(body).includes("read_plans")
+      )
+        return completion("", body, [
+          { name: "read_plans", args: { limit: 1 } },
+        ]);
+      return completion("已查看", body);
+    },
+  });
+  await setup(f);
+  const byName = (tools, name) => tools.find((tool) => tool.name === name);
+  const before = byName((await json(f, "GET", toolsPath)).tools, "read_plans");
+  assert.equal(before.customized, undefined);
+  assert.equal(before.defaultParameters, undefined);
+  const definition = {
+    name: "read_plans",
+    label: "自定义近期计划",
+    description: "按自定义说明查看近期计划",
+    parameters: {
+      type: "object",
+      properties: {
+        limit: { type: "integer", minimum: 1, maximum: 3 },
+      },
+      required: ["limit"],
+      additionalProperties: false,
+    },
+  };
+  const saved = (await json(f, "PATCH", toolsPath, definition)).tools;
+  const recent = byName(saved, "read_plans");
+  assert.equal(recent.mode, "on_demand");
+  assert.equal(recent.label, definition.label);
+  assert.equal(recent.description, definition.description);
+  assert.deepEqual(recent.parameters, definition.parameters);
+  assert.equal(recent.customized, true);
+  assert.equal(recent.defaultLabel, before.label);
+  assert.equal(recent.defaultDescription, before.description);
+  assert.deepEqual(recent.defaultParameters, before.parameters);
+  assert.equal(byName(saved, "read_quit_summary").customized, undefined);
+
+  const persisted = byName(
+    (await json(f, "GET", toolsPath)).tools,
+    "read_plans",
   );
+  assert.equal(persisted.label, definition.label);
+  assert.equal(persisted.description, definition.description);
+  assert.deepEqual(persisted.parameters, definition.parameters);
+  assert.equal(persisted.customized, true);
+  const off = byName(
+    (
+      await json(f, "PATCH", toolsPath, {
+        name: "read_plans",
+        mode: "off",
+      })
+    ).tools,
+    "read_plans",
+  );
+  assert.equal(off.mode, "off");
+  assert.equal(off.label, definition.label);
+  assert.equal(off.customized, true);
+  assert.deepEqual(off.parameters, definition.parameters);
+  await json(f, "PATCH", toolsPath, {
+    name: "read_plans",
+    mode: "on_demand",
+  });
+
+  await json(f, "POST", sendPath, { ...binding, content: "查看近期计划" });
+  const declaration = requests[0].tools.find(
+    (tool) => tool.function.name === "read_plans",
+  ).function;
+  assert.equal("label" in declaration, false);
+  assert.equal(declaration.description, definition.description);
+  assert.deepEqual(declaration.parameters, definition.parameters);
+  assert.equal(requests[1].messages.at(-1).role, "tool");
+  assert.match(requests[1].messages.at(-1).content, /今日 \/ 三天任务/);
+
+  const reset = byName(
+    (
+      await json(f, "PATCH", toolsPath, {
+        name: "read_plans",
+        label: before.label,
+        description: before.description,
+        parameters: before.parameters,
+      })
+    ).tools,
+    "read_plans",
+  );
+  assert.equal(reset.customized, undefined);
+  assert.equal(reset.label, before.label);
+  assert.equal(reset.description, before.description);
+  assert.deepEqual(reset.parameters, before.parameters);
+  assert.equal(reset.defaultLabel, undefined);
+  assert.equal(reset.defaultDescription, undefined);
+  await json(f, "POST", sendPath, { ...binding, content: "再次查看" });
+  const restored = requests
+    .at(-1)
+    .tools.find((tool) => tool.function.name === "read_plans").function;
+  assert.equal(restored.description, before.description);
+  assert.deepEqual(restored.parameters, before.parameters);
+  const catalog = (await json(f, "GET", toolsPath)).tools;
+  assert.equal(byName(catalog, "read_plans").customized, undefined);
+  assert.deepEqual(byName(catalog, "read_plans").parameters, before.parameters);
+});
+
+test("只修改工具显示名称时不影响模型声明，恢复默认后移除覆盖", async (t) => {
+  const requests = [];
+  const f = await fixture(t, {
+    outboundService: async (request) => {
+      const body = await request.json();
+      requests.push(body);
+      return completion("已回复", body);
+    },
+  });
+  await setup(f);
+  const before = (await json(f, "GET", toolsPath)).tools.find(
+    (tool) => tool.name === "read_plans",
+  );
+  const saved = (
+    await json(f, "PATCH", toolsPath, {
+      name: "read_plans",
+      label: "  最近计划  ",
+      description: before.description,
+      parameters: before.parameters,
+    })
+  ).tools.find((tool) => tool.name === "read_plans");
+  assert.equal(saved.label, "最近计划");
+  assert.equal(saved.description, before.description);
+  assert.deepEqual(saved.parameters, before.parameters);
+  assert.equal(saved.customized, true);
+  assert.equal(saved.defaultLabel, before.label);
+  assert.equal(saved.defaultDescription, before.description);
+  assert.deepEqual(saved.defaultParameters, before.parameters);
+
+  await json(f, "POST", sendPath, { ...binding, content: "你好" });
+  const declaration = requests[0].tools.find(
+    (tool) => tool.function.name === "read_plans",
+  ).function;
+  assert.equal(declaration.description, before.description);
+  assert.deepEqual(declaration.parameters, before.parameters);
+  assert.equal("label" in declaration, false);
+
+  const reset = (
+    await json(f, "PATCH", toolsPath, {
+      name: "read_plans",
+      label: before.label,
+      description: before.description,
+      parameters: before.parameters,
+    })
+  ).tools.find((tool) => tool.name === "read_plans");
+  assert.equal(reset.label, before.label);
+  assert.equal(reset.customized, undefined);
+  assert.equal(reset.defaultLabel, undefined);
+});
+
+test("自定义函数定义同样替换固定工具和按需构造的工具声明", async (t) => {
+  const requests = [];
+  const f = await fixture(t, {
+    outboundService: async (request) => {
+      const body = await request.json();
+      requests.push(body);
+      return completion("已回复", body);
+    },
+  });
+  await setup(f);
+  const before = (await json(f, "GET", toolsPath)).tools;
+  const skill = {
+    label: "自定义技能加载",
+    description: "自定义技能加载说明",
+    parameters: {
+      type: "object",
+      properties: {
+        name: { type: "string" },
+        path: { type: "string" },
+      },
+      required: ["name"],
+      additionalProperties: false,
+    },
+  };
+  const history = {
+    label: "自定义历史查询",
+    description: "自定义历史查询说明",
+    parameters: {
+      type: "object",
+      properties: {
+        source: { type: "string", enum: ["memory"] },
+        keyword: { type: "string" },
+      },
+      required: ["source"],
+      additionalProperties: false,
+    },
+  };
+  await json(f, "PATCH", toolsPath, { name: "skill", ...skill });
+  await json(f, "PATCH", toolsPath, {
+    name: "read_history",
+    ...history,
+  });
+  await json(f, "POST", sendPath, { ...binding, content: "你好" });
+  const chat = requests.at(-1);
+  const skillDeclaration = chat.tools.find(
+    (tool) => tool.function.name === "skill",
+  ).function;
+  assert.equal("label" in skillDeclaration, false);
+  assert.equal(skillDeclaration.description, skill.description);
+  assert.deepEqual(skillDeclaration.parameters, skill.parameters);
+  const recent = chat.tools.find(
+    (tool) => tool.function.name === "read_plans",
+  ).function;
+  assert.equal(
+    recent.description,
+    before.find((tool) => tool.name === "read_plans").description,
+  );
+
+  await json(f, "POST", sendPath, {
+    ...binding,
+    space: "mascot",
+    content: "你好",
+  });
+  const mascot = requests.at(-1);
+  const historyDeclaration = mascot.tools.find(
+    (tool) => tool.function.name === "read_history",
+  ).function;
+  assert.equal(historyDeclaration.description, history.description);
+  assert.deepEqual(historyDeclaration.parameters, history.parameters);
+});
+
+test("只修改任一函数定义字段时保留另一字段的默认或运行时内容", async (t) => {
+  const requests = [];
+  const f = await fixture(t, {
+    outboundService: async (request) => {
+      const body = await request.json();
+      requests.push(body);
+      return completion("已回复", body);
+    },
+  });
+  await setup(f);
+  const initial = (await json(f, "GET", toolsPath)).tools;
+  const byName = (tools, name) => tools.find((tool) => tool.name === name);
+  const createPlan = byName(initial, "create_plan");
+  const parameters = {
+    ...createPlan.parameters,
+    properties: {
+      ...createPlan.parameters.properties,
+      priority: {
+        type: "integer",
+        minimum: 1,
+        maximum: 5,
+        description: "自定义优先级",
+      },
+    },
+  };
+  await json(f, "PATCH", toolsPath, {
+    name: "create_plan",
+    mode: "on_demand",
+  });
+  const savedPlan = byName(
+    (
+      await json(f, "PATCH", toolsPath, {
+        name: "create_plan",
+        label: createPlan.label,
+        description: createPlan.description,
+        parameters,
+      })
+    ).tools,
+    "create_plan",
+  );
+  assert.equal(savedPlan.customized, true);
+  assert.equal(savedPlan.description, createPlan.description);
+  assert.deepEqual(savedPlan.parameters, parameters);
+  assert.equal(savedPlan.defaultDescription, createPlan.description);
+  assert.deepEqual(savedPlan.defaultParameters, createPlan.parameters);
+  await json(f, "POST", sendPath, { ...binding, content: "帮我添加计划" });
+  const planDeclaration = requests
+    .at(-1)
+    .tools.find((tool) => tool.function.name === "create_plan").function;
+  // 未修改的说明仍使用运行时的日期和调用约束。
+  assert.match(planDeclaration.description, /2026-10-13.*09:00/);
+  assert.notEqual(planDeclaration.description, createPlan.description);
+  assert.deepEqual(planDeclaration.parameters, parameters);
+
+  const history = byName(initial, "read_history");
+  const savedHistory = byName(
+    (
+      await json(f, "PATCH", toolsPath, {
+        name: "read_history",
+        label: history.label,
+        description: "自定义历史说明",
+        parameters: history.parameters,
+      })
+    ).tools,
+    "read_history",
+  );
+  assert.equal(savedHistory.customized, true);
+  assert.equal(savedHistory.description, "自定义历史说明");
+  assert.deepEqual(savedHistory.parameters, history.parameters);
+  await json(f, "PATCH", toolsPath, { name: "read_plans", mode: "off" });
+  const listed = byName(
+    (await json(f, "GET", toolsPath)).tools,
+    "read_history",
+  );
+  assert.equal(listed.description, "自定义历史说明");
+  // 未修改的参数继续跟随当前工具开关生成来源枚举。
+  assert.deepEqual(listed.parameters.properties.source.enum, ["memory"]);
+  await json(f, "POST", sendPath, {
+    ...binding,
+    space: "mascot",
+    content: "你好",
+  });
+  const historyDeclaration = requests
+    .at(-1)
+    .tools.find((tool) => tool.function.name === "read_history").function;
+  assert.equal(historyDeclaration.description, "自定义历史说明");
+  assert.deepEqual(historyDeclaration.parameters.properties.source.enum, [
+    "memory",
+  ]);
+});
+
+test("工具函数定义校验字段、大小和允许修改的范围", async (t) => {
+  const f = await fixture(t);
+  await setup(f);
+  const valid = { type: "object", properties: {} };
+  const body = (patch = {}) => ({
+    name: "read_plans",
+    label: "查看近期计划",
+    description: "说明",
+    parameters: valid,
+    ...patch,
+  });
+  const reject = (body) => json(f, "PATCH", toolsPath, body, 400);
+  await reject(body({ label: undefined }));
+  await reject(body({ description: undefined }));
+  await reject(body({ parameters: undefined }));
+  await reject(body({ label: " " }));
+  await reject(body({ label: "x".repeat(41) }));
+  await reject(body({ parameters: { type: "array" } }));
+  await reject(
+    body({
+      parameters: { type: "object", properties: { a: { type: "bogus" } } },
+    }),
+  );
+  await reject(
+    body({
+      parameters: {
+        type: "object",
+        properties: { a: { type: "string" } },
+        required: ["b"],
+      },
+    }),
+  );
+  await reject(
+    body({
+      parameters: {
+        type: "object",
+        properties: { a: { $ref: "#/definitions/a" } },
+      },
+    }),
+  );
+  await reject(
+    body({
+      parameters: {
+        type: "object",
+        properties: {},
+        patternProperties: { "[": { type: "string" } },
+      },
+    }),
+  );
+  await reject(
+    body({
+      parameters: {
+        type: "object",
+        properties: { a: { type: "string" } },
+        dependentRequired: { a: 5 },
+      },
+    }),
+  );
+  await reject(
+    body({ parameters: { type: "object", properties: {}, allOf: 5 } }),
+  );
+  await reject(body({ description: " " }));
+  await reject(body({ description: "x".repeat(4001) }));
+  await reject(
+    body({
+      parameters: {
+        type: "object",
+        properties: {
+          a: { type: "string", description: "x".repeat(16001) },
+        },
+      },
+    }),
+  );
+  await reject(body({ mode: "on_demand" }));
+  await reject(body({ name: "compact_context", label: "上下文自动压缩" }));
+  await reject(body({ name: "missing", label: "不存在" }));
+  await reject(body({ mode: "off" }));
+  await reject(
+    body({
+      label: "改为别的名字",
+      mode: "off",
+      description: undefined,
+      parameters: undefined,
+    }),
+  );
+  const unchanged = (await json(f, "GET", toolsPath)).tools.find(
+    (tool) => tool.name === "read_plans",
+  );
+  assert.equal(unchanged.customized, undefined);
+  const saved = (
+    await json(f, "PATCH", toolsPath, {
+      name: "read_plans",
+      label: "查看近期计划",
+      description: "  最小定义  ",
+      parameters: {
+        type: "object",
+        properties: {},
+        additionalProperties: false,
+      },
+    })
+  ).tools.find((tool) => tool.name === "read_plans");
+  assert.equal(saved.description, "最小定义");
+  assert.deepEqual(saved.parameters, {
+    type: "object",
+    properties: {},
+    additionalProperties: false,
+  });
 });
