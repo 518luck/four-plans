@@ -1,6 +1,12 @@
 import type { Context } from "@deepseek-ai/cordis";
 import { lazy, useEffect, useState, useSyncExternalStore } from "react";
-import { Ellipsis, File, Files, LoaderCircle } from "lucide-react";
+import {
+  Ellipsis,
+  File,
+  LoaderCircle,
+  PanelRightClose,
+  PanelRightOpen,
+} from "lucide-react";
 import { Button } from "@/components/ui/button";
 import LazySection from "../LazySection";
 import type { ChatDock } from "../chatDock/dock";
@@ -242,16 +248,19 @@ function DocTab({
 
 function Toolbar({ overview, files, started }: ChatSlotProps) {
   if (!overview || !started) return null;
+  const { dock } = overview;
+  const expanded = dock.surface.layout.expanded;
   return (
     <Button
       variant="ghost"
       size="icon-sm"
       aria-label="会话文档"
-      title="会话文档"
+      title={expanded ? "收起侧边栏" : "会话文档"}
+      aria-expanded={expanded}
       disabled={files.editing}
-      onClick={() => overview.dock.documents()}
+      onClick={() => (expanded ? dock.collapse() : dock.documents())}
     >
-      <Files size={17} />
+      {expanded ? <PanelRightClose size={17} /> : <PanelRightOpen size={17} />}
     </Button>
   );
 }

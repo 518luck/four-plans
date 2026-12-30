@@ -156,6 +156,38 @@ test("新聊天发送第一条消息后才显示摘要和文档，打开入口�
   await act(async () => root.render(createElement(Draft, { started: true })));
   assert.ok(button("会话摘要"));
   assert.ok(button("会话文档"));
+  const iconPaths = (node) =>
+    [...node.querySelectorAll("svg path")].map((path) =>
+      path.getAttribute("d"),
+    );
+  assert.equal(button("会话文档").getAttribute("aria-expanded"), "false");
+  assert.equal(button("会话文档").getAttribute("title"), "会话文档");
+  assert.deepEqual(iconPaths(button("会话文档")), [
+    "M15 3v18",
+    "m10 15-3-3 3-3",
+  ]);
+  await act(async () => button("会话文档").click());
+  assert.match(main.textContent, /发送第一条消息后/);
+  assert.equal(button("会话文档").getAttribute("aria-expanded"), "true");
+  assert.equal(button("会话文档").getAttribute("title"), "收起侧边栏");
+  assert.deepEqual(iconPaths(button("会话文档")), [
+    "M15 3v18",
+    "m8 9 3 3-3 3",
+  ]);
+  await act(async () => button("会话文档").click());
+  assert.equal(main.textContent, "");
+  assert.equal(button("会话文档").getAttribute("aria-expanded"), "false");
+  assert.equal(button("会话文档").getAttribute("title"), "会话文档");
+  assert.deepEqual(iconPaths(button("会话文档")), [
+    "M15 3v18",
+    "m10 15-3-3 3-3",
+  ]);
+  await act(async () => button("会话文档").click());
+  assert.match(main.textContent, /发送第一条消息后/);
+  await act(async () => button("会话摘要").click());
+  assert.match(main.textContent, /暂无会话记录/);
+  await act(async () => button("会话文档").click());
+  assert.equal(main.textContent, "");
   await act(async () => button("会话文档").click());
   assert.match(main.textContent, /发送第一条消息后/);
   await act(async () => button("会话摘要").click());
