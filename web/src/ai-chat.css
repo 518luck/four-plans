@@ -1346,6 +1346,10 @@
   flex-shrink: 0;
 }
 
+.ai-chat-topbar .breadcrumb button {
+  font-size: inherit;
+}
+
 @media (width > 900px) {
   .ai-chat-topbar {
     padding-inline-start: var(--workspace-header-start);
