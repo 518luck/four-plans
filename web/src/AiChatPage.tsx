@@ -2533,6 +2533,7 @@ export default function AiChatPage({
             sessionId={section === "chat" && !currentId ? "" : pluginSession}
             toolbar={chatToolbar}
             started={started}
+            trajectory={traceVisible}
             overview={{
               assistant: role?.label,
               sides,

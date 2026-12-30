@@ -165,6 +165,115 @@ test("新聊天发送第一条消息后才显示摘要和文档，打开入口�
   assert.equal(fetch.mock.calls.length, 0);
 });
 
+function summaryDraft(toolbar) {
+  const live = [];
+  const stream = { subscribe: () => () => {}, snapshot: () => live };
+  return function Draft({ trajectory = false, started = true }) {
+    const dock = useDock("");
+    const { layout } = dock.surface;
+    return createElement(ChatPlugins, {
+      sessionId: "",
+      toolbar,
+      messages: [],
+      started,
+      trajectory,
+      files: {},
+      overview: {
+        dock: {
+          ...dock,
+          renderTabs: (render) =>
+            render(layout.tabs[layout.nodes[layout.activePaneId].activeTabId]),
+        },
+        stream,
+        sides: { items: [] },
+      },
+    });
+  };
+}
+
+test("摘要作为对话右侧卡片打开，不展开 DockKit 面板，轨迹视图下隐藏并禁用", async (t) => {
+  const { root, toolbar, main } = mount(t);
+  vi.stubGlobal("matchMedia", (query) => ({
+    matches: query.includes("min-width: 1280px"),
+    media: query,
+    addEventListener() {},
+    removeEventListener() {},
+  }));
+  const Draft = summaryDraft(toolbar);
+  const toggle = () => toolbar.querySelector("[data-summary-toggle]");
+  await act(async () => root.render(createElement(Draft, {})));
+  assert.equal(main.querySelector(".chat-summary-aside"), null);
+  await act(async () => toggle().click());
+  const aside = main.querySelector(".chat-summary-aside");
+  assert.ok(aside);
+  assert.equal(aside.dataset.presentation, "docked");
+  assert.equal(toggle().getAttribute("aria-expanded"), "true");
+  assert.equal(toggle().getAttribute("aria-controls"), aside.id);
+  assert.ok(aside.querySelector(".chat-summary-title"));
+  assert.match(aside.textContent, /暂无会话记录/);
+  assert.equal(main.querySelector(".chat-dock"), null);
+  await act(async () =>
+    root.render(createElement(Draft, { trajectory: true })),
+  );
+  assert.equal(main.querySelector(".chat-summary-aside"), null);
+  assert.equal(toggle().disabled, true);
+  assert.equal(toggle().getAttribute("aria-expanded"), "false");
+  await act(async () =>
+    root.render(createElement(Draft, { trajectory: false })),
+  );
+  assert.ok(main.querySelector(".chat-summary-aside"));
+  assert.equal(toggle().disabled, false);
+  await act(async () => toggle().click());
+  assert.equal(main.querySelector(".chat-summary-aside"), null);
+  assert.equal(main.querySelector(".chat-dock"), null);
+});
+
+test("窄屏摘要为浮层，点外部、按 Esc 或再次点入口收起", async (t) => {
+  const { root, toolbar, main } = mount(t);
+  vi.stubGlobal("matchMedia", (query) => ({
+    matches: false,
+    media: query,
+    addEventListener() {},
+    removeEventListener() {},
+  }));
+  const Draft = summaryDraft(toolbar);
+  const toggle = () => toolbar.querySelector("[data-summary-toggle]");
+  const open = () => act(async () => root.render(createElement(Draft, {})));
+  const aside = () => main.querySelector(".chat-summary-aside");
+  await open();
+  await act(async () => toggle().click());
+  assert.equal(aside().dataset.presentation, "overlay");
+  // 点击顶栏入口由入口自己切换，不先被外部点击收起。
+  await act(async () => {
+    toggle().dispatchEvent(
+      new window.Event("pointerdown", { bubbles: true, cancelable: true }),
+    );
+  });
+  assert.ok(aside());
+  await act(async () => {
+    document.body.dispatchEvent(
+      new window.Event("pointerdown", { bubbles: true, cancelable: true }),
+    );
+  });
+  assert.equal(aside(), null);
+  await act(async () => toggle().click());
+  assert.ok(aside());
+  await act(async () => {
+    document.dispatchEvent(
+      new window.KeyboardEvent("keydown", {
+        key: "Escape",
+        bubbles: true,
+        cancelable: true,
+      }),
+    );
+  });
+  assert.equal(aside(), null);
+  await act(async () => toggle().click());
+  assert.ok(aside());
+  await act(async () => toggle().click());
+  assert.equal(aside(), null);
+});
+
 test("切换会话隔离插件状态，卸载移除工具栏和面板", async (t) => {
   const { root, toolbar, main } = mount(t);
   let mounts = 0;
@@ -865,12 +974,14 @@ test("卸载文件插件不会卸载右栏、摘要或侧聊标签", async (t) =
   const { ctx } = host;
   await ctx.plugin(dockPlugin);
   await ctx.plugin(summaryPlugin);
+  const basePanels = ctx.slots.entries("chat.panels");
+  assert.equal(basePanels.length, 2);
   const base = ctx.slots.entries("chat.tab");
   assert.equal(base.length, 2);
   const files = ctx.plugin(filePlugin);
   await files;
   assert.equal(ctx.slots.entries("chat.tab").length, 3);
   await files.dispose();
-  assert.equal(ctx.slots.entries("chat.panels").length, 1);
+  assert.deepEqual(ctx.slots.entries("chat.panels"), basePanels);
   assert.deepEqual(ctx.slots.entries("chat.tab"), base);
 });

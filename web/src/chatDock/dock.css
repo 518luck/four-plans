@@ -117,19 +117,80 @@
 .chat-summary-row > :not(:first-child) {
   color: var(--muted);
 }
-.chat-summary-pop {
-  width: min(344px, calc(100vw - 24px));
-  max-height: min(72dvh, var(--available-height));
-  overflow: auto;
-  padding: 0;
-  border-radius: 14px;
-  gap: 0;
+.ai-chat-main:has(.chat-summary-aside) {
+  position: relative;
 }
-.chat-summary-head {
-  padding: 10px 14px 0;
-  margin: 0;
-  font-size: 14px;
+.ai-chat-main:has(.chat-summary-aside[data-presentation="docked"]) {
+  flex-direction: row;
+}
+.ai-chat-main:has(.chat-summary-aside[data-presentation="docked"])
+  .ai-chat-stage {
+  min-width: 0;
+}
+.chat-summary-aside {
+  box-sizing: border-box;
+  flex: none;
+  align-self: flex-start;
+  width: 320px;
+  max-height: calc(100% - 24px);
+  margin: 12px 8px 0 0;
+  padding: 6px 8px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
+  border-radius: var(--radius-lg);
+  background: var(--surface);
   color: var(--foreground);
+  font-size: 13px;
+  min-width: 0;
+  box-shadow:
+    0 0 0 1px color-mix(in srgb, var(--foreground) 8%, transparent),
+    0 6px 20px rgb(0 0 0 / 8%);
+}
+.chat-summary-aside[data-presentation="overlay"] {
+  position: absolute;
+  top: 12px;
+  right: 8px;
+  z-index: 6;
+  width: min(320px, calc(100% - 16px));
+  box-shadow:
+    0 0 0 1px color-mix(in srgb, var(--foreground) 8%, transparent),
+    0 10px 30px rgb(0 0 0 / 16%);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .chat-summary-aside {
+    animation: chat-summary-aside-in 160ms cubic-bezier(0.4, 0, 0.2, 1);
+  }
+}
+@keyframes chat-summary-aside-in {
+  from {
+    opacity: 0;
+    transform: translateX(8px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+.chat-summary-aside .chat-summary-head {
+  padding: 0 7px;
+  margin: 0 0 2px;
+  align-items: center;
+}
+.chat-summary-title {
+  margin: 0;
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1.4;
+}
+.chat-summary-aside .chat-summary {
+  padding: 0;
+}
+.chat-summary-aside .chat-summary section + section {
+  margin-top: 2px;
+  padding-top: 8px;
+  border-top: 1px solid var(--border);
 }
 @media (max-width: 1050px) {
   .ai-chat-main .chat-dock[data-open="true"] {

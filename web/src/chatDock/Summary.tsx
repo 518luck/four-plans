@@ -4,6 +4,7 @@ import {
   createContext,
   useContext,
   useEffect,
+  useId,
   useState,
   useRef,
   useSyncExternalStore,
@@ -21,19 +22,13 @@ import {
   Globe,
   ListTree,
   LocateFixed,
-  PanelRight,
   Square,
   Workflow,
   Download,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import {
-  Popover,
-  PopoverTrigger,
-  PopoverContent,
-  PopoverTitle,
-} from "@/components/ui/popover";
 import type { Context } from "@deepseek-ai/cordis";
+import { useMediaQuery } from "@base-ui/react/unstable-use-media-query";
 import type { BoardView } from "../../../shared/contracts";
 import type { ChatSlotProps, TabProps } from "../chatPlugins/host";
 import { overviewRun, type OverviewPage } from "../../../shared/chatOverview";
@@ -73,12 +68,26 @@ function SessionStatus({
     </span>
   ) : null;
 }
-function useSummary(sessionId: string, { overview, messages }: ChatSlotProps) {
+type Presentation = "docked" | "overlay";
+type SummaryState = ReturnType<typeof useSummary> & {
+  panelId: string;
+  toggle: { current: HTMLButtonElement | null };
+};
+function useSummary(
+  sessionId: string,
+  { overview, messages, trajectory }: ChatSlotProps,
+) {
   const [open, setOpen] = useState(false);
+  const wide = useMediaQuery("(min-width: 1280px)", { noSsr: true });
+  // Like DSH's Session panel, the summary sits beside the chat when there is
+  // room and falls back to an overlay elsewhere. The trajectory view has no
+  // chat column to reserve, so its entry stays unavailable while expanded.
+  const canShow = !trajectory;
+  const presentation: Presentation = wide ? "docked" : "overlay";
   const layout = overview?.dock.surface.layout;
   const visible = layout && visibleSummary(layout);
   const docked = !!visible || !!layout?.expanded;
-  const enabled = !!sessionId && (!!visible || (open && !docked));
+  const enabled = !!sessionId && (!!visible || (canShow && open && !docked));
   const active = overview?.active;
   useEffect(() => {
     if (docked) setOpen(false);
@@ -195,6 +204,8 @@ function useSummary(sessionId: string, { overview, messages }: ChatSlotProps) {
     setOpen,
     visible,
     docked,
+    canShow,
+    presentation,
     history,
     originals,
     error,
@@ -202,11 +213,10 @@ function useSummary(sessionId: string, { overview, messages }: ChatSlotProps) {
   };
 }
 
-const SummaryContext = createContext<ReturnType<typeof useSummary> | null>(
-  null,
-);
-// A collapsed dock can still mount its selected tab alongside a floating file.
-const InSummaryPopover = createContext(false);
+const SummaryContext = createContext<SummaryState | null>(null);
+// The same summary renders in the docked tab and in the chat aside. Only the
+// aside shows the panel title; the dock already names it in the tab strip.
+const InSummaryAside = createContext(false);
 export function SummaryScope({
   observe,
   sessionId,
@@ -219,19 +229,25 @@ export function SummaryScope({
   children: ReactNode;
 }) {
   const state = useSummary(sessionId, view);
+  const panelId = useId();
+  const toggle = useRef<HTMLButtonElement>(null);
   useEffect(() => {
     if (!state.enabled) return;
     observe(true);
     return () => observe(false);
   }, [state.enabled, observe]);
-  return <SummaryContext value={state}>{children}</SummaryContext>;
+  return (
+    <SummaryContext value={{ ...state, panelId, toggle }}>
+      {children}
+    </SummaryContext>
+  );
 }
 
-function Entry({ overview, summary, files, started }: Props) {
+function Entry({ overview, files, started }: Props) {
   const state = useContext(SummaryContext);
   if (!overview || !state || !started) return null;
   const { dock } = overview;
-  const { open, setOpen, visible } = state;
+  const { open, setOpen, visible, canShow, panelId, toggle } = state;
   if (state.docked) {
     const collapse = visible?.host === "dock";
     return (
@@ -254,30 +270,77 @@ function Entry({ overview, summary, files, started }: Props) {
     );
   }
   return (
-    <Popover open={open} onOpenChange={setOpen}>
-      <PopoverTrigger
-        render={
-          <Button
-            variant="ghost"
-            size="icon-sm"
-            title="会话摘要"
-            aria-label="会话摘要"
-          />
-        }
-      >
-        <ListTree size={17} />
-      </PopoverTrigger>
-      <PopoverContent
-        align="end"
-        sideOffset={8}
-        className="chat-summary-pop"
-        onClick={(e) => {
-          if ((e.target as Element).closest("[data-dismiss]")) setOpen(false);
-        }}
-      >
-        <InSummaryPopover value={true}>{summary}</InSummaryPopover>
-      </PopoverContent>
-    </Popover>
+    <Button
+      ref={toggle}
+      variant="ghost"
+      size="icon-sm"
+      data-summary-toggle=""
+      title={
+        canShow
+          ? open
+            ? "收起摘要"
+            : "会话摘要"
+          : "轨迹视图下不可查看会话摘要"
+      }
+      aria-label="会话摘要"
+      aria-expanded={canShow && open}
+      aria-controls={canShow && open ? panelId : undefined}
+      disabled={files.editing || !canShow}
+      onClick={() => setOpen(!open)}
+    >
+      <ListTree size={17} />
+    </Button>
+  );
+}
+
+function Side({ summary, overview, started }: ChatSlotProps) {
+  const state = useContext(SummaryContext);
+  const panel = useRef<HTMLElement>(null);
+  const open =
+    !!state &&
+    state.open &&
+    state.canShow &&
+    !state.docked &&
+    !!overview &&
+    !!started;
+  const overlay = state?.presentation === "overlay";
+  const setOpen = state?.setOpen;
+  const toggle = state?.toggle;
+  useEffect(() => {
+    if (!open || !overlay || !setOpen) return;
+    function dismissable(target: EventTarget | null) {
+      if (!(target instanceof Node)) return false;
+      if (panel.current?.contains(target)) return true;
+      const element = target instanceof Element ? target : null;
+      return element?.closest("[data-summary-toggle], [role='menu']") != null;
+    }
+    function onPointerDown(event: PointerEvent) {
+      if (!dismissable(event.target)) setOpen!(false);
+    }
+    function onKeyDown(event: KeyboardEvent) {
+      if (event.key !== "Escape" || event.defaultPrevented) return;
+      const focused = panel.current?.contains(document.activeElement) === true;
+      setOpen!(false);
+      if (focused) toggle?.current?.focus();
+    }
+    document.addEventListener("pointerdown", onPointerDown);
+    document.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.removeEventListener("pointerdown", onPointerDown);
+      document.removeEventListener("keydown", onKeyDown);
+    };
+  }, [open, overlay, setOpen, toggle]);
+  if (!open || !state) return null;
+  return (
+    <aside
+      ref={panel}
+      id={state.panelId}
+      className="chat-summary-aside"
+      aria-label="会话摘要"
+      data-presentation={state.presentation}
+    >
+      <InSummaryAside value={true}>{summary}</InSummaryAside>
+    </aside>
   );
 }
 
@@ -296,10 +359,10 @@ function Header({
   files,
 }: Props & { overview: Overview }) {
   const { setOpen } = useContext(SummaryContext)!;
-  const inPopover = useContext(InSummaryPopover);
+  const inAside = useContext(InSummaryAside);
   return (
     <div className="chat-summary-head">
-      {inPopover && <PopoverTitle>摘要</PopoverTitle>}
+      {inAside && <h2 className="chat-summary-title">摘要</h2>}
       {sessionBinding && <SessionStatus session={sessionBinding.session} />}
       <div className="ml-auto flex">
         <Button
@@ -314,20 +377,6 @@ function Header({
         >
           <MessageSquarePlus />
         </Button>
-        {inPopover && (
-          <Button
-            variant="ghost"
-            size="icon-sm"
-            disabled={files.editing}
-            title="固定到右侧"
-            aria-label="固定到右侧"
-            onClick={() => {
-              overview.dock.summary();
-            }}
-          >
-            <PanelRight />
-          </Button>
-        )}
       </div>
     </div>
   );
@@ -566,6 +615,10 @@ export const summaryPlugin = {
     ctx.slots.register(
       { name: "chat.tab", id: "summary", order: 10 },
       ({ tab, summary }: TabProps) => (tab.kind === "guide" ? summary : null),
+    );
+    ctx.slots.register(
+      { name: "chat.panels", id: "summary-aside", order: 20 },
+      Side,
     );
     ctx.slots.register(
       { name: "chat.toolbar", id: "overview", order: 20 },

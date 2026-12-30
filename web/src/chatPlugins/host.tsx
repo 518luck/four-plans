@@ -28,6 +28,7 @@ export interface ChatSlotProps {
   summary?: ReactNode;
   messages: readonly AiChatMessage[];
   started: boolean;
+  trajectory?: boolean;
   files: Pick<
     ReturnType<typeof useChatFiles>,
     "renderFile" | "editing" | "show"
