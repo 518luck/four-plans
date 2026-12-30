@@ -775,3 +775,43 @@ test("工具执行后上下文溢出，压缩历史并复用原工具结果", as
     1,
   );
 });
+
+test("工具目录携带服务端实际参数 schema，历史检索来源随设置变化", async (t) => {
+  const f = await fixture(t);
+  await setup(f);
+  const byName = (tools, name) => tools.find((tool) => tool.name === name);
+  const { tools } = await json(f, "GET", toolsPath);
+  assert.deepEqual(byName(tools, "read_plans").parameters, {
+    type: "object",
+    properties: {},
+    additionalProperties: false,
+  });
+  assert.deepEqual(byName(tools, "create_plan").parameters.required, [
+    "title",
+    "date",
+    "bucket",
+  ]);
+  assert.deepEqual(byName(tools, "load_skill").parameters.required, ["name"]);
+  assert.ok(byName(tools, "run_skill").parameters.properties.commands);
+  assert.ok(byName(tools, "read_plan_board").parameters.properties.tagsOnly);
+  assert.ok(byName(tools, "ls").parameters.properties);
+  assert.equal(byName(tools, "compact_context").parameters, undefined);
+  assert.equal(byName(tools, "generate_title").parameters, undefined);
+
+  // 默认未授权个人日记；历史检索只声明当前可用的来源。
+  const history = (list) =>
+    byName(list, "read_history").parameters.properties.source.enum;
+  assert.deepEqual(history(tools), ["memory", "plans"]);
+  await json(f, "PUT", "/api/assistant/settings", {
+    personalDiaryAccess: true,
+  });
+  assert.deepEqual(
+    history((await json(f, "GET", toolsPath)).tools),
+    ["memory", "plans", "diary"],
+  );
+  await json(f, "PATCH", toolsPath, { name: "read_plans", mode: "off" });
+  assert.deepEqual(
+    history((await json(f, "GET", toolsPath)).tools),
+    ["memory", "diary"],
+  );
+});

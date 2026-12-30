@@ -1,8 +1,19 @@
-import { noParameters } from "../../shared/chatToolParameters";
+import {
+  createPlanParameters,
+  fileToolParameters,
+  historyParameters,
+  historySources,
+  loadSkillParameters,
+  noParameters,
+  rescheduleParameters,
+  runSkillParameters,
+} from "../../shared/chatToolParameters";
+import { boardToolParameters } from "../../shared/boardToolParameters";
 import { DEFAULT_COMPACTION_SETTINGS } from "../../shared/chatWindow.mjs";
 import type { AgentTool } from "./agent/messages";
 import type { AiChatTool, ChatModelBinding } from "../../shared/contracts";
 import { bad, text } from "./domain";
+import { loadMascotSettings } from "./assistant";
 import { createPlan, recentPlans } from "./planTools";
 import { boardTools } from "../../shared/boardTools";
 import { requireLlmProvider } from "./llm";
@@ -81,6 +92,7 @@ const fixedTools: AiChatTool[] = [
     group: "fixed",
     mode: "on_demand",
     fixed: true,
+    parameters: loadSkillParameters,
   },
   {
     name: "run_skill",
@@ -89,29 +101,52 @@ const fixedTools: AiChatTool[] = [
     group: "fixed",
     mode: "on_demand",
     fixed: true,
+    parameters: runSkillParameters,
   },
 ];
 
-function catalog(value: string | null): AiChatTool[] {
+function catalogParameters(
+  name: string,
+  enabled: (name: string) => boolean,
+  personalDiaryAccess: boolean,
+): Record<string, unknown> | undefined {
+  if (name === "read_plans" || name === "read_quit_summary")
+    return noParameters;
+  if (name === "create_plan") return createPlanParameters;
+  if (name === "propose_reschedule") return rescheduleParameters;
+  if (name === "read_history")
+    return historyParameters(
+      historySources(enabled("read_plans"), personalDiaryAccess),
+    );
+  if (Object.hasOwn(boardToolParameters, name))
+    return boardToolParameters[name as keyof typeof boardToolParameters];
+  if (Object.hasOwn(fileToolParameters, name))
+    return fileToolParameters[name as keyof typeof fileToolParameters];
+  return undefined;
+}
+
+function catalog(
+  value: string | null,
+  personalDiaryAccess = false,
+): AiChatTool[] {
   const modes: {
     [name: string]: unknown;
     titleModel?: ChatModelBinding;
     titlePrompt?: string;
   } = value ? JSON.parse(value) : {};
+  const enabled = (name: string) =>
+    name === "create_plan" || Object.hasOwn(boardTools, name)
+      ? modes[name] === "on_demand"
+      : modes[name] !== "off";
   const tools: AiChatTool[] = Object.entries(selectableTools).map(
-    ([name, { label, description }]) => {
-      const enabled =
-        name === "create_plan" || Object.hasOwn(boardTools, name)
-          ? modes[name] === "on_demand"
-          : modes[name] !== "off";
-      return {
-        name,
-        label,
-        description,
-        group: Object.hasOwn(fileTools, name) ? "attachments" : "system",
-        mode: enabled ? "on_demand" : "off",
-      };
-    },
+    ([name, { label, description }]) => ({
+      name,
+      label,
+      description,
+      group: Object.hasOwn(fileTools, name) ? "attachments" : "system",
+      mode: enabled(name) ? "on_demand" : "off",
+      parameters: catalogParameters(name, enabled, personalDiaryAccess),
+    }),
   );
   tools.push(
     {
@@ -162,7 +197,8 @@ export async function listChatTools(db: Pick<DB, "prepare">) {
   const value = await db
     .prepare("SELECT value FROM settings WHERE key = 'chat_tool_modes'")
     .first<string>("value");
-  return catalog(value);
+  const { personalDiaryAccess } = await loadMascotSettings(db);
+  return catalog(value, personalDiaryAccess === true);
 }
 
 export async function updateChatTool(
@@ -224,7 +260,8 @@ export async function updateChatTool(
     )
     .bind(JSON.stringify(patch), stamp)
     .first<string>("value");
-  return catalog(value);
+  const { personalDiaryAccess } = await loadMascotSettings(db);
+  return catalog(value, personalDiaryAccess === true);
 }
 
 export function prepareBuiltInTools(db: DB, now: Date, catalog: AiChatTool[]) {

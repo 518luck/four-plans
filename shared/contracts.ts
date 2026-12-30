@@ -281,6 +281,8 @@ export interface AiChatTool {
   name: string;
   label: string;
   description: string;
+  /** The tool's actual JSON Schema for its arguments, as registered on the server. */
+  parameters?: Record<string, unknown>;
   mode: AiChatToolMode;
   binding?: ChatModelBinding;
 }

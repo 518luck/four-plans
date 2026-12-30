@@ -1,42 +1,12 @@
-import { boardToolParameters } from "../../shared/boardToolParameters";
-import { boardTools, type BoardToolName } from "../../shared/boardTools";
-import {
-  createPlanParameters,
-  fileToolParameters,
-  historyParameters,
-  noParameters,
-  rescheduleParameters,
-} from "../../shared/chatToolParameters";
+import { useState } from "react";
+import { Check, Copy } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import type { AiChatTool } from "../../shared/contracts";
+import { boardTools } from "../../shared/boardTools";
 
-type Parameter = {
-  type: string;
-  enum?: readonly (string | number)[];
-  items?: Parameter;
-  properties?: Record<string, Parameter>;
-  required?: readonly string[];
-};
+type ToolDefinition = Pick<AiChatTool, "name" | "description" | "parameters">;
 
-const parameters = {
-  ...boardToolParameters,
-  ...fileToolParameters,
-  read_plans: noParameters,
-  read_quit_summary: noParameters,
-  create_plan: createPlanParameters,
-  propose_reschedule: rescheduleParameters,
-  read_history: historyParameters(["memory", "plans", "diary"]),
-};
-
-type ToolName = keyof typeof parameters;
-
-export function isBuiltInTool(name: string): name is ToolName {
-  return Object.hasOwn(parameters, name);
-}
-
-function isBoardTool(name: ToolName): name is BoardToolName {
-  return Object.hasOwn(boardTools, name);
-}
-
-const notes: Partial<Record<ToolName, string>> = {
+const notes: Record<string, string> = {
   create_plan: "日期用 YYYY-MM-DD，提醒时间用 HH:mm，提前量为 0–120 分钟。",
   read_history:
     "memory 查多云日记。plans 需开启「查看近期计划」，diary 需授权个人日记。offset 从 0 开始。",
@@ -54,7 +24,7 @@ const notes: Partial<Record<ToolName, string>> = {
   read: "path 是附件标识。行号、列号和页码均从 1 开始。",
 };
 
-const boardResults = {
+const boardResults: Record<string, [string, string]> = {
   read: [
     "JSON 文本",
     "今日进度、各格数量和匹配的计划。有下一页时附 nextPage。也可单独返回标签列表或今日语录。",
@@ -68,7 +38,7 @@ const boardResults = {
   view: ["文本", "提示当前页面会在回复成功后执行操作。"],
 };
 
-const results = {
+const results: Record<string, [string, string]> = {
   read_plans: [
     "文本",
     "每行列出所属栏、完成状态和计划标题。没有任务时返回「暂无相关任务」。",
@@ -98,44 +68,74 @@ const results = {
     "文本或图文",
     "带行号的正文或表格内容，过长时附续读位置。读取图片或指定 PDF 页时返回文件说明和图片。",
   ],
-} satisfies Record<Exclude<ToolName, BoardToolName>, [string, string]>;
+  load_skill: ["文本", "技能说明或指定参考文件的片段；长文会返回续读偏移。"],
+  run_skill: [
+    "文本或图文",
+    "沙盒执行日志、错误信息，以及交付和中间文件的说明；视觉模型可返回缩略图。",
+  ],
+};
 
-function parameterType(schema: Parameter, indent = ""): string {
-  if (schema.enum)
-    return schema.enum.map((value) => JSON.stringify(value)).join(" | ");
-  if (schema.items) return parameterType(schema.items, indent) + "[]";
-  const { properties, required = [] } = schema;
-  if (!properties) return schema.type;
-  const optional = Object.keys(properties).filter(
-    (key) => !required.includes(key),
-  );
-  const inner = indent + "  ";
-  const fields = [...required, ...optional].map((key) => {
-    const mark = required.includes(key) ? "" : "?";
-    return inner + key + mark + ": " + parameterType(properties[key], inner);
-  });
-  return "{\n" + fields.join(",\n") + "\n" + indent + "}";
+function resultFor(name: string) {
+  const board = (boardTools as Record<string, { access: string }>)[name];
+  if (board) return boardResults[board.access];
+  return results[name];
 }
 
-export default function ChatToolDefinition({ name }: { name: ToolName }) {
-  const schema: Parameter = parameters[name];
-  const count = Object.keys(parameters[name].properties).length;
-  const input = count ? parameterType(schema) : "";
-  const [output, result] = isBoardTool(name)
-    ? boardResults[boardTools[name].access]
-    : results[name];
-  const hint = !count
-    ? "无需传参，调用时传入 {}。"
-    : (schema.required?.length ?? 0) < count
-      ? "带 ? 的参数可选。"
-      : "全部必填。";
+function parameterSummary(parameters: Record<string, unknown>) {
+  const properties = parameters.properties;
+  const count =
+    properties && typeof properties === "object" && !Array.isArray(properties)
+      ? Object.keys(properties).length
+      : 0;
+  const required = Array.isArray(parameters.required)
+    ? parameters.required.length
+    : 0;
+  if (!count) return "无需传参，调用时传入 {}。";
+  return required < count ? "未列入 required 的参数可选。" : "全部参数必填。";
+}
+
+export function hasToolDefinition(tool: Pick<AiChatTool, "parameters">) {
+  return tool.parameters !== undefined && tool.parameters !== null;
+}
+
+export default function ChatToolDefinition({ tool }: { tool: ToolDefinition }) {
+  const [copied, setCopied] = useState(false);
+  const { name, description, parameters } = tool;
+  if (!parameters) return null;
+  const definition = JSON.stringify({ name, description, parameters }, null, 2);
+  const hint = parameterSummary(parameters);
+  const result = resultFor(name);
+  function copy() {
+    const clipboard = navigator.clipboard;
+    if (!clipboard?.writeText) return;
+    void clipboard.writeText(definition).then(
+      () => {
+        setCopied(true);
+        window.setTimeout(() => setCopied(false), 1500);
+      },
+      () => undefined,
+    );
+  }
   return (
-    <div className="grid min-w-0 gap-3 rounded-lg bg-muted p-3 text-sm leading-relaxed wrap-anywhere">
-      <pre className="text-[13px] leading-5 whitespace-pre-wrap">
-        <code>
-          <span className="font-semibold text-primary">{name}</span>({input}) →{" "}
-          {output}
-        </code>
+    <div className="grid min-w-0 gap-3 rounded-lg bg-muted p-3 text-sm leading-relaxed">
+      <div className="flex items-start justify-between gap-2">
+        <span className="text-xs text-muted-foreground">
+          标准工具定义（JSON Schema）
+        </span>
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon-xs"
+          className="-my-1 shrink-0"
+          aria-label="复制函数定义"
+          title={copied ? "已复制" : "复制 JSON"}
+          onClick={copy}
+        >
+          {copied ? <Check /> : <Copy />}
+        </Button>
+      </div>
+      <pre className="overflow-x-auto text-[13px] leading-5 wrap-anywhere whitespace-pre-wrap">
+        <code>{definition}</code>
       </pre>
       <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1.5 border-t border-border pt-2.5">
         <dt className="font-medium">参数</dt>
@@ -143,8 +143,14 @@ export default function ChatToolDefinition({ name }: { name: ToolName }) {
           {hint}
           {notes[name]}
         </dd>
-        <dt className="font-medium">返回值</dt>
-        <dd className="text-muted-foreground">{result}</dd>
+        {result && (
+          <>
+            <dt className="font-medium">返回值</dt>
+            <dd className="text-muted-foreground">
+              {result[0]}：{result[1]}
+            </dd>
+          </>
+        )}
       </dl>
     </div>
   );

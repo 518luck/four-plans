@@ -4,7 +4,7 @@ import { isActiveMcpServer } from "../../shared/mcpConfig.mts";
 import { productSkillName } from "../../shared/systemSkills";
 import { Button } from "@/components/ui/button";
 import Modal from "./Modal";
-import ChatToolDefinition, { isBuiltInTool } from "./ChatToolDefinition";
+import ChatToolDefinition, { hasToolDefinition } from "./ChatToolDefinition";
 import { toolDetails, toolStatus } from "./AiChatToolsPanel";
 import { mascotExtensions } from "./MascotExtensions";
 import OutsideExtensions from "./OutsideExtensions";
@@ -184,7 +184,7 @@ function ToolList({ items }: { items: AiChatTool[] }) {
               {requirement && <strong>{requirement}</strong>}
               <p>{details?.scope ?? tool.description}</p>
               <p className="text-secondary-foreground">{details?.condition}</p>
-              {isBuiltInTool(name) && <ChatToolDefinition name={name} />}
+              {hasToolDefinition(tool) && <ChatToolDefinition tool={tool} />}
             </div>
           </details>
         );

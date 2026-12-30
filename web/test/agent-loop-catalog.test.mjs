@@ -45,8 +45,26 @@ test("按图中接入点查看工具定义和扩展，关闭后仍在原步骤�
   const requests = openLoop({
     "/api/chat/tools": {
       tools: [
-        { name: "read_plans", label: "查看近期计划", mode: "on_demand" },
-        { name: "create_plan", label: "新增计划", mode: "off" },
+        {
+          name: "read_plans",
+          label: "查看近期计划",
+          description: "按看板顺序查看近期计划",
+          mode: "on_demand",
+          parameters: {
+            type: "object",
+            properties: {
+              marker: { type: "string", description: "来自服务端的参数定义" },
+            },
+            required: ["marker"],
+            additionalProperties: false,
+          },
+        },
+        {
+          name: "create_plan",
+          label: "新增计划",
+          description: "新增一项计划",
+          mode: "off",
+        },
         ...extensions,
       ],
     },
@@ -56,7 +74,11 @@ test("按图中接入点查看工具定义和扩展，关闭后仍在原步骤�
   click(/^内置工具 ·/);
   const tools = within(dialog());
   fireEvent.click(await tools.findByText("查看近期计划"));
-  assert.match(dialog().textContent, /read_plans.*无需传参.*返回值/s);
+  assert.match(dialog().textContent, /标准工具定义（JSON Schema）/);
+  assert.match(dialog().textContent, /"name": "read_plans"/);
+  assert.match(dialog().textContent, /"marker"/);
+  assert.match(dialog().textContent, /全部参数必填/);
+  assert.match(dialog().textContent, /返回值.*文本/s);
   assert.match(dialog().textContent, /create_plan.*已关闭/s);
   assert.doesNotMatch(
     dialog().textContent,

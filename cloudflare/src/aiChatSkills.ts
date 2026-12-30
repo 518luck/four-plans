@@ -27,6 +27,7 @@ import {
 } from "../../shared/contracts";
 import { messageTokens, toolReadLimits } from "./agent/context";
 import { boolean, HttpError, text } from "./domain";
+import { loadSkillParameters } from "../../shared/chatToolParameters";
 
 type DB = Pick<D1Database, "prepare" | "batch">;
 type SkillRow = AiChatSkillMetadata & { enabled: number };
@@ -375,23 +376,7 @@ export async function prepareChatSkills(
     label: "读取技能",
     description:
       "读取技能说明或用 path 读取包内参考文件，长文按返回的 offset 续读或跳到指定章节。",
-    parameters: {
-      type: "object",
-      properties: {
-        name: { type: "string", description: "目录中的技能名称" },
-        offset: {
-          type: "integer",
-          minimum: 0,
-          description: "分段读取时使用上次返回的字符位置",
-        },
-        path: {
-          type: "string",
-          description: "可选的包内相对路径，省略时读取 SKILL.md",
-        },
-      },
-      required: ["name"],
-      additionalProperties: false,
-    },
+    parameters: loadSkillParameters,
     execute: async (_id, args) => {
       const {
         name,

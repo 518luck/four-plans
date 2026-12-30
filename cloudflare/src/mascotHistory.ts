@@ -1,4 +1,7 @@
-import { historyParameters } from "../../shared/chatToolParameters";
+import {
+  historyParameters,
+  historySources,
+} from "../../shared/chatToolParameters";
 import type { AgentTool } from "./agent/messages";
 import { taskDeadline } from "../../shared/planDates.mjs";
 import { trimmedDiaryContent } from "./diaryNotes";
@@ -21,11 +24,7 @@ export function historyTool(
   personal: boolean,
   budget: number,
 ): AgentTool {
-  const sources = [
-    "memory",
-    ...(plans ? ["plans"] : []),
-    ...(personal ? ["diary"] : []),
-  ];
+  const sources = historySources(plans, personal);
   const size = Math.min(4, Math.max(1, Math.floor(budget / 2400)));
   return {
     name: "read_history",
