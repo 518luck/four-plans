@@ -262,6 +262,16 @@ test("标签随回复创建，可同时用于新旧计划，工具与编辑器�
   assert.match(outputs().at(-1), /标签不存在或分类不符/);
 });
 
+test("聊天与标签管理按同一套名称规则查找已有标签", async (t) => {
+  const { json, send, outputs } = await setup(t);
+  const create = (name) =>
+    json("POST", "/api/tags", { scope: "plan", name, color: "#22aa33" }, 201);
+  await create("École");
+  const tag = await create("école");
+  await send([call("create_plan_tag", { name: "éCOLE", color: tag.color })]);
+  assert.equal(JSON.parse(outputs()[0]).id, tag.id);
+});
+
 test("提醒按提前量校验并跟随新日期，跨日后确认失效", async (t) => {
   const { f, send, outputs, decide } = await setup(t);
   const { id } = await f.create("today", date, "取件");
@@ -299,6 +309,40 @@ test("提醒按提前量校验并跟随新日期，跨日后确认失效", async
   );
   await f.now("2026-10-13T16:01:00Z");
   await decide(scheduled, "apply", 409);
+});
+
+test("同轮先设置提醒再改期，确认后提醒随新开始日移动，改期时指定的提醒日优先", async (t) => {
+  const { f, send, decide } = await setup(t);
+  const { id } = await f.create("today", date, "取件");
+  const moved = await send([
+    read(),
+    call("update_plan", { id, reminderTime: "19:00" }),
+    call("update_plan", { id, date: "2026-10-14" }),
+  ]);
+  assert.equal(
+    moved.assistantMessage.proposal.changes[0].patch.reminderDate,
+    "2026-10-14",
+  );
+  await decide(moved);
+  const [task] = (await f.board()).buckets.three;
+  assert.equal(task.date, "2026-10-14");
+  assert.equal(task.reminderDate, task.date);
+  assert.equal(task.reminderTime, "19:00");
+
+  const explicit = await send([
+    read(),
+    call("update_plan", {
+      id,
+      date: "2026-10-15",
+      reminderDate: "2026-10-14",
+      reminderTime: "18:00",
+    }),
+  ]);
+  await decide(explicit);
+  const [updated] = (await f.board()).buckets.three;
+  assert.equal(updated.date, "2026-10-15");
+  assert.equal(updated.reminderDate, "2026-10-14");
+  assert.equal(updated.reminderTime, "18:00");
 });
 
 test("今日语录只读真实缓存，换日时间确认后保存，过时的草案不能覆盖手动修改", async (t) => {

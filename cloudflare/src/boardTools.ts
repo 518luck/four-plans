@@ -23,7 +23,7 @@ import { previewEdit } from "./boardChanges";
 import { bad } from "./domain";
 import type { DB } from "./http";
 import { loadRecurringSchedule, readCutoffTime } from "./recurringTasks";
-import { buildTag, listTags } from "./tags";
+import { buildTag } from "./tags";
 
 export interface BoardTurn {
   tag?: Tag;
@@ -130,7 +130,6 @@ function editPatch(
 ): BoardChange["patch"] {
   const patch: BoardChange["patch"] = {};
   let fields = 0;
-  let movedTo: string | undefined;
   if (input.title !== undefined) {
     patch.title = input.title as string;
     fields++;
@@ -151,7 +150,8 @@ function editPatch(
     if (input.bucket !== undefined) patch.bucket = input.bucket as Bucket;
     patch.date = start;
     patch.deadline = "";
-    movedTo = start;
+    // 同一轮里可能已经设置过提醒，改期也要覆盖草案中的旧提醒日。
+    if (start !== task.date && task.reminderTime) patch.reminderDate = start;
     fields++;
   }
   if (input.deadline !== undefined || input.remainingDays !== undefined) {
@@ -179,9 +179,10 @@ function editPatch(
       input.reminderTime === ""
         ? ""
         : ((input.reminderDate as string | undefined) ??
-          (movedTo && movedTo !== task.date
-            ? movedTo
-            : (task.reminderDate ?? task.date)));
+          patch.reminderDate ??
+          task.reminderDate ??
+          patch.date ??
+          task.date);
     patch.reminderAdvance =
       input.reminderTime === ""
         ? 0
@@ -276,9 +277,12 @@ export function prepareBoardTools(
     if (name === "create_plan_tag") {
       if (turn.tag) return bad("本轮已创建一个标签，请勿重复创建");
       const tag = buildTag({ ...args, scope: "plan" }, now.toISOString());
-      const existing = (await listTags(db, "plan")).find(
-        (t) => t.name.toLowerCase() === tag.name.toLowerCase(),
-      );
+      const existing = await db
+        .prepare(
+          "SELECT id, name FROM tags WHERE user_id=1 AND scope='plan' AND name=?",
+        )
+        .bind(tag.name)
+        .first<Pick<Tag, "id" | "name">>();
       if (existing)
         return {
           id: existing.id,
@@ -320,12 +324,6 @@ export function prepareBoardTools(
       if (action === "shelve" && (task.done || task.recurringId))
         return bad("只能搁置未完成的普通计划");
       const current = { ...task, ...previous?.patch };
-      if (
-        previous?.patch.date &&
-        previous.patch.date !== task.date &&
-        previous.patch.reminderDate === undefined
-      )
-        current.reminderDate = current.date;
       const patch =
         action === "edit"
           ? {
