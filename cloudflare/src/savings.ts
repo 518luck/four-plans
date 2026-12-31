@@ -175,7 +175,9 @@ export async function saveEntry(
   return id
     ? db
         .prepare(
-          `UPDATE savings_entries SET date=?, kind=?, category=?, note=?, amount_cents=?, version=?
+          `UPDATE savings_entries SET date=?, kind=?, category=?, note=?, amount_cents=?, version=?,
+           rule_id=CASE WHEN ?2='fixed' THEN rule_id END,
+           due_date=CASE WHEN ?2='fixed' THEN due_date END
          WHERE id=? AND version=?`,
         )
         .bind(...values, id, text(body.version))

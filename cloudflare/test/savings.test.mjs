@@ -481,6 +481,97 @@ test("expense rules produce a checklist, only confirmed actuals change the ledge
   assert.equal((await read(f, "2026-02")).entries[0].note, "");
 });
 
+test("固定开支跨月改期仍按原到期日去重，改成收入后可重新确认", async (t) => {
+  const f = await fixture(t);
+  await f.setup();
+  await write(f, "POST", "/rules", {
+    name: entry.note,
+    category: entry.category,
+    frequency: "daily",
+    startDate: entry.date,
+    amountOptions: [entry.amountCents],
+  });
+  const { month, rules, pending } = await read(f);
+  const items = [
+    {
+      ...pending[0],
+      version: rules[0].version,
+      amountCents: entry.amountCents,
+    },
+  ];
+  await write(f, "POST", "/pending", { month, items });
+  const [posted] = (await read(f)).entries;
+  const path = "/entries/" + posted.id;
+  const date = "2026-09-30";
+  await write(f, "PUT", path, {
+    ...entry,
+    kind: "fixed",
+    date,
+    version: posted.version,
+  });
+  assert.deepEqual((await read(f)).pending, []);
+  await write(f, "POST", "/pending", { month, items }, 409);
+  const [moved] = (await read(f, "2026-09")).entries;
+  await write(f, "PUT", path, {
+    ...entry,
+    date,
+    kind: "income",
+    category: "红包",
+    version: moved.version,
+  });
+  assert.deepEqual((await read(f)).pending, pending);
+  await write(f, "POST", "/pending", { month, items });
+  const current = await read(f);
+  assert.deepEqual(current.pending, []);
+  assert.deepEqual(current.monthlyExpenses, [
+    { month, amountCents: entry.amountCents },
+  ]);
+  const [income] = (await read(f, "2026-09")).entries;
+  assert.equal(income.id, posted.id);
+  assert.equal(income.kind, "income");
+});
+
+test("升级释放历史收入和普通支出占用的待记日期，保留固定开支与账本", async (t) => {
+  const f = await fixture(t, {}, 75);
+  await f.setup();
+  await write(f, "POST", "/rules", {
+    name: "通勤",
+    category: "交通",
+    frequency: "daily",
+    startDate: "2026-10-11",
+    amountOptions: [600],
+  });
+  const {
+    month,
+    rules: [rule],
+    pending,
+  } = await read(f);
+  const items = pending.map((due) => ({
+    ...due,
+    version: rule.version,
+    amountCents: 600,
+  }));
+  await write(f, "POST", "/pending", { month, items });
+  // 模拟旧版编辑保留来源规则与到期日的明细。
+  await f.db
+    .prepare(
+      "UPDATE savings_entries SET kind='income', category='工资' WHERE date='2026-10-13'",
+    )
+    .run();
+  await f.db
+    .prepare(
+      "UPDATE savings_entries SET kind='variable' WHERE date='2026-10-12'",
+    )
+    .run();
+  const before = await read(f);
+  assert.deepEqual(before.pending, []);
+  await f.migrateTo();
+  const reopened = pending.slice(0, 2);
+  assert.deepEqual(await read(f), { ...before, pending: reopened });
+  await write(f, "POST", "/pending", { month, items: items.slice(0, 2) });
+  assert.deepEqual((await read(f)).pending, []);
+});
+
 test("整月多条每日固定开支可以一次确认，重复提交不会重复记账", async (t) => {
   const f = await fixture(t);
   await f.setup();
