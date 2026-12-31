@@ -140,6 +140,8 @@ test("migration removes old feeds and sync date, preserves personal data and arc
   });
   const [item] = await list(f, "身体健康");
   assert.equal(item.title, "运动");
+  assert.equal(item.doi, doi(ids[0]));
+  assert.equal(news.items.find((row) => row.id === item.id).doi, item.doi);
   const n = calls.length;
   const content = await (await f.send("GET", articles + "/" + item.id)).json();
   assert.deepEqual(content.paragraphs, [

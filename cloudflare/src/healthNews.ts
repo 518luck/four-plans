@@ -16,7 +16,8 @@ type DB = Pick<D1Database, "prepare" | "batch">;
 const origin = new URL(healthNewsSource).origin;
 const pathPattern = /^\/zh-hans\/evidence\/(CD\d{6})_[a-z0-9-]+$/;
 const order = "ORDER BY published_on DESC, id DESC";
-const columns = "id,url,title,published_on AS date,category";
+const columns =
+  "id,url,title,published_on AS date,category,content_json->>'$.doi' AS doi";
 
 // 首批四组候选与随后发现的综述使用相同的准入条件。
 const startingPaths = [
@@ -85,7 +86,6 @@ async function latestPaths() {
 
 interface Review extends Omit<HealthArticle, "id"> {
   reviewId: string;
-  doi: string;
   citation: string;
   paragraphs: string[];
 }

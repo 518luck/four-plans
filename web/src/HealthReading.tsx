@@ -67,7 +67,9 @@ function Reader({
   const version = translated && translation ? translation : url;
   const positions = useRef(new Map<string, number>());
   const article = useRef<HTMLElement>(null);
-  const [content, setContent] = useState(() => cache.get(version));
+  const [content, setContent] = useState(() =>
+    archived ? undefined : cache.get(version),
+  );
   const [failed, setFailed] = useState(false);
 
   useEffect(() => {
@@ -81,7 +83,7 @@ function Reader({
     task
       .then((body) => {
         if (controller.signal.aborted) return;
-        cache.set(version, body);
+        if (!archived) cache.set(version, body);
         setContent(body);
       })
       .catch((error) => {
@@ -179,7 +181,9 @@ function Reader({
         {content ??
           (failed ? (
             <div role="alert">
-              暂时无法读取这份资料，请稍后再试。
+              {archived
+                ? "暂时无法读取这篇综述，如已更新，请刷新页面获取最新目录。"
+                : "暂时无法读取这份资料，请稍后再试。"}
               <button type="button" onClick={() => setFailed(false)}>
                 重新加载
               </button>

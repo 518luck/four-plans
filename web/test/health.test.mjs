@@ -19,7 +19,8 @@ import {
   reportRows,
 } from "../src/healthMetrics.ts";
 import assert from "node:assert/strict";
-import { test } from "vitest";
+import { test, vi } from "vitest";
+import { loadArchived } from "../src/healthPublication.tsx";
 import {
   dailySummary,
   dailyValue,
@@ -29,6 +30,30 @@ import {
   weekOverview,
   recordSummary,
 } from "../src/health.ts";
+
+test("综述撤回后编号复用或同篇发布新版时，不把新正文配到旧目录标题下", async () => {
+  const article = {
+    id: 1,
+    title: "原综述",
+    date: "2026-09-09",
+    doi: "10.1002/14651858.CD100001.pub2",
+  };
+  const fetch = vi.spyOn(globalThis, "fetch");
+  const read = (doi) => {
+    fetch.mockResolvedValueOnce(
+      Response.json({
+        doi,
+        pmid: "123",
+        citation: "引文",
+        paragraphs: ["正文"],
+      }),
+    );
+    return loadArchived(article, new AbortController().signal);
+  };
+  assert.ok(await read(article.doi));
+  await assert.rejects(read("10.1002/14651858.CD100002.pub2"), /综述已更新/);
+  await assert.rejects(read("10.1002/14651858.CD100001.pub3"), /综述已更新/);
+});
 
 test("sleep spans midnight or stays within the wake date, with exact minutes", () => {
   assert.deepEqual(sleepDuration("23:55", "07:00"), {
@@ -172,7 +197,10 @@ test("project import keeps question order, text and tables without page controls
     date: "日期",
     sections: [
       { question: "问题", body: "<p>回答</p>" },
-      { question: "问题二", body: "<table><tbody><tr><td>数据</td></tr></tbody></table>" },
+      {
+        question: "问题二",
+        body: "<table><tbody><tr><td>数据</td></tr></tbody></table>",
+      },
     ],
   });
   assert.throws(

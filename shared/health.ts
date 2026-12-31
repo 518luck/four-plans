@@ -78,6 +78,7 @@ export const healthArticlePageSize = 10;
 
 export interface HealthArticle {
   id: number;
+  doi: string;
   title: string;
   url: string;
   date: string;
