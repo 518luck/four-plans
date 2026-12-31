@@ -13,6 +13,7 @@ import {
   deleteBlogPost,
 } from "../blog";
 import { integer } from "../domain";
+import { listTags } from "../tags";
 
 export const blogRoutes = new Hono<ApiEnv>();
 
@@ -28,6 +29,8 @@ blogRoutes.post("/", async (c) => {
 blogRoutes.get("/folders", async (c) =>
   c.json(await listBlogFolders(c.var.db)),
 );
+
+blogRoutes.get("/tags", async (c) => c.json(await listTags(c.var.db, "blog")));
 
 blogRoutes.post("/folders", async (c) =>
   c.json(await writeBlogFolder(c.var.db, c.req.raw), 201),

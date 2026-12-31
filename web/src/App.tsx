@@ -1,5 +1,6 @@
 import { readPreference, savePreference } from "./localPreferences";
 import { trackWorkspaceScroll } from "./workspaceScroll";
+import { watchWorkspaceRefresh } from "./workspaceRefresh";
 import { preload } from "react-dom";
 import WorkspaceContent from "./WorkspaceContent";
 import PageLoading, { BrandMark } from "./PageLoading";
@@ -821,6 +822,11 @@ export default function App() {
   }
 
   const includeTagRelations = view === "tags";
+  const needsBoard =
+    workspaceNavigation.some(([key]) => key === view) ||
+    view === "life-map" ||
+    view === "life-map-calendar" ||
+    view === "life-map-places";
   const loadBoard = useCallback(async () => {
     if (!username) return false;
     const current = ++sequence.current;
@@ -849,39 +855,17 @@ export default function App() {
   loadBoardRef.current = loadBoard;
 
   useEffect(() => {
-    if (!username) return;
+    if (!username || !needsBoard) return;
     setSync("loading");
-    // Focus and visibilitychange usually arrive together when a tab returns.
-    let refreshing = false;
-    async function refreshBoard() {
-      refreshing = true;
-      try {
+    const stop = watchWorkspaceRefresh(async () => {
+      if (!isDragging() && !busyRef.current && !updatingTaskIdsRef.current.size)
         await loadBoard();
-      } finally {
-        refreshing = false;
-      }
-    }
-    void refreshBoard();
-    const refresh = () => {
-      if (
-        !refreshing &&
-        !isDragging() &&
-        !busyRef.current &&
-        updatingTaskIdsRef.current.size === 0 &&
-        document.visibilityState === "visible"
-      )
-        void refreshBoard();
-    };
-    const interval = window.setInterval(refresh, 30000);
-    window.addEventListener("focus", refresh);
-    document.addEventListener("visibilitychange", refresh);
+    });
     return () => {
       ++sequence.current;
-      clearInterval(interval);
-      window.removeEventListener("focus", refresh);
-      document.removeEventListener("visibilitychange", refresh);
+      stop();
     };
-  }, [isDragging, loadBoard, username]);
+  }, [isDragging, loadBoard, needsBoard, username]);
 
   async function mutate(
     operation: () => Promise<unknown>,
@@ -932,7 +916,7 @@ export default function App() {
           id && !allowRename ? { color } : { scope, name, color, description },
         ),
       });
-      if (generation === sessionGeneration.current) {
+      if (generation === sessionGeneration.current && view !== "blog") {
         boardUpdates.current.setTag(tag);
         displayBoard();
         void loadBoardRef.current();
@@ -1340,7 +1324,9 @@ export default function App() {
                   appearance={mascotAppearance}
                   onSpeaking={setMascotSpeaking}
                   onDismiss={mascotSetup.dismiss}
-                  onConfigure={() => openSettingsSection("llm-providers", "text")}
+                  onConfigure={() =>
+                    openSettingsSection("llm-providers", "text")
+                  }
                 />
               )}
               {personalityLabel && (
@@ -1473,16 +1459,6 @@ export default function App() {
                 mascotSkin={mascotAppearance.skins[theme]}
                 destination={chatDestination}
                 onDestinationOpened={() => setChatDestination(null)}
-                reminders={{
-                  settings: board?.reminderSettings,
-                  loading: sync === "loading",
-                  onRetry: loadBoard,
-                  onSaved: (settings) => {
-                    boardUpdates.current.setReminderSettings(settings);
-                    displayBoard();
-                    notify("飞书提醒设置已保存");
-                  },
-                }}
                 onReloadBoard={() => void loadBoard()}
                 assistantSettings={(voiceProviderId, onManageRoles) => (
                   <DeferredSection
@@ -1532,7 +1508,6 @@ export default function App() {
                   active={view === "blog"}
                   dirty={blogDirty}
                   onDirtyChange={setBlogDirty}
-                  tags={board?.tags.filter((tag) => tag.scope === "blog")}
                   onSaveTag={saveTag}
                   actionsContainer={view === "blog" ? pageActions : null}
                   navigationContainer={pageNavigation}

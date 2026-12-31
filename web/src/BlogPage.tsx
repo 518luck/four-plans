@@ -30,6 +30,7 @@ import type {
 } from "../../shared/contracts";
 import type { TagDraft } from "./TagDialog";
 import { ApiError, jsonBody, request } from "./api";
+import { useWorkspaceResource } from "./workspaceRefresh";
 import BlogHistory from "./BlogHistory";
 import ConfirmDialog from "./ConfirmDialog";
 import { DeferredSection } from "./LazySection";
@@ -48,7 +49,6 @@ export default function BlogPage({
   active,
   dirty,
   onDirtyChange,
-  tags,
   onSaveTag,
   actionsContainer,
   navigationContainer,
@@ -57,13 +57,17 @@ export default function BlogPage({
   active: boolean;
   dirty: boolean;
   onDirtyChange: (dirty: boolean) => void;
-  tags?: Tag[];
   onSaveTag: (draft: TagDraft) => Promise<Tag>;
   actionsContainer: HTMLElement | null;
   navigationContainer: HTMLElement | null;
   onUnauthorized: () => void;
 }) {
   const top = useRef<HTMLElement>(null);
+  const { data: tags, saved: saveTags } = useWorkspaceResource<Tag[]>(
+    active,
+    "/api/blog/tags",
+    onUnauthorized,
+  );
   const [query, setQuery] = useState("");
   const term = query.trim();
   const searching = Boolean(term);
@@ -186,7 +190,12 @@ export default function BlogPage({
   async function saveTag(draft: TagDraft) {
     setSavingTag(true);
     try {
-      return await onSaveTag(draft);
+      const saved = await onSaveTag(draft);
+      saveTags((items = []) => [
+        ...items.filter((tag) => tag.id !== saved.id),
+        saved,
+      ]);
+      return saved;
     } finally {
       setSavingTag(false);
     }

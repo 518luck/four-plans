@@ -65,6 +65,8 @@
 
 桌面和手机共用[导航清单](../../web/src/SidebarQuickRail.tsx)的 `navigation`。[App](../../web/src/App.tsx) 切换栏目时用 `viewHash` 更新地址，首次打开、刷新和浏览器前进或后退时用 `viewFromHash` 读取当前栏目。计划总览使用根地址，其余栏目使用 `#` 加栏目名，例如 `#statistics`、`#diary` 和 `#settings`。未知地址显示计划总览。进入、切换或离开[健康分组](health.md)时新增历史记录，其他切换替换当前记录。
 
+[自动刷新](../../web/src/workspaceRefresh.ts)在进入需要数据的栏目时立即读取，之后仅在页面可见时每 30 秒读取一次。窗口重新聚焦或页面恢复可见也会触发读取，同一资源有自动请求在途时不重复发起。离开后停止监听。[计划看板](board.md)、[博客标签](blog.md#文章标签)和[飞书设置](reminders.md)分别按需请求。见[栏目刷新测试](../../web/test/workspace-board.test.mjs)。
+
 [刷新测试](../../web/test/board-refresh.test.mjs)覆盖导航清单中所有栏目的地址。桌面和手机分别从导航打开计划统计、持久计划、搁置箱、标签管理、我的日记和个人设置，刷新后核对面包屑与页面内容，确认日记列表正常显示。点面包屑返回计划总览，检查地址保留原查询参数。
 
 [滚动位置](../../web/src/workspaceScroll.ts)在 `pagehide` 时写入当前标签页的 `sessionStorage`，同一账号刷新同一栏目时读取一次。桌面记录主内容区，手机也记录整页。用 `data-scroll-area` 标记独立滚动的四格计划列表、统计热力图、持久计划、搁置箱和攒钱的最近记录与待记支出。聊天消息仍由[聊天页](chat.md)控制滚动。位置不包含筛选、分页、弹窗或编辑内容。

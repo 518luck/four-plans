@@ -2,7 +2,6 @@ import { dequal } from "dequal/lite";
 import {
   BUCKET_ORDER,
   type Board,
-  type ReminderSettings,
   type Task,
   type Tag,
 } from "../../shared/contracts.ts";
@@ -126,10 +125,6 @@ export class BoardUpdates {
     if (!current || current.version > serverTask.version) return;
     // PATCH returns a complete task. Omitted fields have been cleared.
     this.board = replaceTask(this.board, current, serverTask);
-  }
-
-  setReminderSettings(settings: ReminderSettings): void {
-    if (this.board) this.board = { ...this.board, reminderSettings: settings };
   }
 
   setTag(tag: Tag): void {

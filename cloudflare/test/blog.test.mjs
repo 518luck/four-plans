@@ -434,6 +434,7 @@ test("博客和计划分别校验标签，列表和编辑页共用关联，标�
   const plan = await tag("plan", "学习");
   const first = await tag("blog", "学习");
   const other = await tag("blog", "读书");
+  assert.deepEqual(await send("GET", "/api/blog/tags"), [first, other]);
   const draft = { title: "读书笔记", content: "书中的例子" };
   const task = { bucket: "today", date: "2026-10-13", title: "今日阅读" };
   await send("POST", "/api/tasks", { ...task, tagIds: [first.id] }, 400);

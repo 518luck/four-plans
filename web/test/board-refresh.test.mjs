@@ -100,7 +100,7 @@ test("飞书提醒扩展读取失败后可以重新读取", async (t) => {
   assert.equal(onRetry.mock.calls.length, 1);
 });
 
-test("飞书提醒扩展关闭时丢弃草稿，保存时合并看板刷新后的设置", async (t) => {
+test("飞书提醒扩展关闭时丢弃草稿，保存时合并远端刷新后的设置", async (t) => {
   const render = await mount(t, FeishuReminderExtension);
   const original = {
     enabled: false,
@@ -301,9 +301,9 @@ test("多云日记轮询等待上一轮慢请求完成", async (t) => {
 test("定时聊天和多云日记只在提交时提醒缺少模型，保留表单且不写入", async (t) => {
   const render = await mount(t, ScheduledTaskEditor);
   const notify = vi.spyOn(toast, "add").mockImplementation(() => {});
-  const request = vi.spyOn(globalThis, "fetch").mockImplementation(async (_, { body }) =>
-    Response.json(JSON.parse(body)),
-  );
+  const request = vi
+    .spyOn(globalThis, "fetch")
+    .mockImplementation(async (_, { body }) => Response.json(JSON.parse(body)));
   const config = { providers: [], available: [], settings: {} };
   const chat = { id: "daily", prompt: "列出今天的重点" };
   const diary = { enabled: false, time: "22:00", prompt: "记下今天的事" };
@@ -399,13 +399,10 @@ test("缺少模型时打开主动关心会提示并回弹，已开启的仍可�
   await show(false, true);
   await toggle();
   assert.equal(notify.mock.calls.length, 1);
-  assert.deepEqual(
-    save.mock.calls,
-    [
-      [{ careEnabled: false }, "care"],
-      [{ careEnabled: true }, "care"],
-    ],
-  );
+  assert.deepEqual(save.mock.calls, [
+    [{ careEnabled: false }, "care"],
+    [{ careEnabled: true }, "care"],
+  ]);
 });
 
 test("关闭戒烟劝告时不显示引导正文，保留设置和收藏夹", async (t) => {

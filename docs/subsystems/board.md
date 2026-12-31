@@ -8,7 +8,7 @@
 
 ## 读取与归类
 
-[看板接口](../../cloudflare/src/board.ts)先完成每日任务补齐，再并行读取任务、持久计划、标签和提醒设置。窗口聚焦、恢复可见和定时刷新共用一次正在进行的自动读取。只有同步时间变化时，[看板状态](../../web/src/boardUpdates.ts)保留原对象，避免刷新当前工作区。手动重试和写入后的刷新仍独立执行。
+[看板接口](../../cloudflare/src/board.ts)先完成每日任务补齐，再并行读取任务、持久计划、标签和提醒设置。[工作区](../../web/src/App.tsx)只在计划总览、计划统计、持久计划、搁置箱、标签管理和需要关联任务的人生地图、节日日历、我的地点中[自动刷新](README.md#工作区导航与刷新)看板。只有同步时间变化时，[看板状态](../../web/src/boardUpdates.ts)保留原对象，避免刷新当前工作区。手动重试和写入后的刷新仍独立执行。
 
 [App.tsx](../../web/src/App.tsx) 的 `loadBoard` 请求 `GET /api/board`。[Worker 的 loadBoard](../../cloudflare/src/board.ts) 补齐[持久计划](recurring.md)的每日任务，再读取任务，按 [taskPlacement](../../cloudflare/src/domain.ts) 分配到四格、搁置箱、回收站或隐藏。
 

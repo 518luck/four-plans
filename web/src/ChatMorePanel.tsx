@@ -1,6 +1,8 @@
 import type { PerceptionScope } from "../../shared/perception";
 import WorkspaceContent from "./WorkspaceContent";
 import { Button } from "@/components/ui/button";
+import { toast } from "@/components/ui/toast";
+import { useWorkspaceResource } from "./workspaceRefresh";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -32,7 +34,7 @@ import {
   type MoreGroup,
 } from "./chatMoreTabs";
 import { useChatCatalog, useToolCatalog } from "./useChatCatalog";
-import { listAiChatSkills } from "./api";
+import { listAiChatSkills, type ReminderSettings } from "./api";
 import MascotContextPanel from "./MascotContextPanel";
 import MascotPersonalitiesPanel from "./MascotPersonalitiesPanel";
 import McpConfigPanel, { loadMcpConfig } from "./McpConfigPanel";
@@ -50,7 +52,6 @@ export default function ChatMorePanel({
   editingScope,
   onEditingScopeChange,
   config,
-  reminders,
   mascotName,
   schedule,
   selectedRoleId,
@@ -63,7 +64,6 @@ export default function ChatMorePanel({
   editingScope: PerceptionScope | null;
   onEditingScopeChange: (scope: PerceptionScope | null) => void;
   config: MascotSettingsState;
-  reminders: ReminderExtensionState;
   mascotName: string;
   schedule: ScheduleNavigation;
   selectedRoleId?: string;
@@ -79,6 +79,20 @@ export default function ChatMorePanel({
   }, [group, tab]);
 
   const rolesVisible = visible && tab === "roles";
+  const reminder = useWorkspaceResource<ReminderSettings>(
+    visible && (tab === "extensions" || tab === "context"),
+    "/api/settings/reminder",
+    onUnauthorized,
+  );
+  const reminders: ReminderExtensionState = {
+    settings: reminder.data,
+    loading: reminder.loading,
+    onRetry: reminder.retry,
+    onSaved(settings) {
+      reminder.saved(settings);
+      toast.add({ title: "飞书提醒设置已保存", type: "success" });
+    },
+  };
   const [loopPoint, setLoopPoint] = useState<LoopPoint | null>(null);
   const point = visible && tab === "agent-loop" ? loopPoint : null;
 

@@ -263,9 +263,8 @@ test("logging out discards pending state and ignores late responses", () => {
 
 test("reminder preferences survive subsequent task snapshots", () => {
   const a = task("a");
-  const updates = fixture([a]);
   const settings = { enabled: false, webhookUrl: "", defaultAdvance: 5 };
-  updates.setReminderSettings(settings);
+  const updates = fixture([a], { reminderSettings: settings });
   updates.begin(a, { done: true });
   updates.finish("a");
   assert.deepEqual(updates.snapshot().reminderSettings, settings);
