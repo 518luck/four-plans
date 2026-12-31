@@ -22,6 +22,7 @@ import {
   type Row,
 } from "./domain";
 import { validateTagIds } from "./tags";
+import { loadRecurringSchedule } from "./recurringTasks";
 
 type DB = Pick<D1Database, "prepare">;
 
@@ -281,6 +282,17 @@ export async function prepareTaskEdit(
     task.deletedAt = undefined;
   }
   if (task.done !== original.done) {
+    if (task.done && task.recurringId) {
+      // 看板上的任务可以移动，打卡日以生成记录为准。
+      const schedule = await loadRecurringSchedule(db, now);
+      const upcoming = await db
+        .prepare(
+          "SELECT 1 FROM recurring_occurrences WHERE plan_id=? AND scheduled_date>? AND task_id=?",
+        )
+        .bind(task.recurringId, schedule.date, task.id)
+        .first();
+      if (upcoming) bad("不能为未来日期打卡");
+    }
     task.completedAt = task.done ? stamp : undefined;
     task.completionDateEstimated = false;
   }

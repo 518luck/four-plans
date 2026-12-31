@@ -325,6 +325,34 @@ test("推迟换日时间后，已有打卡仍计入进度且只能撤销，不�
   assert.equal((await (await checkin(true)).json()).currentStreak, 1);
 });
 
+test("推迟换日时间后旧看板不能提前打卡，换日时可用同一版本完成", async (t) => {
+  const f = await fixture(t);
+  await f.setup();
+  const date = "2026-10-13";
+  const created = await f.send("POST", "/api/recurring", {
+    title: "晨读",
+    start: date,
+    end: "2026-10-14",
+  });
+  assert.equal(created.status, 201);
+  const [task] = (await f.board()).buckets.today;
+  const complete = () =>
+    f.send("PATCH", `/api/tasks/${task.id}`, {
+      version: task.version,
+      done: true,
+    });
+  const saved = await f.send("PUT", "/api/settings/recurring-cutoff", {
+    cutoffTime: "10:00",
+  });
+  assert.equal(saved.status, 200);
+  assert.equal((await complete()).status, 400);
+  assert.equal((await f.board()).recurringPlans[0].completed, 0);
+
+  await f.now("2026-10-13T10:00:00+08:00");
+  assert.equal((await complete()).status, 200);
+  assert.equal((await f.board()).recurringPlans[0].completed, 1);
+});
+
 test("a saved recurring cutoff persists and changes the switch time to the minute", async (t) => {
   const f = await fixture(t);
   await f.setup();
