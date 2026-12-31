@@ -4,6 +4,8 @@ import { extractTextContent as contentText } from "@deepseek-ai/dsh-llm/message"
 import { connectMcpTools } from "../src/mcpTools.ts";
 import { withExtensions } from "../src/agent/extensions.ts";
 import { runAgent } from "../src/agent/loop.ts";
+import { fixture } from "./fixture.mjs";
+import { disableChatTitles } from "./chat-fixture.mjs";
 import {
   artifactCallProblem,
   artifactIdOfUrl,
@@ -898,8 +900,6 @@ describe("Agent integration blockers in the current MCP path", () => {
 
 describe("Agent and the existing /api/settings/mcp chat path", () => {
   test("a configured Artifact MCP tool is declared and called through chat send", async (t) => {
-    const { fixture } = await import("./fixture.mjs");
-    const { disableChatTitles } = await import("./chat-fixture.mjs");
     const completion = (deltas, finishReason) => {
       const chunks = deltas.map((delta, index) => {
         const choice = {
@@ -926,9 +926,12 @@ describe("Agent and the existing /api/settings/mcp chat path", () => {
             request.method === "GET" || request.method === "HEAD"
               ? undefined
               : await request.text();
+          const headers = new Headers(request.headers);
+          headers.delete("host");
+          headers.delete("content-length");
           const forwarded = await fetch(request.url, {
             method: request.method,
-            headers: request.headers,
+            headers,
             body,
           });
           return new Response(forwarded.body, {

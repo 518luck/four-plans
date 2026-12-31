@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
-import { rmSync } from "node:fs";
 import { cp, readFile, readdir, mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { Miniflare, convertV4MiniflareOptions } from "miniflare";
+import { afterAll } from "vitest";
 import { unstable_splitSqlQuery as splitSqlQuery } from "wrangler";
 export const origin = "https://local.test";
 const migrationDir = new URL("../migrations/", import.meta.url);
@@ -55,12 +55,14 @@ function createOptions() {
 }
 
 let templatePromise;
+afterAll(async () => {
+  if (templatePromise) await rm(await templatePromise, { recursive: true });
+});
+
 function templateDirectory() {
   templatePromise ??= (async () => {
-    // 每个 Vitest worker 只构建一次已执行全部迁移的 D1 模板，之后按测试复制，
-    // 避免为每个用例重放 70 个迁移。
+    // 每个测试文件只执行一次全部迁移，按用例复制模板，文件结束后释放。
     const dir = await mkdtemp(path.join(tmpdir(), "four-plans-template-"));
-    process.once("exit", () => rmSync(dir, { recursive: true, force: true }));
     try {
       const mf = new Miniflare(
         convertV4MiniflareOptions({
