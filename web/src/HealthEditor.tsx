@@ -34,6 +34,7 @@ import {
 } from "../../shared/healthDimensions";
 import { beijingTime } from "../../shared/chatSchedule.mts";
 import { ApiError, jsonBody, request } from "./api";
+import { useCreateRecord } from "./useCreateRecord";
 import ConfirmDialog from "./ConfirmDialog";
 import DatePicker from "./DatePicker";
 import Modal from "./Modal";
@@ -197,6 +198,7 @@ export default function HealthEditor({
   onClose,
   onSaved,
   onConflict,
+  onReload,
   onUnauthorized,
 }: {
   target: HealthEditorTarget;
@@ -204,9 +206,11 @@ export default function HealthEditor({
   onClose: () => void;
   onSaved: (date: string, message: string) => void;
   onConflict: () => void;
+  onReload?: () => void;
   onUnauthorized: () => void;
 }) {
   const { kind, item } = target;
+  const create = useCreateRecord();
   const label = healthLabels[kind];
   const [date, setDate] = useState(target.date);
   const [time, setTime] = useState(
@@ -235,13 +239,13 @@ export default function HealthEditor({
     setSaving(true);
     setError("");
     try {
-      await request<void>("/api/health-records" + (item ? "/" + item.id : ""), {
-        method: remove ? "DELETE" : item ? "PUT" : "POST",
-        body: jsonBody({
-          version: item?.version,
-          ...(!remove && { ...data, date, time }),
-        }),
-      });
+      const fields = { ...data, date, time };
+      if (!item) await create("/api/health-records", fields);
+      else
+        await request<void>("/api/health-records/" + item.id, {
+          method: remove ? "DELETE" : "PUT",
+          body: jsonBody({ version: item.version, ...(!remove && fields) }),
+        });
       onSaved(
         remove ? target.date : date,
         remove ? "已删除" + label + "记录" : label + "已保存",
@@ -249,8 +253,13 @@ export default function HealthEditor({
     } catch (cause) {
       if (cause instanceof ApiError && cause.status === 401)
         return onUnauthorized();
-      if (cause instanceof ApiError && cause.status === 409) onConflict();
-      setError((cause as Error).message);
+      const conflict = cause instanceof ApiError && cause.status === 409;
+      if (conflict) onConflict();
+      setError(
+        conflict && !item && kind !== "sleep"
+          ? "上次提交已保存，请先核对。再次提交将新增一条记录。"
+          : (cause as Error).message,
+      );
       setConfirm(false);
       setSaving(false);
     }
@@ -473,7 +482,14 @@ export default function HealthEditor({
             )}
             {error && (
               <Alert variant="destructive">
-                <AlertDescription>{error}</AlertDescription>
+                <AlertDescription>
+                  {error}
+                  {onReload && (
+                    <Button type="button" variant="link" onClick={onReload}>
+                      放弃修改并载入最新记录
+                    </Button>
+                  )}
+                </AlertDescription>
               </Alert>
             )}
           </FieldGroup>

@@ -67,11 +67,13 @@
 | `GET /api/health-reading/library` | 登录后读取打包的 17 份中文原文，响应禁止缓存 |
 | `GET /api/health-reading/self-care` | 登录后读取美国国立精神卫生研究所的文章，按纯文本传输网页源码 |
 | `GET /api/health-records?end=YYYY-MM-DD&period=week` | 按日期、时间、ID 升序。默认返回截至今天的七天，month、year 从结束日所在月初、年初读到结束日 |
-| `POST /api/health-records` | 新增指定类型的健康记录 |
+| `POST /api/health-records` | 新增指定类型的健康记录，带 `requestId` |
 | `PUT /api/health-records/{id}` | 按原类型和版本修改，保存后版本递增 |
 | `DELETE /api/health-records/{id}` | 按版本删除单条记录 |
 
-写入成功返回 204，页面重读窗口。切换窗口取消旧请求。无效字段或未来日期返回 400，未登录返回 401 并回到登录页。版本冲突、记录已删除或睡眠日期重复返回 409，页面重读并保留编辑框。网络失败时保留输入，读取失败可重试。
+新建记录与[攒钱记账](savings.md#数据与接口)共用 [useCreateRecord](../../web/src/useCreateRecord.ts) 的提交编号和重试规则。[迁移 0077](../../cloudflare/migrations/0077_record_create_requests.sql) 为健康记录新增独立的提交编号唯一索引，旧记录的编号为空。[saveHealthRecord](../../cloudflare/src/health.ts) 先按编号和规范化后的记录内容核对重试，再检查单日睡眠约束。饮水、运动等项目可主动重复记录，同一表单在响应丢失后重试只记一次。
+
+写入成功返回 204，页面重读窗口。切换窗口取消旧请求。无效字段或未来日期返回 400，未登录返回 401 并回到登录页。版本冲突、记录已删除或睡眠日期重复返回 409，页面重读并保留编辑框。若当前七天内仍有原记录的新版本，可选择「放弃修改并载入最新记录」后再编辑。网络失败时保留输入，读取失败可重试。见[表单重试与冲突测试](../../web/test/record-submission.test.mjs)。
 
 ## 验证
 

@@ -1,7 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "vitest";
-import { readFile } from "node:fs/promises";
-import { applyMigration, fixture } from "./fixture.mjs";
+import { fixture } from "./fixture.mjs";
 
 const base = "/api/health-records";
 const date = "2026-10-13";
@@ -44,9 +43,48 @@ async function read(f, end = date) {
   return data.records;
 }
 async function write(f, method, body, id, expected = 204) {
+  if (method === "POST")
+    body = { requestId: crypto.randomUUID().replaceAll("-", ""), ...body };
   const r = await f.send(method, base + (id ? "/" + id : ""), body);
   assert.equal(r.status, expected, await r.text());
 }
+
+function legacyRecord(f, { date, time, kind, ...details }) {
+  return f.db
+    .prepare(
+      "INSERT INTO health_records(date,time,kind,details) VALUES(?,?,?,?)",
+    )
+    .bind(date, time, kind, JSON.stringify(details))
+    .run();
+}
+
+test("健康新建按提交编号去重，不重复累加饮水，不放宽睡眠日期约束", async (t) => {
+  const f = await fixture(t);
+  await f.setup();
+  const water = {
+    date,
+    kind: "water",
+    time: "09:00",
+    values: { amount: 250 },
+    requestId: "1".repeat(32),
+  };
+  await write(f, "POST", { ...water, values: { amount: 0 } }, null, 400);
+  await write(f, "POST", water);
+  const before = await read(f);
+  await write(f, "POST", water);
+  await write(f, "POST", { ...water, time: "09:01" }, null, 409);
+  await write(f, "POST", { ...water, values: { amount: 350 } }, null, 409);
+  assert.deepEqual(await read(f), before);
+  await write(f, "POST", { ...water, requestId: "2".repeat(32) });
+  assert.equal((await read(f)).length, 2);
+  const night = { ...sleep, requestId: "3".repeat(32) };
+  await write(f, "POST", night);
+  await write(f, "POST", night);
+  await write(f, "POST", { ...sleep, requestId: "4".repeat(32) }, null, 409);
+  assert.equal((await read(f)).length, 3);
+  for (const requestId of [undefined, "", "invalid"])
+    await write(f, "POST", { ...water, requestId }, null, 400);
+});
 
 test("private health records round-trip, sort by time, and stay out of plan exports", async (t) => {
   const f = await fixture(t);
@@ -154,14 +192,8 @@ test("0056 preserves previous data and initializes independent records", async (
   });
   const before = await (await f.send("GET", "/api/savings")).json();
   assert.equal(before.assets[0].amountCents, 5300);
-  await applyMigration(
-    f.db,
-    await readFile(
-      new URL("../migrations/0056_health_records.sql", import.meta.url),
-      "utf8",
-    ),
-  );
-  await write(f, "POST", meal);
+  await f.migrateTo(56);
+  await legacyRecord(f, meal);
   assert.equal((await read(f))[0].food, meal.food);
   assert.deepEqual(await (await f.send("GET", "/api/savings")).json(), before);
 });
@@ -201,7 +233,7 @@ const dimensionExamples = {
 test("0057 retains all three original kinds, sleep uniqueness, IDs, versions and date index", async (t) => {
   const f = await fixture(t, {}, 56);
   await f.setup();
-  for (const item of [sleep, mood, meal]) await write(f, "POST", item);
+  for (const item of [sleep, mood, meal]) await legacyRecord(f, item);
   const [first] = await read(f);
   await write(
     f,
@@ -210,13 +242,9 @@ test("0057 retains all three original kinds, sleep uniqueness, IDs, versions and
     first.id,
   );
   const before = await read(f);
-  await applyMigration(
-    f.db,
-    await readFile(
-      new URL("../migrations/0057_health_dimensions.sql", import.meta.url),
-      "utf8",
-    ),
-  );
+  await f.migrateTo(57);
+  assert.deepEqual(await read(f), before);
+  await f.migrateTo();
   assert.deepEqual(await read(f), before);
   await write(f, "POST", sleep, null, 409);
   await write(f, "PUT", { ...sleep, version: first.version }, first.id, 409);

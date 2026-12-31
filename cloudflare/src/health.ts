@@ -175,23 +175,32 @@ export async function saveHealthRecord(
     "tags",
     "fullness",
     "waterMl",
-    ...(id ? ["version"] : []),
+    id ? "version" : "requestId",
   ]);
   const date = recordDate(body.date, today);
   const time = clock(body.time);
   const { kind, ...values } = details(body, time);
   const fields = [date, time, JSON.stringify(values), kind];
-  const statement = id
-    ? db
+  if (id)
+    return applyChange(
+      db
         .prepare(
           "UPDATE OR IGNORE health_records SET date=?, time=?, details=?, version=version+1 WHERE kind=? AND id=? AND version=?",
         )
-        .bind(...fields, id, integer(body.version))
-    : db
-        .prepare(
-          "INSERT INTO health_records(date,time,details,kind) VALUES(?,?,?,?) ON CONFLICT DO NOTHING",
-        )
-        .bind(...fields);
+        .bind(...fields, id, integer(body.version)),
+      kind === "sleep",
+    );
+  const requestId = text(body.requestId);
+  if (!/^[0-9a-f]{32}$/.test(requestId)) bad("健康记录提交编号无效");
+  // 优先识别同一提交的重试，其他提交仍须满足每天一条睡眠的约束。
+  const statement = db
+    .prepare(
+      `INSERT INTO health_records(date,time,details,kind,create_request_id) VALUES(?,?,?,?,?)
+       ON CONFLICT(create_request_id) DO UPDATE SET create_request_id=excluded.create_request_id
+       WHERE date=excluded.date AND time=excluded.time AND details=excluded.details AND kind=excluded.kind
+       ON CONFLICT DO NOTHING`,
+    )
+    .bind(...fields, requestId);
   return applyChange(statement, kind === "sleep");
 }
 

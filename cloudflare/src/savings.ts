@@ -150,7 +150,7 @@ export async function saveEntry(
     "kind",
     "category",
     "note",
-    ...(id ? ["version"] : []),
+    id ? "version" : "requestId",
   ]);
   const date = text(body.date);
   parseDate(date);
@@ -172,21 +172,27 @@ export async function saveEntry(
     cents(body.amountCents),
     randomToken(16),
   ];
-  return id
-    ? db
-        .prepare(
-          `UPDATE savings_entries SET date=?, kind=?, category=?, note=?, amount_cents=?, version=?,
+  if (id)
+    return db
+      .prepare(
+        `UPDATE savings_entries SET date=?, kind=?, category=?, note=?, amount_cents=?, version=?,
            rule_id=CASE WHEN ?2='fixed' THEN rule_id END,
            due_date=CASE WHEN ?2='fixed' THEN due_date END
          WHERE id=? AND version=?`,
-        )
-        .bind(...values, id, text(body.version))
-    : db
-        .prepare(
-          `INSERT INTO savings_entries(date, kind, category, note, amount_cents, version)
-         VALUES(?, ?, ?, ?, ?, ?)`,
-        )
-        .bind(...values);
+      )
+      .bind(...values, id, text(body.version));
+  const requestId = text(body.requestId);
+  if (!/^[0-9a-f]{32}$/.test(requestId)) bad("收支提交编号无效");
+  // 同一提交只有在内容仍相同时才返回成功，不改变原记录的版本。
+  return db
+    .prepare(
+      `INSERT INTO savings_entries(date, kind, category, note, amount_cents, version, create_request_id)
+       VALUES(?, ?, ?, ?, ?, ?, ?)
+       ON CONFLICT(create_request_id) DO UPDATE SET create_request_id=excluded.create_request_id
+       WHERE date=excluded.date AND kind=excluded.kind AND category=excluded.category
+         AND note=excluded.note AND amount_cents=excluded.amount_cents`,
+    )
+    .bind(...values, requestId);
 }
 
 export async function deleteEntries(db: DB, request: Request) {

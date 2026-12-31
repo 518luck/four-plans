@@ -40,7 +40,7 @@ export default function SavingsLedger({
   entries: SavingsEntry[];
   today: string;
   defaultDate: string;
-  onSaved: (month: string) => void;
+  onSaved: (month?: string) => void;
   onUnauthorized: () => void;
   onEdit: (item: SavingsEntry) => void;
   onDelete: (item: SavingsEntry) => void;
@@ -116,6 +116,7 @@ export default function SavingsLedger({
               today={today}
               onDateChange={setPickedDate}
               onUnauthorized={onUnauthorized}
+              onConflict={onSaved}
               onSaved={(entry) => {
                 if (!matchesEntryFilter(entry, filter)) setFilter(allEntries);
                 setPickedDate("");

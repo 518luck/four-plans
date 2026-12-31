@@ -15,6 +15,24 @@ import SavingsLedger from "./SavingsLedger";
 import { SavingsAssets, SavingsLoans } from "./SavingsOverview";
 import { paydayDate, summarizeMonth } from "./savings";
 
+function latestTarget(
+  state: SavingsState | undefined,
+  target: SavingsEditorTarget | undefined,
+): SavingsEditorTarget | undefined {
+  if (!state || !target?.item) return;
+  const { type, item } = target;
+  if (type === "salary") return { type, item: state.salary ?? undefined };
+  const same = (row: { id: number }) => row.id === item.id;
+  if (type === "entries") {
+    const entry = state.entries.find(same);
+    if (entry && !target.remove) return { type, item: entry };
+    return;
+  }
+  if (type === "rules") return { type, item: state.rules.find(same) };
+  if (type === "loans") return { type, item: state.loans.find(same) };
+  return { type, item: state.assets.find(same) };
+}
+
 export default function SavingsPage({
   view,
   onNavigate,
@@ -69,6 +87,7 @@ export default function SavingsPage({
     setRevision((value) => value + 1);
   }
   const state = data?.month === month ? data : undefined;
+  const latest = latestTarget(state, editor);
   const summary = state && summarizeMonth(state, today);
   const defaultDate = month === currentMonth ? today : paydayDate(month, 31);
   function refreshMonth(nextMonth?: string) {
@@ -207,6 +226,7 @@ export default function SavingsPage({
       )}
       {editor && (
         <SavingsEditor
+          key={editor.item?.version}
           target={editor}
           today={today}
           onClose={() => setEditor(undefined)}
@@ -216,6 +236,11 @@ export default function SavingsPage({
             onNotify(message);
           }}
           onConflict={reload}
+          onReload={
+            latest?.item && latest.item.version !== editor.item?.version
+              ? () => setEditor(latest)
+              : undefined
+          }
           onUnauthorized={onUnauthorized}
         />
       )}

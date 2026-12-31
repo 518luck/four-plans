@@ -48,14 +48,16 @@
 
 | 路径（相对 /api/savings） | 数据来源        | 操作                                                           |
 | ------------------------- | --------------- | -------------------------------------------------------------- |
-| /entries                  | savings_entries | POST 新增。PUT、DELETE 加记录 ID 操作单笔。DELETE 不带路径 ID 时提交 `month` 和 `items` 批量删除 |
+| /entries                  | savings_entries | POST 新增时带 `requestId`。PUT、DELETE 加记录 ID 操作单笔。DELETE 不带路径 ID 时提交 `month` 和 `items` 批量删除 |
 | /rules | savings_rules | POST 新增规则，PUT、DELETE 按 ID 和版本修改或删除 |
 | /pending | savings_entries | POST 所选月份、规则 ID、版本、日期和实际金额列表，确认入账 |
 | /assets                   | savings_assets  | POST 新增固定积蓄或灵活存款。PUT、DELETE 在路径后加记录 ID     |
 | /loans | savings_loans | POST 新增贷款，PUT、DELETE 在路径后加记录 ID |
 | /salary                   | savings_salary  | POST 设置到手月薪和每月发薪日，PUT 修改，DELETE 清除           |
 
-写入成功返回 204，前端重新读取，改期后进入记录所在月份。修改、删除需要传入读取到的版本。路径中的记录 ID 必须是正安全整数。超出范围时直接返回 400，避免取整后改动相邻记录。记录变化或已被删除时返回 409，页面重读列表，保留编辑框供核对。输入不合法返回 400。网络失败时保留草稿，读取失败可重试。会话过期返回 401，应用回到登录页。
+快速记账和工资入账共用 [useCreateRecord](../../web/src/useCreateRecord.ts)，每次新建的 `requestId` 为 32 位小写十六进制字符串。未收到响应时，在同一表单重试沿用该编号。[迁移 0077](../../cloudflare/migrations/0077_record_create_requests.sql) 增加唯一索引，历史明细和规则入账的编号为空。[saveEntry](../../cloudflare/src/savings.ts) 核对同编号的记录，规范化后内容相同则返回 204，保留原 ID、金额和版本。内容不同时返回 409，提示先核对上次入账。确认结果后另记一笔会生成新编号，即使金额和内容完全相同。
+
+写入成功返回 204，前端重新读取，改期后进入记录所在月份。修改、删除需要传入读取到的版本。路径中的记录 ID 必须是正安全整数。超出范围时直接返回 400，避免取整后改动相邻记录。记录变化或已被删除时返回 409，页面重读列表，保留编辑框供核对。若列表中有该记录的新版本，可选择「放弃修改并载入最新记录」后再编辑。输入不合法返回 400。网络失败时保留草稿，读取失败可重试。会话过期返回 401，应用回到登录页。见[表单重试与冲突测试](../../web/test/record-submission.test.mjs)。
 
 ## 计算
 

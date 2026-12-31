@@ -24,6 +24,7 @@ import {
   type SavingsRule,
 } from "../../shared/contracts";
 import { ApiError, jsonBody, request } from "./api";
+import { useCreateRecord } from "./useCreateRecord";
 import ConfirmDialog from "./ConfirmDialog";
 import DatePicker from "./DatePicker";
 import Modal from "./Modal";
@@ -53,6 +54,7 @@ export default function SavingsEditor({
   onClose,
   onSaved,
   onConflict,
+  onReload,
   onUnauthorized,
 }: {
   target: SavingsEditorTarget;
@@ -60,9 +62,11 @@ export default function SavingsEditor({
   onClose: () => void;
   onSaved: (message: string, month?: string) => void;
   onConflict: () => void;
+  onReload?: () => void;
   onUnauthorized: () => void;
 }) {
   const { type, item } = target;
+  const create = useCreateRecord();
   const preset = target.type === "entries" && !target.item ? target : undefined;
   const entry = type === "entries" ? item : undefined;
   const asset = type === "assets" ? item : undefined;
@@ -200,14 +204,17 @@ export default function SavingsEditor({
               : "variable",
         },
       }[type];
-      await request<void>(path, {
-        method: remove ? "DELETE" : item ? "PUT" : "POST",
-        body: jsonBody({
-          version: item?.version,
-          ...(!remove && fields),
-          ...(!remove && type !== "rules" && { amountCents }),
-        }),
-      });
+      const body = {
+        version: item?.version,
+        ...(!remove && fields),
+        ...(!remove && type !== "rules" && { amountCents }),
+      };
+      if (preset) await create(path, body);
+      else
+        await request<void>(path, {
+          method: remove ? "DELETE" : item ? "PUT" : "POST",
+          body: jsonBody(body),
+        });
       onSaved(
         remove ? `已删除${label}` : `${label}已保存`,
         !remove && type === "entries" ? date.slice(0, 7) : undefined,
@@ -215,8 +222,13 @@ export default function SavingsEditor({
     } catch (cause) {
       if (cause instanceof ApiError && cause.status === 401)
         return onUnauthorized();
-      if (cause instanceof ApiError && cause.status === 409) onConflict();
-      setError((cause as Error).message);
+      const conflict = cause instanceof ApiError && cause.status === 409;
+      if (conflict) onConflict();
+      setError(
+        conflict && preset
+          ? "上次提交已入账，请先核对。再次提交将另记一笔。"
+          : (cause as Error).message,
+      );
       setSaving(false);
       setConfirm(false);
     }
@@ -549,7 +561,14 @@ export default function SavingsEditor({
             )}
             {error && (
               <Alert variant="destructive">
-                <AlertDescription>{error}</AlertDescription>
+                <AlertDescription>
+                  {error}
+                  {onReload && (
+                    <Button type="button" variant="link" onClick={onReload}>
+                      放弃修改并载入最新记录
+                    </Button>
+                  )}
+                </AlertDescription>
               </Alert>
             )}
           </FieldGroup>

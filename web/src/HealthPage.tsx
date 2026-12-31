@@ -327,6 +327,8 @@ export default function HealthPage({
   }
   const days = week?.end === end ? weekOverview(week) : [];
   const current = days.find((day) => day.date === selected);
+  const latest =
+    target?.item && week?.records.find((r) => r.id === target.item?.id);
   const datePicker = (
     <div className="health-date">
       {selected === today && <strong>今天</strong>}
@@ -529,6 +531,7 @@ export default function HealthPage({
       )}
       {target && (
         <HealthEditor
+          key={target.item?.version}
           target={target}
           today={today}
           onClose={() => setTarget(undefined)}
@@ -540,6 +543,16 @@ export default function HealthPage({
           }}
           onUnauthorized={onUnauthorized}
           onConflict={reload}
+          onReload={
+            latest && latest.version !== target.item?.version
+              ? () =>
+                  setTarget({
+                    kind: latest.kind,
+                    date: latest.date,
+                    item: latest,
+                  })
+              : undefined
+          }
         />
       )}
     </section>

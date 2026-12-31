@@ -20,6 +20,8 @@ async function read(f, month) {
   return response.json();
 }
 async function write(f, method, path, body, expected = 204) {
+  if (method === "POST" && path === "/entries")
+    body = { requestId: crypto.randomUUID().replaceAll("-", ""), ...body };
   const response = await f.send(method, base + path, body);
   assert.equal(
     response.status,
@@ -27,6 +29,32 @@ async function write(f, method, path, body, expected = 204) {
     method + " " + path + " " + (await response.text()),
   );
 }
+
+test("收支新建重试不会重复记账，主动再记一笔可保留相同内容", async (t) => {
+  const f = await fixture(t);
+  await f.setup();
+  const first = { ...entry, requestId: "a".repeat(32) };
+  await write(f, "POST", "/entries", { ...first, amountCents: 0 }, 400);
+  await write(f, "POST", "/entries", first);
+  const before = await read(f);
+  await write(f, "POST", "/entries", { ...first, note: " 午饭 " });
+  await write(f, "POST", "/entries", { ...first, amountCents: 2000 }, 409);
+  assert.deepEqual(await read(f), before);
+  await write(f, "POST", "/entries", { ...entry, requestId: "b".repeat(32) });
+  const saved = await read(f);
+  assert.equal(saved.entries.length, 2);
+  assert.equal(saved.monthlyExpenses[0].amountCents, 2 * entry.amountCents);
+  const [original] = before.entries;
+  await write(f, "PUT", "/entries/" + original.id, {
+    ...entry,
+    note: "已编辑",
+    version: original.version,
+  });
+  await write(f, "POST", "/entries", first, 409);
+  assert.equal((await read(f)).entries[1].note, "已编辑");
+  for (const requestId of [undefined, "", "invalid"])
+    await write(f, "POST", "/entries", { ...entry, requestId }, 400);
+});
 
 test("an unrepresentable path ID never updates or deletes a neighboring savings record", async (t) => {
   const f = await fixture(t);
@@ -338,8 +366,22 @@ test("adding the savings tables preserves an existing account and its plans", as
   const f = await fixture(t, {}, 37);
   await f.setup();
   const task = await f.create("today", "2026-10-13", "原有计划", 3);
+  const legacyEntry = (kind) =>
+    f.db
+      .prepare(
+        "INSERT INTO savings_entries(date,kind,category,note,amount_cents,version) VALUES(?,?,?,?,?,?)",
+      )
+      .bind(
+        entry.date,
+        kind,
+        entry.category,
+        entry.note,
+        entry.amountCents,
+        kind,
+      )
+      .run();
   await f.migrateTo(38);
-  await write(f, "POST", "/entries", { ...entry, kind: "fixed" });
+  await legacyEntry("fixed");
   await f.migrateTo(47);
   await f.db
     .prepare(
@@ -348,7 +390,7 @@ test("adding the savings tables preserves an existing account and its plans", as
     )
     .run();
   await f.migrateTo(48);
-  await write(f, "POST", "/entries", entry);
+  await legacyEntry("variable");
   await write(f, "POST", "/assets", asset);
   await f.migrateTo(54);
   await f.db

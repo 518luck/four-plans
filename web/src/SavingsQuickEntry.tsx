@@ -42,7 +42,8 @@ import {
   SAVINGS_NOTE_LIMIT,
   type SavingsEntry,
 } from "../../shared/contracts";
-import { ApiError, jsonBody, request } from "./api";
+import { ApiError } from "./api";
+import { useCreateRecord } from "./useCreateRecord";
 import DatePicker from "./DatePicker";
 import { readAmount } from "./savings";
 
@@ -79,6 +80,7 @@ export default function SavingsQuickEntry({
   today,
   onDateChange,
   onSaved,
+  onConflict,
   onUnauthorized,
 }: {
   amountRef: RefObject<HTMLInputElement | null>;
@@ -86,8 +88,10 @@ export default function SavingsQuickEntry({
   today: string;
   onDateChange: (date: string) => void;
   onSaved: (entry: Omit<SavingsEntry, "id" | "version">) => void;
+  onConflict: () => void;
   onUnauthorized: () => void;
 }) {
+  const create = useCreateRecord();
   const [amount, setAmount] = useState("");
   const [kind, setKind] = useState<SavingsEntry["kind"]>("variable");
   const income = kind === "income";
@@ -126,10 +130,7 @@ export default function SavingsQuickEntry({
         date,
         note: note.trim(),
       };
-      await request<void>("/api/savings/entries", {
-        method: "POST",
-        body: jsonBody(entry),
-      });
+      await create("/api/savings/entries", entry);
       setAmount("");
       setNote("");
       setKind("variable");
@@ -139,6 +140,10 @@ export default function SavingsQuickEntry({
     } catch (cause) {
       if (cause instanceof ApiError && cause.status === 401)
         return onUnauthorized();
+      if (cause instanceof ApiError && cause.status === 409) {
+        onConflict();
+        return setError("上次提交已入账，请先核对。再次提交将另记一笔。");
+      }
       setError((cause as Error).message);
     } finally {
       setSaving(false);

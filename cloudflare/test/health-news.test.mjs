@@ -98,13 +98,12 @@ test("migration removes old feeds and sync date, preserves personal data and arc
   );
   await f.setup();
   const plan = await f.create("today", "2026-10-13", "旧计划");
-  const saved = await f.send("POST", "/api/health-records", {
-    kind: "water",
-    date: "2026-10-13",
-    time: "08:01",
-    values: { amount: 250 },
-  });
-  assert.equal(saved.status, 204, await saved.clone().text());
+  await f.db
+    .prepare(
+      `INSERT INTO health_records(kind,date,time,details)
+       VALUES('water','2026-10-13','08:01','{"values":{"amount":250}}')`,
+    )
+    .run();
   const before = await (
     await f.send("GET", "/api/health-records?end=2026-10-13")
   ).json();
