@@ -101,6 +101,38 @@ test.each(["置顶前", "置顶后"])(
   },
 );
 
+async function openWithDelayedDetail(t) {
+  t.onTestFinished(() => runs.lastChat("unread", null));
+  const { session } = unreadList();
+  const detail = Promise.withResolvers();
+  vi.spyOn(runs, "restoreChatRun").mockReturnValue(detail.promise);
+  fireEvent.click(await screen.findByText(session.title));
+  return () =>
+    act(async () => {
+      detail.resolve({ loaded: { session, messages: [] }, follow: false });
+    });
+}
+
+test("打开会话时，迟到的详情不会撤销置顶", async (t) => {
+  const finish = await openWithDelayedDetail(t);
+  fireEvent.click(screen.getByLabelText("置顶：未读会话"));
+  await screen.findByLabelText("取消置顶：未读会话");
+  await finish();
+  assert.equal(screen.getAllByText("未读会话").length, 2);
+  assert.ok(screen.queryByLabelText("取消置顶：未读会话"));
+});
+
+test("打开会话时删除，迟到的详情不会重新选中或显示这条会话", async (t) => {
+  const finish = await openWithDelayedDetail(t);
+  fireEvent.click(screen.getByLabelText("更多：未读会话"));
+  fireEvent.click(await screen.findByRole("menuitem", { name: "删除" }));
+  fireEvent.click(await screen.findByRole("button", { name: "删除" }));
+  await screen.findByText("暂无历史对话");
+  await finish();
+  assert.equal(screen.queryAllByText("未读会话").length, 0);
+  assert.equal(runs.lastChat("unread"), null);
+});
+
 test("打开会话的已读回执先到，随后返回的列表仍显示其他未读会话", async (t) => {
   t.onTestFinished(() => runs.lastChat("unread", null));
   const { session, job, resolveRuns } = unreadList();

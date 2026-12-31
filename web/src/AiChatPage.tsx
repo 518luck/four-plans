@@ -606,7 +606,7 @@ export default function AiChatPage({
     id: string;
     controller: AbortController;
   } | null>(null);
-  const selection = useRef(0);
+  const selection = useRef<{ id?: string; saved?: AiChatSessionSummary }>({});
   const textarea = useRef<HTMLTextAreaElement>(null);
   const composerBeforeSend = useRef<DOMRect | null>(null);
   const dictation = useChatDictation(
@@ -734,7 +734,7 @@ export default function AiChatPage({
 
   useEffect(
     () => () => {
-      selection.current++;
+      selection.current = {};
       const request = sendRequest.current;
       sendRequest.current = null;
       request?.controller.abort();
@@ -918,7 +918,7 @@ export default function AiChatPage({
     chatHistory.setQuery("");
     setHistorySearchOpen(false);
     lastChat(username, null);
-    selection.current++;
+    selection.current = {};
     setChatLoadingId(null);
     patchConversation(emptyConversation, "chat");
     clearComposer();
@@ -946,12 +946,16 @@ export default function AiChatPage({
     if (waitingForMascot) return;
     leaveStream();
     lastChat(username, id);
-    const request = ++selection.current;
+    selection.current = { id };
+    const request = selection.current;
     setChatLoadingId(id);
     const nextTrace = same && reload ? trace : clearComposer();
     try {
       const { job, loaded, follow } = await restoreChatRun(id);
       if (request !== selection.current) return;
+      // Pinning doesn't advance updatedAt. Keep edits saved during this read.
+      if (request.saved && request.saved.updatedAt >= loaded.session.updatedAt)
+        loaded.session = request.saved;
       const local = conversations.chat.failed;
       const recovering = job && local?.id === job.id;
       const localFiles = recovering ? local.files : [];
@@ -1002,7 +1006,10 @@ export default function AiChatPage({
         report(cause);
       }
     } finally {
-      if (request === selection.current) setChatLoadingId(null);
+      if (request === selection.current) {
+        selection.current = {};
+        setChatLoadingId(null);
+      }
     }
   }
 
@@ -1010,7 +1017,9 @@ export default function AiChatPage({
     setSaving(true);
     setError("");
     try {
-      chatHistory.save(await updateAiChatSession(id, patch));
+      const saved = await updateAiChatSession(id, patch);
+      if (selection.current.id === id) selection.current.saved = saved;
+      chatHistory.save(saved);
       setHistoryAction(null);
       return true;
     } catch (cause) {
@@ -1035,12 +1044,18 @@ export default function AiChatPage({
       chatHistory.remove(id);
       setScheduleRevision((n) => n + 1);
       setHistoryAction(null);
-      if (conversations.chat.detail?.id === id) {
+      if (currentId === id) {
+        selection.current = {};
+        setChatLoadingId(null);
         lastChat(username, null);
         resetTrace();
         if (space === "chat") dictation.cancel();
-        patchConversation(emptyConversation, "chat");
       }
+      setConversations((current) =>
+        current.chat.detail?.id === id
+          ? { ...current, chat: emptyConversation }
+          : current,
+      );
     } catch (cause) {
       report(cause);
     } finally {
