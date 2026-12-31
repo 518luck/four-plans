@@ -155,8 +155,7 @@ import {
   type ChatInput,
 } from "./chatRuns";
 import type { ChatProgress as RunProgress } from "../../shared/chatRuns";
-import { useChatRuns } from "./useChatRuns";
-import { mergeChatSessions, useChatHistory } from "./useChatHistory";
+import { useChatSessions } from "./useChatSessions";
 import { useChatReply } from "./useChatReply";
 import type { MascotSettingsState } from "./useMascotSettings";
 import "./ai-chat.css";
@@ -190,7 +189,7 @@ type FailedTurn = {
 };
 
 const emptyConversation = {
-  detail: null as AiChatSessionDetail | null,
+  detail: null as { id: string; messages: AiChatMessage[] } | null,
   options: {} as AiChatSessionPatch,
   preferredEffort: undefined as ReasoningEffort | undefined,
   runMessageId: undefined as string | undefined,
@@ -543,25 +542,19 @@ export default function AiChatPage({
     visibleChat.current = section === "chat";
   }, [section]);
   const { roles, roleLoadError } = config;
-  const chatHistory = useChatHistory("chat", onUnauthorized);
   const uploadHost = useRef<UploadHost["current"]>(null);
-  const jobs = useChatRuns(onUnauthorized, uploadHost, section === "chat");
-  const historySearch = chatHistory.query.trim();
-  const historySearching = Boolean(historySearch);
-  const historyPending = chatHistory.settledTerm !== historySearch;
-  const activeJobs = new Map(jobs.runs.map((job) => [job.session.id, job]));
-  const historySessions = historyPending
-    ? []
-    : historySearching
-      ? chatHistory.sessions
-      : mergeChatSessions(
-          jobs.runs.map((job) => job.session),
-          chatHistory.sessions,
-        ).sort(
-          (a, b) =>
-            Number(activeJobs.get(b.id)?.state === "running") -
-            Number(activeJobs.get(a.id)?.state === "running"),
-        );
+  const chatHistory = useChatSessions(
+    onUnauthorized,
+    uploadHost,
+    section === "chat",
+  );
+  const {
+    jobs,
+    activeJobs,
+    sessions: historySessions,
+    searching: historySearching,
+    pending: historyPending,
+  } = chatHistory;
   const [mascotConversation, setMascotConversation] =
     useState<MascotConversation>();
   const [mascotLoadError, setMascotLoadError] = useState("");
@@ -581,13 +574,11 @@ export default function AiChatPage({
     notice,
   } = conversations[space];
   const [chatLoadingId, setChatLoadingId] = useState<string | null>(null);
-  const currentId = chatLoadingId ?? conversations.chat.detail?.session.id;
+  const currentId = chatLoadingId ?? conversations.chat.detail?.id;
   // Picking up a queued turn refreshes this same session. Keep its thread and
   // composer mounted while reading the latest history.
   const loadingId =
-    space === "chat" && chatLoadingId !== detail?.session.id
-      ? chatLoadingId
-      : null;
+    space === "chat" && chatLoadingId !== detail?.id ? chatLoadingId : null;
   const [pendingSend, setPendingSend] = useState<{
     space: AiChatSpace;
     content: string;
@@ -632,7 +623,7 @@ export default function AiChatPage({
     setError,
     section,
   );
-  const session = detail?.session;
+  const session = detail ? chatHistory.session(detail.id) : undefined;
   const options = session ?? newOptions;
   const persona =
     session?.persona ??
@@ -866,22 +857,6 @@ export default function AiChatPage({
     else show((cause as Error).message);
   }
 
-  function applySession(saved: AiChatSessionSummary) {
-    chatHistory.save(saved);
-    if (activeJobs.has(saved.id)) jobs.updateSession(saved);
-    setConversations((current) => {
-      const conversation = current[saved.space];
-      if (conversation.detail?.session.id !== saved.id) return current;
-      return {
-        ...current,
-        [saved.space]: {
-          ...conversation,
-          detail: { ...conversation.detail, session: saved },
-        },
-      };
-    });
-  }
-
   function clearComposer() {
     const next = resetTrace();
     dictation.cancel();
@@ -966,7 +941,7 @@ export default function AiChatPage({
     reload = false,
   ) {
     openSection("chat");
-    const same = id === conversations.chat.detail?.session.id;
+    const same = id === conversations.chat.detail?.id;
     if (same && !run && !reload && !chatLoadingId && section === "chat") return;
     if (waitingForMascot) return;
     leaveStream();
@@ -985,14 +960,13 @@ export default function AiChatPage({
         if (save) loaded.session = await save;
         if (request !== selection.current) return;
       }
-      chatHistory.save(loaded.session);
       const replyIndex = run
         ? loaded.messages.findIndex((message) => message.id === run.id)
         : -1;
       patchConversation(
         {
           ...(!same && emptyConversation),
-          detail: loaded,
+          detail: chatHistory.load(loaded),
           prior: job?.prior ?? [],
           failed:
             job && (job.state === "failed" || job.state === "interrupted")
@@ -1036,7 +1010,7 @@ export default function AiChatPage({
     setSaving(true);
     setError("");
     try {
-      applySession(await updateAiChatSession(id, patch));
+      chatHistory.save(await updateAiChatSession(id, patch));
       setHistoryAction(null);
       return true;
     } catch (cause) {
@@ -1059,10 +1033,9 @@ export default function AiChatPage({
       await deleteAiChatSession(id);
       clearSidebarLayout(id);
       chatHistory.remove(id);
-      jobs.remove(id);
       setScheduleRevision((n) => n + 1);
       setHistoryAction(null);
-      if (conversations.chat.detail?.session.id === id) {
+      if (conversations.chat.detail?.id === id) {
         lastChat(username, null);
         resetTrace();
         if (space === "chat") dictation.cancel();
@@ -1280,9 +1253,13 @@ export default function AiChatPage({
             const save = saveFirstOptions(job.id, job.session);
             const saved = save ? await save : job.session;
             if (sendRequest.current !== request) return;
-            chatHistory.save(saved);
             patchConversation(
-              { detail: { session: saved, messages: previous } },
+              {
+                detail: chatHistory.load({
+                  session: saved,
+                  messages: previous,
+                }),
+              },
               "chat",
             );
           }
@@ -1326,8 +1303,7 @@ export default function AiChatPage({
         if (!loaded.messages.some((item) => item.id === job.id))
           throw new ApiError("未找到这轮回复，请重新打开对话查看", 404);
         stream.finish(job.id, "complete");
-        applySession(loaded.session);
-        patchConversation({ detail: loaded }, "chat");
+        patchConversation({ detail: chatHistory.load(loaded) }, "chat");
         if (!document.hidden && visibleChat.current) void jobs.seen(job.id);
         onMascotChange({ waiting: false, action: "affirm" });
         return;
@@ -2350,7 +2326,7 @@ export default function AiChatPage({
               >
                 <TrajectoryView
                   target={jump?.trajectory ? jump : undefined}
-                  sessionId={conversations.chat.detail?.session.id}
+                  sessionId={conversations.chat.detail?.id}
                   messages={conversations.chat.detail?.messages ?? []}
                   stream={trace}
                   onUnauthorized={onUnauthorized}

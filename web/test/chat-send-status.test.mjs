@@ -26,7 +26,7 @@ vi.mock("../src/chatFileImport.ts", async (importOriginal) => {
   };
 });
 
-test("未读会话置顶后立即可取消置顶，保留未读标记", async () => {
+function unreadList() {
   const session = {
     id: "d".repeat(24),
     space: "chat",
@@ -34,20 +34,31 @@ test("未读会话置顶后立即可取消置顶，保留未读标记", async ()
     pinned: false,
     updatedAt: "2026-10-13T01:00:00.000Z",
   };
+  const pending = Promise.withResolvers();
+  const unread = (id, session) => ({
+    id: id.repeat(32),
+    state: "complete",
+    unread: true,
+    startedAt: Date.now(),
+    session,
+  });
+  const job = unread("b", session);
+  const other = unread("c", {
+    ...session,
+    id: "e".repeat(24),
+    title: "另一条会话",
+  });
+  const resolveRuns = () => pending.resolve(Response.json([job, other]));
   const changes = [];
   vi.spyOn(globalThis, "fetch").mockImplementation(async (url, options) => {
-    if (url.startsWith("/api/chat/sessions?"))
-      return Response.json({ sessions: [session], nextCursor: null });
-    if (url === "/api/chat/runs")
-      return Response.json([
-        {
-          id: "b".repeat(32),
-          state: "complete",
-          unread: true,
-          startedAt: Date.now(),
-          session,
-        },
-      ]);
+    if (url.startsWith("/api/chat/sessions?")) {
+      const query = new URL(url, "https://example.test").searchParams.get("q");
+      return Response.json({
+        sessions: query ? [] : [session],
+        nextCursor: null,
+      });
+    }
+    if (url === "/api/chat/runs") return pending.promise;
     if (
       options.method === "PATCH" &&
       url === "/api/chat/sessions/" + session.id
@@ -65,12 +76,54 @@ test("未读会话置顶后立即可取消置顶，保留未读标记", async ()
       onMascotChange: () => {},
     }),
   );
-  await screen.findByLabelText("未读回复");
-  fireEvent.click(screen.getByLabelText("置顶：未读会话"));
-  fireEvent.click(await screen.findByLabelText("取消置顶：未读会话"));
-  await screen.findByLabelText("置顶：未读会话");
-  assert.deepEqual(changes, [{ pinned: true }, { pinned: false }]);
-  assert.ok(screen.getByLabelText("未读回复"));
+  return { session, job, resolveRuns, changes };
+}
+
+test.each(["置顶前", "置顶后"])(
+  "未读列表在%s返回，保留置顶和其他未读会话",
+  async (arrival) => {
+    const { resolveRuns, changes } = unreadList();
+    if (arrival === "置顶前") {
+      resolveRuns();
+      await screen.findByText("另一条会话");
+    }
+    fireEvent.click(await screen.findByLabelText("置顶：未读会话"));
+    await screen.findByLabelText("取消置顶：未读会话");
+    if (arrival === "置顶后") {
+      resolveRuns();
+      await screen.findByText("另一条会话");
+    }
+    assert.equal(screen.getAllByLabelText("未读回复").length, 2);
+    fireEvent.click(screen.getByLabelText("取消置顶：未读会话"));
+    await screen.findByLabelText("置顶：未读会话");
+    assert.deepEqual(changes, [{ pinned: true }, { pinned: false }]);
+    assert.equal(screen.getAllByLabelText("未读回复").length, 2);
+  },
+);
+
+test("打开会话的已读回执先到，随后返回的列表仍显示其他未读会话", async (t) => {
+  t.onTestFinished(() => runs.lastChat("unread", null));
+  const { session, job, resolveRuns } = unreadList();
+  const latest = { ...session, title: "已更新的标题" };
+  vi.spyOn(runs, "restoreChatRun").mockResolvedValue({
+    job,
+    loaded: { session: latest, messages: [] },
+    follow: false,
+  });
+  const seen = vi.spyOn(runs, "markSeen").mockResolvedValue(undefined);
+  fireEvent.click(await screen.findByText(session.title));
+  await waitFor(() => assert.equal(seen.mock.calls.length, 1));
+  resolveRuns();
+  await screen.findByText("另一条会话");
+  assert.equal(screen.getAllByLabelText("未读回复").length, 1);
+  assert.equal(seen.mock.calls.length, 1);
+  assert.equal(screen.getAllByText(latest.title).length, 2);
+  fireEvent.click(screen.getByRole("button", { name: "搜索会话" }));
+  fireEvent.change(screen.getByPlaceholderText("搜索会话"), {
+    target: { value: "其他标题" },
+  });
+  await screen.findByText("没有找到匹配的对话");
+  assert.ok(screen.getByText(latest.title));
 });
 
 test("图片受理后立即与已发送缩略图一致，不再显示发送中", async (t) => {

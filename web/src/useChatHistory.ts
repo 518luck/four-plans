@@ -1,6 +1,13 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import type { AiChatSessionSummary, AiChatSpace } from "../../shared/contracts";
 import { ApiError, listAiChatSessions } from "./api.ts";
+
+function sessionOrder(a: AiChatSessionSummary, b: AiChatSessionSummary) {
+  return (
+    Number(b.pinned) - Number(a.pinned) ||
+    b.updatedAt.localeCompare(a.updatedAt)
+  );
+}
 
 // A saved session takes precedence over an older copy on a later page.
 export function mergeChatSessions(
@@ -9,9 +16,7 @@ export function mergeChatSessions(
 ) {
   const known = new Set(first.map(({ id }) => id));
   return [...first, ...rest.filter(({ id }) => !known.has(id))].sort(
-    (a, b) =>
-      Number(b.pinned) - Number(a.pinned) ||
-      b.updatedAt.localeCompare(a.updatedAt),
+    sessionOrder,
   );
 }
 
@@ -26,7 +31,9 @@ type HistoryRequest = {
 
 type HistoryState = {
   term: string;
-  sessions: AiChatSessionSummary[];
+  byId: Map<string, AiChatSessionSummary>;
+  visible: Map<string, string | undefined>;
+  changed: Set<string>;
   loading: boolean;
   error: string;
   nextCursor: string | null;
@@ -38,7 +45,9 @@ export function useChatHistory(space: AiChatSpace, onUnauthorized: () => void) {
   const [request, setRequest] = useState<HistoryRequest>({ term: "" });
   const [state, setState] = useState<HistoryState>({
     term: "",
-    sessions: [],
+    byId: new Map(),
+    visible: new Map(),
+    changed: new Set(),
     loading: true,
     error: "",
     nextCursor: null,
@@ -58,30 +67,40 @@ export function useChatHistory(space: AiChatSpace, onUnauthorized: () => void) {
     setState((current) => ({
       ...current,
       term: request.term,
+      changed: new Set(),
       loading: true,
       error: "",
       // A new search term replaces the previous results instead of appending.
       ...(current.term === request.term
         ? {}
-        : { sessions: [], nextCursor: null }),
+        : { visible: new Map(), nextCursor: null }),
     }));
     void listAiChatSessions(space, request.cursor, request.term)
       .then((page) => {
         if (!active) return;
-        setState((current) => ({
-          ...current,
-          sessions: request.cursor
-            ? mergeChatSessions(current.sessions, page.sessions)
-            : // Search results are rebuilt so renamed or removed matches do
-              // not linger; recent chats keep local saves and older pages.
-              request.term
-              ? mergeChatSessions(page.sessions, [])
-              : request.refresh
-                ? mergeChatSessions(page.sessions, current.sessions)
-                : mergeChatSessions(current.sessions, page.sessions),
-          nextCursor: page.nextCursor,
-          loading: false,
-        }));
+        setState((current) => {
+          const byId = new Map(current.byId);
+          const visible = new Map(
+            request.term && !request.cursor ? [] : current.visible,
+          );
+          for (const { match, ...item } of page.sessions) {
+            // Keep writes completed since this request started, including
+            // deletions, while still accepting the rest of the page.
+            if (current.changed.has(item.id)) {
+              if (!byId.has(item.id)) continue;
+            } else if (!visible.has(item.id) || request.refresh) {
+              byId.set(item.id, item);
+            }
+            visible.set(item.id, match);
+          }
+          return {
+            ...current,
+            byId,
+            visible,
+            nextCursor: page.nextCursor,
+            loading: false,
+          };
+        });
       })
       .catch((cause: Error) => {
         if (!active) return;
@@ -101,8 +120,17 @@ export function useChatHistory(space: AiChatSpace, onUnauthorized: () => void) {
     };
   }, [request, space, onUnauthorized]);
 
+  const sessions = useMemo(
+    () =>
+      Array.from(state.visible, ([id, match]) => {
+        const item = state.byId.get(id)!;
+        return match === undefined ? item : { ...item, match };
+      }).sort(sessionOrder),
+    [state.byId, state.visible],
+  );
   return {
-    sessions: state.sessions,
+    byId: state.byId,
+    sessions,
     loading: state.loading,
     error: state.error,
     nextCursor: state.nextCursor,
@@ -118,24 +146,31 @@ export function useChatHistory(space: AiChatSpace, onUnauthorized: () => void) {
       setRequest({ term, cursor: state.nextCursor });
     },
     save: (session: AiChatSessionSummary) =>
-      setState((current) => {
-        const existing = current.sessions.find(({ id }) => id === session.id);
-        // While searching, only update visible matches. A new chat appears
-        // after clearing the search and loading recent sessions again.
-        if (current.term && !existing) return current;
-        const saved =
-          existing?.match !== undefined && session.match === undefined
-            ? { ...session, match: existing.match }
-            : session;
-        return {
-          ...current,
-          sessions: mergeChatSessions([saved], current.sessions),
-        };
-      }),
-    remove: (id: string) =>
       setState((current) => ({
         ...current,
-        sessions: current.sessions.filter((item) => item.id !== id),
+        byId: new Map(current.byId).set(session.id, session),
+        changed: current.loading
+          ? new Set(current.changed).add(session.id)
+          : current.changed,
+        // A selected session can be outside the current search results.
+        visible: current.term
+          ? current.visible
+          : new Map(current.visible).set(session.id, undefined),
       })),
+    remove: (id: string) =>
+      setState((current) => {
+        const byId = new Map(current.byId);
+        const visible = new Map(current.visible);
+        byId.delete(id);
+        visible.delete(id);
+        return {
+          ...current,
+          byId,
+          visible,
+          changed: current.loading
+            ? new Set(current.changed).add(id)
+            : current.changed,
+        };
+      }),
   };
 }

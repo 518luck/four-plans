@@ -223,6 +223,35 @@ test("历史搜索防抖请求，忽略过期结果，清空后恢复最近会�
   assert.equal(latest.current.settledTerm, "");
 });
 
+test("历史刷新晚于本地保存和删除完成，保留新状态并接收其他会话", async (t) => {
+  const { latest, render, settle } = await historyHook(t);
+  const first = summary("first");
+  const removed = summary("removed");
+  const other = summary("other");
+  const pending = deferred();
+  vi.spyOn(globalThis, "fetch")
+    .mockResolvedValueOnce(
+      Response.json({ sessions: [first, removed], nextCursor: null }),
+    )
+    .mockReturnValueOnce(pending.promise);
+  await render();
+  await settle();
+  await act(() => latest.current.refresh());
+  const pinned = { ...first, pinned: true };
+  await act(() => {
+    latest.current.save(pinned);
+    latest.current.remove(removed.id);
+  });
+  await act(async () => {
+    pending.resolve(
+      Response.json({ sessions: [first, removed, other], nextCursor: null }),
+    );
+    await pending.promise;
+  });
+  await settle();
+  assert.deepEqual(latest.current.sessions, [pinned, other]);
+});
+
 test("搜索结果分页去重，刷新按新匹配重建，保存只更新已显示匹配", async (t) => {
   vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
   const { latest, render, settle } = await historyHook(t);
