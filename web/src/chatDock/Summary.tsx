@@ -358,17 +358,30 @@ function Side({ summary, overview, started }: ChatSlotProps) {
   const toggle = state?.toggle;
   useEffect(() => {
     if (!open || !overlay || !setOpen) return;
-    function dismissable(target: EventTarget | null) {
-      if (!(target instanceof Node)) return false;
-      if (panel.current?.contains(target)) return true;
-      const element = target instanceof Element ? target : null;
-      return element?.closest("[data-summary-toggle], [role='menu']") != null;
+    function inPopup(target: EventTarget | null) {
+      return (
+        target instanceof Element &&
+        target.closest(
+          "[role='menu'], [data-slot='dialog-content'], [data-slot='dialog-overlay']",
+        )
+      );
     }
-    function onPointerDown(event: PointerEvent) {
-      if (!dismissable(event.target)) setOpen!(false);
+    function onPointerDown({ target }: PointerEvent) {
+      if (
+        inPopup(target) ||
+        (target instanceof Node && panel.current?.contains(target)) ||
+        (target instanceof Element && target.closest("[data-summary-toggle]"))
+      )
+        return;
+      setOpen!(false);
     }
     function onKeyDown(event: KeyboardEvent) {
-      if (event.key !== "Escape" || event.defaultPrevented) return;
+      if (
+        event.key !== "Escape" ||
+        event.defaultPrevented ||
+        inPopup(event.target)
+      )
+        return;
       const focused = panel.current?.contains(document.activeElement) === true;
       setOpen!(false);
       if (focused) toggle?.current?.focus();

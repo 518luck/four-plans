@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test, vi } from "vitest";
 import { createElement, act, StrictMode, useState } from "react";
 import { createRoot } from "react-dom/client";
+import { fireEvent, screen } from "@testing-library/react";
 import {
   createSnapshotStore,
   defineStore,
@@ -170,10 +171,7 @@ test("新聊天发送第一条消息后才显示摘要和文档，打开入口�
   assert.match(main.textContent, /发送第一条消息后/);
   assert.equal(button("会话文档").getAttribute("aria-expanded"), "true");
   assert.equal(button("会话文档").getAttribute("title"), "收起侧边栏");
-  assert.deepEqual(iconPaths(button("会话文档")), [
-    "M15 3v18",
-    "m8 9 3 3-3 3",
-  ]);
+  assert.deepEqual(iconPaths(button("会话文档")), ["M15 3v18", "m8 9 3 3-3 3"]);
   await act(async () => button("会话文档").click());
   assert.equal(main.textContent, "");
   assert.equal(button("会话文档").getAttribute("aria-expanded"), "false");
@@ -197,7 +195,7 @@ test("新聊天发送第一条消息后才显示摘要和文档，打开入口�
   assert.equal(fetch.mock.calls.length, 0);
 });
 
-function summaryDraft(toolbar) {
+function summaryDraft(toolbar, messages = []) {
   const live = [];
   const stream = { subscribe: () => () => {}, snapshot: () => live };
   return function Draft({ trajectory = false, started = true }) {
@@ -206,7 +204,7 @@ function summaryDraft(toolbar) {
     return createElement(ChatPlugins, {
       sessionId: "",
       toolbar,
-      messages: [],
+      messages,
       started,
       trajectory,
       files: {},
@@ -329,6 +327,38 @@ test("窄屏摘要为浮层，点外部、按 Esc 或再次点入口收起", asy
   assert.equal(aside().dataset.state, "closing");
   await finishAsideAnimation(aside());
   assert.equal(aside(), null);
+});
+
+test("窄屏摘要的附件可放大，按 Esc 只关闭预览", async (t) => {
+  const { root, toolbar, main } = mount(t);
+  vi.stubGlobal("matchMedia", (query) => ({
+    matches: false,
+    media: query,
+    addEventListener() {},
+    removeEventListener() {},
+  }));
+  const Draft = summaryDraft(toolbar, [
+    {
+      id: "a".repeat(24),
+      role: "user",
+      content: "查看图片",
+      attachments: [
+        { path: "b".repeat(16), name: "图.png", lines: 0, size: 0, pages: 1 },
+      ],
+    },
+  ]);
+  await act(async () => root.render(createElement(Draft)));
+  fireEvent.click(toolbar.querySelector("[data-summary-toggle]"));
+  const aside = () => main.querySelector(".chat-summary-aside");
+  assert.equal(aside().dataset.presentation, "overlay");
+  fireEvent.click(screen.getByLabelText("查看附件 图.png"));
+  const zoom = await screen.findByLabelText("放大图片");
+  fireEvent.pointerDown(zoom);
+  fireEvent.click(zoom);
+  assert.equal(aside().dataset.state, "open");
+  fireEvent.keyDown(screen.getByLabelText("适应窗口"), { key: "Escape" });
+  assert.ok(!screen.queryByLabelText("关闭预览"));
+  assert.equal(aside().dataset.state, "open");
 });
 
 test("窄屏摘要浮层中点击定位后收起卡片", async (t) => {

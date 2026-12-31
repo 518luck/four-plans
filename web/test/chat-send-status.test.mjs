@@ -26,6 +26,53 @@ vi.mock("../src/chatFileImport.ts", async (importOriginal) => {
   };
 });
 
+test("未读会话置顶后立即可取消置顶，保留未读标记", async () => {
+  const session = {
+    id: "d".repeat(24),
+    space: "chat",
+    title: "未读会话",
+    pinned: false,
+    updatedAt: "2026-10-13T01:00:00.000Z",
+  };
+  const changes = [];
+  vi.spyOn(globalThis, "fetch").mockImplementation(async (url, options) => {
+    if (url.startsWith("/api/chat/sessions?"))
+      return Response.json({ sessions: [session], nextCursor: null });
+    if (url === "/api/chat/runs")
+      return Response.json([
+        {
+          id: "b".repeat(32),
+          state: "complete",
+          unread: true,
+          startedAt: Date.now(),
+          session,
+        },
+      ]);
+    if (
+      options.method === "PATCH" &&
+      url === "/api/chat/sessions/" + session.id
+    ) {
+      const patch = JSON.parse(options.body);
+      changes.push(patch);
+      return Response.json({ ...session, ...patch });
+    }
+    return Response.json([]);
+  });
+  render(
+    createElement(AiChatPage, {
+      username: "unread",
+      config: { available: [], settings: session, roles: [] },
+      onMascotChange: () => {},
+    }),
+  );
+  await screen.findByLabelText("未读回复");
+  fireEvent.click(screen.getByLabelText("置顶：未读会话"));
+  fireEvent.click(await screen.findByLabelText("取消置顶：未读会话"));
+  await screen.findByLabelText("置顶：未读会话");
+  assert.deepEqual(changes, [{ pinned: true }, { pinned: false }]);
+  assert.ok(screen.getByLabelText("未读回复"));
+});
+
 test("图片受理后立即与已发送缩略图一致，不再显示发送中", async (t) => {
   const provider = {
     id: "test",

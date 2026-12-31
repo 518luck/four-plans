@@ -871,6 +871,7 @@ export default function AiChatPage({
 
   function applySession(saved: AiChatSessionSummary) {
     chatHistory.save(saved);
+    if (activeJobs.has(saved.id)) jobs.updateSession(saved);
     setConversations((current) => {
       const conversation = current[saved.space];
       if (conversation.detail?.session.id !== saved.id) return current;

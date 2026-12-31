@@ -78,9 +78,17 @@ export function useChatRuns(
       window.removeEventListener("online", sync);
     };
   }, [enabled, host, forget, update]);
+  function updateSession(session: ChatRun["session"]) {
+    revision.current++;
+    setRuns((current) =>
+      current.map((run) =>
+        run.session.id === session.id ? { ...run, session } : run,
+      ),
+    );
+  }
   function remove(id: string) {
     revision.current++;
     setRuns((current) => current.filter((run) => run.session.id !== id));
   }
-  return { runs, update, seen, remove };
+  return { runs, update, updateSession, seen, remove };
 }

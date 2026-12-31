@@ -74,11 +74,10 @@ export function animateLocate({
   // content-visibility estimates hide the real heights of offscreen items.
   // Keep the measured items rendered until the scroll settles, and compensate
   // for their height changes so the starting viewport does not jump.
-  for (const item of measured) item.style.contentVisibility = "visible";
   const anchorTop = anchor
     ? anchor.getBoundingClientRect().top - paneRect.top
     : null;
-  void pane.scrollHeight;
+  for (const item of measured) item.style.contentVisibility = "visible";
   if (anchor && anchorTop !== null) {
     const shifted = anchor.getBoundingClientRect().top - paneRect.top;
     pane.scrollTop += shifted - anchorTop;
