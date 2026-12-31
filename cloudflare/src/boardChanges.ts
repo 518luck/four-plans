@@ -5,13 +5,10 @@ import {
   type Tag,
   type Task,
 } from "../../shared/contracts";
-import {
-  beijingDate,
-  reminderAt,
-  taskDeadline,
-} from "../../shared/planDates.mjs";
+import { beijingDate, taskDeadline } from "../../shared/planDates.mjs";
 import { bad, conflict, taskPlacement } from "./domain";
 import type { DB } from "./http";
+import { requireFutureReminder } from "./planTools";
 import {
   cutoffStatements,
   defaultRecurringCutoff,
@@ -66,8 +63,7 @@ export async function previewEdit(
     );
   }
   if (reminderChanged(task, updated)) {
-    if (updated.reminderTime && reminderAt(updated) <= now.getTime())
-      bad("提醒时间已过，请选择未来的时间");
+    requireFutureReminder(updated, now);
     lines.push(
       updated.reminderTime
         ? `提醒改为 ${updated.reminderDate} ${updated.reminderTime}，提前 ${updated.reminderAdvance ?? 0} 分钟`
@@ -109,12 +105,7 @@ export async function decideBoardChanges(
         conflict();
       if (action === "edit") {
         const updated = await prepareTaskEdit(db, task, patch, now);
-        if (
-          reminderChanged(task, updated) &&
-          updated.reminderTime &&
-          reminderAt(updated) <= now.getTime()
-        )
-          bad("提醒时间已过，请重新设置");
+        if (reminderChanged(task, updated)) requireFutureReminder(updated, now);
         writes.push(editStatement(db, task, updated, true));
       } else if (action === "shelve") {
         if (task.done || task.recurringId) conflict();

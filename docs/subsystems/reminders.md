@@ -12,6 +12,8 @@
 2. [reminderAt](../../shared/planDates.mts) 从北京时间的提醒时刻减去提前分钟数，允许跨午夜。[pendingReminderAt](../../cloudflare/src/reminders.ts) 排除无提醒时间、已完成、已提醒、已搁置或在回收站的任务。[看板](../../cloudflare/src/board.ts) 从所有候选任务中选择尚未到期的最近一条，显示它不代表已开启飞书发送。
 3. [定时任务](scheduled-tasks.md)每分钟调用 [sendScheduledReminders](../../cloudflare/src/reminders.ts)，分别检查两种开关和 Webhook。计划提醒扫描提醒日为今天或明天且已到触发时刻的任务。
 
+聊天中新建或变更提醒时，[requireFutureReminder](../../cloudflare/src/planTools.ts) 要求扣除提前量后的触发时刻晚于当前请求时间。[看板编辑](../../cloudflare/src/boardChanges.ts)和[多云改期](../../cloudflare/src/planProposal.ts)在生成草案和用户确认时各检查一次。提醒设置未变时，已经过去的提醒不会阻止其他编辑。见[改期测试](../../cloudflare/test/mascot-actions.test.mjs)和[看板工具测试](../../cloudflare/test/board-tools.test.mjs)。
+
 ## 两种发送结果
 
 [sendFeishuNotification](../../cloudflare/src/reminders.ts) 供测试发送、计划提醒和戒烟回访共用。HTTP 请求成功后，回执还需包含 `code` 或 `StatusCode`，且返回的状态码都必须为数字 0。空响应、非 JSON 和不明确的回执按发送失败处理。

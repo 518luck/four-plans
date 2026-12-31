@@ -73,6 +73,11 @@ export const createPlan = {
     "在聊天中直接新增一项普通计划，可设置日期、计划格、备注、星级和提醒。回复成功后自动保存。",
 };
 
+export function requireFutureReminder(task: Task, now: Date) {
+  if (task.reminderTime && reminderAt(task) <= now.getTime())
+    bad("提醒时间已过，请选择未来的时间");
+}
+
 export function createPlanTool(
   now: Date,
   onCreate: (task: Task) => void,
@@ -98,8 +103,7 @@ export function createPlanTool(
         await validateTagIds(db, "plan", input.tagIds, turn?.tag),
       );
       if (task.date < today) return bad("开始日期不能早于今天");
-      if (task.reminderTime && reminderAt(task) <= now.getTime())
-        return bad("提醒时间已过，请确认新的提醒时间");
+      requireFutureReminder(task, now);
       const result = {
         title: task.title,
         date: task.date,

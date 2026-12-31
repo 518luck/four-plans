@@ -388,6 +388,76 @@ test("改期必须确认，能补充、取消，版本冲突整批不动，确�
   );
 });
 
+test("多云改期按提前量拒绝过时的提醒，原提醒日期不变时仍可改期", async (t) => {
+  const { f, json, calls, send, decide, requests } = await setup(t);
+  const task = await json(
+    "POST",
+    "/api/tasks",
+    {
+      bucket: "today",
+      title: "取件",
+      date: "2026-10-14",
+      reminderTime: "09:05",
+      reminderAdvance: 10,
+    },
+    201,
+  );
+  const date = "2026-10-13";
+  const propose = () => {
+    calls.push({
+      name: "propose_reschedule",
+      args: { moves: [{ id: task.id, date }] },
+    });
+    return send("帮我把取件改到今天");
+  };
+  assert.equal((await propose()).proposal, undefined);
+  assert.match(requests.at(-1).messages.at(-1).content, /提醒时间已过/);
+  assert.equal((await f.board()).buckets.three[0].date, task.date);
+
+  await json("PATCH", "/api/tasks/" + task.id, {
+    version: task.version,
+    reminderDate: date,
+  });
+  assert.equal((await decide(await propose(), "apply")).state, "applied");
+  const [moved] = (await f.board()).buckets.today;
+  assert.equal(moved.date, date);
+  assert.equal(moved.reminderDate, date);
+});
+
+test("多云改期确认时跨午夜的提前提醒刚好到点，整批保留原状并可取消", async (t) => {
+  const { f, json, calls, send, decide } = await setup(t);
+  await f.now("2026-10-13T23:49:59+08:00");
+  const first = await f.create("week", "2026-10-13", "整理资料");
+  const second = await json(
+    "POST",
+    "/api/tasks",
+    {
+      title: "接站",
+      bucket: "today",
+      date: "2026-10-15",
+      reminderTime: "00:05",
+      reminderAdvance: 15,
+    },
+    201,
+  );
+  const before = await f.board();
+  calls.push({
+    name: "propose_reschedule",
+    args: {
+      moves: [first, second].map(({ id }) => ({ id, date: "2026-10-14" })),
+    },
+  });
+  const draft = await send("把整理资料和接站改到明天");
+  assert.equal(draft.proposal.state, "pending");
+  await f.now("2026-10-13T23:50:00+08:00");
+  const failure = await decide(draft, "apply", 400);
+  assert.match(failure.error, /提醒时间已过/);
+  const after = await f.board();
+  assert.deepEqual(after.buckets, before.buckets);
+  assert.deepEqual(after.nextReminder, before.nextReminder);
+  assert.equal((await decide(draft, "cancel")).state, "cancelled");
+});
+
 test("工具开关控制实际声明，关闭历史检索会暂停改期，系统保护固定开启", async (t) => {
   const { json, send, requests } = await setup(t);
   const set = (name, mode, status) =>

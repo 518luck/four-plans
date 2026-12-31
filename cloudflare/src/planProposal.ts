@@ -1,20 +1,37 @@
 import { rescheduleParameters } from "../../shared/chatToolParameters";
 import type { AgentTool } from "./agent/messages";
-import type { PlanProposal } from "../../shared/contracts";
+import type { PlanProposal, Task } from "../../shared/contracts";
 import { beijingDate, taskDeadline } from "../../shared/planDates.mjs";
 import { bad, HttpError, parseDate, taskFromRow, type Row } from "./domain";
 import { mascotSessionId } from "./mascotConversation";
 import { decideBoardChanges } from "./boardChanges";
+import { requireFutureReminder } from "./planTools";
 
 type DB = Pick<D1Database, "prepare" | "batch">;
 const movable =
   "user_id=1 AND done=0 AND deleted_at IS NULL AND shelved_at IS NULL AND recurring_id=''";
 
+async function movableTasks(db: DB, ids: string[]) {
+  const { results } = await db
+    .prepare(
+      `SELECT * FROM tasks WHERE ${movable} AND id IN (SELECT value FROM json_each(?))`,
+    )
+    .bind(JSON.stringify(ids))
+    .all<Row>();
+  return results.map(taskFromRow);
+}
+
+function checkMovedReminder(task: Task, date: string, now: Date) {
+  if (task.reminderTime && task.reminderDate !== date)
+    requireFutureReminder({ ...task, reminderDate: date }, now);
+}
+
 export function proposalTool(
   db: DB,
-  today: string,
+  now: Date,
   onDraft: (proposal: PlanProposal) => void,
 ): AgentTool {
+  const today = beijingDate(now);
   let drafting = false;
   return {
     name: "propose_reschedule",
@@ -34,13 +51,7 @@ export function proposalTool(
       }
       drafting = true;
       try {
-        const { results } = await db
-          .prepare(
-            `SELECT * FROM tasks WHERE ${movable} AND id IN (SELECT value FROM json_each(?))`,
-          )
-          .bind(JSON.stringify([...ids]))
-          .all<Row>();
-        const tasks = results.map(taskFromRow);
+        const tasks = await movableTasks(db, [...ids]);
         const draft = moves.map(({ id, date }) => {
           const task = tasks.find((t) => t.id === id);
           if (!task)
@@ -49,6 +60,7 @@ export function proposalTool(
             );
           if (task.bucket === "today" && task.date === date)
             return bad("请去掉日期不变的计划");
+          checkMovedReminder(task, date, now);
           return {
             id,
             date,
@@ -88,17 +100,35 @@ export async function decideProposal(
     return bad("请选择确认或取消");
   const stored = await db
     .prepare(
-      `SELECT proposal_json FROM ai_chat_messages WHERE id=? AND role='assistant'
+      `SELECT session_id, proposal_json FROM ai_chat_messages WHERE id=? AND role='assistant'
      AND session_id IN (SELECT id FROM ai_chat_sessions WHERE user_id=1)`,
     )
     .bind(id)
-    .first<string>("proposal_json");
-  const draft: PlanProposal | null = stored ? JSON.parse(stored) : null;
+    .first<{ session_id: string; proposal_json: string | null }>();
+  const draft: PlanProposal | null = stored?.proposal_json
+    ? JSON.parse(stored.proposal_json)
+    : null;
   if (draft?.kind === "board")
     return decideBoardChanges(db, id, draft, decision === "cancel", now);
   const today = beijingDate(now);
   const session = await mascotSessionId(today);
   const cancel = decision === "cancel";
+  // 草案只保存展示用的提醒日期和时间，确认时从同版本计划读取提前量。
+  if (
+    !cancel &&
+    stored?.session_id === session &&
+    draft?.state === "pending" &&
+    draft.moves.some((m) => m.reminderTime && m.reminderDate !== m.date)
+  ) {
+    const tasks = await movableTasks(
+      db,
+      draft.moves.map((m) => m.id),
+    );
+    for (const { id, version, date } of draft.moves) {
+      const task = tasks.find((t) => t.id === id && t.version === version);
+      if (task && date >= today) checkMovedReminder(task, date, now);
+    }
+  }
   // Claim the stored draft and verify the entire batch inside the same D1 transaction.
   const claim = db
     .prepare(
