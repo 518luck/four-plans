@@ -8,7 +8,13 @@ import {
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
-import { useEffect, useEffectEvent, useRef, useState } from "react";
+import {
+  type ComponentProps,
+  useEffect,
+  useEffectEvent,
+  useRef,
+  useState,
+} from "react";
 import { ArrowLeft, ChevronLeft, ChevronRight, Clock3, X } from "lucide-react";
 import {
   DIARY_NOTE_LIMIT,
@@ -36,6 +42,15 @@ type DiaryDay =
     };
 
 type DiaryDraft = { date: string; content: string };
+
+function DiaryBody({
+  markdown,
+  ...props
+}: ComponentProps<typeof LazyMarkdownEditor>) {
+  // 弹窗重新挂载时从当前草稿开始，输入期间保持编辑器的初始值不变。
+  const [initial] = useState(markdown);
+  return <LazyMarkdownEditor {...props} markdown={initial} />;
+}
 
 function useDiaryNote(path: string | null, onUnauthorized: () => void) {
   const [loaded, setLoaded] = useState<{
@@ -375,9 +390,9 @@ export default function DiaryPage(props: Props) {
           </p>
         ) : canEdit ? (
           personal ? (
-            <LazyMarkdownEditor
+            <DiaryBody
               key={savedEntry?.id ?? "new"}
-              markdown={note?.content ?? ""}
+              markdown={editor.draft}
               readOnly={editor.saving}
               dialog={dialog}
               onChange={editor.edit}

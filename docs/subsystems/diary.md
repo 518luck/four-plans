@@ -31,6 +31,8 @@
 
 ## 保存与冲突
 
+浏览器前进或后退暂时隐藏「我的日记」弹窗时，页面保留当前草稿。返回后，编辑器以草稿初始化，新建和编辑都可接着写，再关闭弹窗保存。见[日记草稿测试](../../web/test/diary-draft.test.mjs)。
+
 [日记列表](../../web/src/DiaryGallery.tsx)按卡片数据、今天和所选月份复用分组。正文预览只在内容变化时重新解析 Markdown。计划编辑器与正文编辑器在首次打开计划时并行加载。
 
 - [createPersonalDiary](../../cloudflare/src/diaryNotes.ts) 拒绝空白新稿。[创建请求唯一索引](../../cloudflare/migrations/0026_personal_diary_create_request.sql) 让相同 `requestId` 的重试取回已保存的条目。若首次提交未收到响应、重试前又修改了草稿，前端先核对首次提交，再按 ID 和版本更新。
