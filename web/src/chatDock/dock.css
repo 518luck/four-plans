@@ -40,6 +40,36 @@
   width: 0;
   border: none;
 }
+@media (min-width: 1051px) {
+  /*
+   * An expanded dock is a full-height column at the right of the workspace:
+   * its tab strip starts at the top of the page header, level with the
+   * conversation header. The chat column keeps the remaining width; the chat
+   * page hides its 对话/轨迹 tabs while the dock is expanded.
+   */
+  .chat-dock[data-open="true"]:not([data-full="true"]) {
+    position: absolute;
+    top: calc(-1 * var(--workspace-header-height));
+    right: 0;
+    bottom: 0;
+    width: 52%;
+    z-index: 4;
+  }
+  .ai-chat:has(.chat-dock[data-open="true"]:not([data-full="true"]))
+    .chat-dock
+    [data-dockkit-strip] {
+    height: var(--workspace-header-height);
+  }
+  .ai-chat:has(.chat-dock[data-open="true"]:not([data-full="true"]))
+    > .ai-chat-topbar {
+    width: calc(100% - (100% - var(--sidebar-width)) * 0.52);
+  }
+  .ai-chat-main:has(.chat-dock[data-open="true"]:not([data-full="true"]))
+    > .ai-chat-stage {
+    flex: none;
+    width: 48%;
+  }
+}
 .ai-chat-main .chat-dock[data-full="true"][data-open="true"] {
   position: absolute;
   inset: 0;

@@ -1975,7 +1975,7 @@ export default function AiChatPage({
         aria-label="关闭聊天侧栏"
         onClick={() => setDrawerOpen(false)}
       />
-      <header ref={setChatToolbar} className="ai-chat-topbar workspace-header">
+      <header className="ai-chat-topbar workspace-header">
         <WorkspaceBreadcrumb
           page={moreBreadcrumb.page}
           trail={moreBreadcrumb.trail}
@@ -2001,7 +2001,7 @@ export default function AiChatPage({
             {session.title}
           </span>
         )}
-        {section === "chat" && started && (
+        {section === "chat" && started && !dock.surface.layout.expanded && (
           <Tabs
             className="ai-chat-view-tabs"
             value={traceOpen ? "trajectory" : "chat"}
@@ -2027,6 +2027,7 @@ export default function AiChatPage({
             modelError={Boolean(modelLoadError)}
           />
         )}
+        <div ref={setChatToolbar} className="ai-chat-toolbar" />
       </header>
 
       <ChatSidebar
