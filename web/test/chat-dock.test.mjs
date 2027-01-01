@@ -35,7 +35,17 @@ test("DockKit 按会话保存分栏、浮窗和选中标签，支持撤销与恢
   assert.equal(Object.keys(layout().tabs).length, 2);
   dock.intents.focusTab(tab);
   dock.intents.splitPane(layout().activePaneId);
-  assert.equal(layout().nodes[layout().rootId].kind, "split");
+  const split = layout().nodes[layout().rootId];
+  assert.equal(split.kind, "split");
+  const seeded = split.children
+    .map((id) => layout().nodes[id])
+    .find((pane) => pane.tabs.some((id) => layout().tabs[id].kind === "docs"));
+  assert.ok(seeded);
+  assert.equal(layout().tabs[seeded.activeTabId].kind, "docs");
+  assert.equal(
+    Object.values(layout().tabs).filter((item) => item.kind === "guide").length,
+    1,
+  );
   dock.intents.floatTab(tab);
   assert.equal(layout().floats.length, 1);
   dock.intents.unfloatPane(layout().floats[0]);

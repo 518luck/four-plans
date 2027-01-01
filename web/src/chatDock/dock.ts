@@ -16,7 +16,10 @@ import {
 } from "../../../shared/chatHostArtifacts";
 
 const guide = { kind: "guide", title: "摘要" };
-const surfaces = createSidebarRightStore(() => guide);
+// Splitting a pane or refilling an empty one opens the documents library, the
+// same page as the add control. The summary is only opened from its own entry.
+const library = { kind: "docs", title: "文档" };
+const surfaces = createSidebarRightStore(() => library);
 /** Inactive tabs that stay mounted so their editor and unsaved state survive tab switches. */
 export function keepsTabMounted(
   tab: { kind: string },
