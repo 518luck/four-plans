@@ -1,4 +1,8 @@
 import type { Context } from "@deepseek-ai/cordis";
+import {
+  dockPaneIds,
+  findTabPane,
+} from "@deepseek-ai/dsh-client-ui-dockkit/client";
 import { lazy, useState, useSyncExternalStore } from "react";
 import {
   Ellipsis,
@@ -6,6 +10,7 @@ import {
   LoaderCircle,
   PanelRightClose,
   PanelRightOpen,
+  X,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import LazySection from "../LazySection";
@@ -16,7 +21,7 @@ import { ApiError } from "../api";
 import { HostArtifactLibrary } from "../chatHostArtifacts/plugin";
 
 const Document = lazy(() => import("./Document"));
-const docsUrl = (sessionId: string) =>
+export const docsUrl = (sessionId: string) =>
   "/api/chat/sessions/" + encodeURIComponent(sessionId) + "/docs";
 
 /** Merge a directory read with local edits without losing newer titles or tabs. */
@@ -170,19 +175,45 @@ function DocTab({
   files,
 }: TabProps & { sessionId: string }) {
   if (!overview) return null;
-  if (tab.kind === "docs")
-    return sessionId ? (
-      <Library
-        library={tab.id}
-        sessionId={sessionId}
-        dock={overview.dock}
-        editing={files.editing}
-      />
-    ) : (
-      <p className="flex h-full items-center justify-center p-6 text-sm text-muted">
-        发送第一条消息后，即可在这里创建文档或作品。
-      </p>
+  if (tab.kind === "docs") {
+    const { dock } = overview;
+    const { layout } = dock.surface;
+    const pane = findTabPane(layout, tab.id);
+    // The library's hidden tab cannot expose DockKit's normal close button.
+    const emptySplit =
+      pane.host === "dock" &&
+      pane.tabs.length === 1 &&
+      dockPaneIds(layout).length > 1;
+    return (
+      <div className="relative h-full">
+        {emptySplit && (
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            className="absolute top-1 right-1"
+            aria-label="关闭空分栏"
+            title="关闭空分栏"
+            disabled={files.editing}
+            onClick={() => dock.intents.closeTab(tab.id)}
+          >
+            <X />
+          </Button>
+        )}
+        {sessionId ? (
+          <Library
+            library={tab.id}
+            sessionId={sessionId}
+            dock={dock}
+            editing={files.editing}
+          />
+        ) : (
+          <p className="flex h-full items-center justify-center p-6 text-sm text-muted">
+            发送第一条消息后，即可在这里创建文档或作品。
+          </p>
+        )}
+      </div>
     );
+  }
   if (tab.kind !== "doc" || !/^[a-f0-9]{24}$/.test(tab.contentId)) return null;
   return (
     <LazySection

@@ -195,6 +195,46 @@ test("新聊天发送第一条消息后才显示摘要和文档，打开入口�
   assert.equal(fetch.mock.calls.length, 0);
 });
 
+test("拆分文档目录后能直接关闭空分栏，保留另一栏的目录", async (t) => {
+  const { root, toolbar, main } = mount(t);
+  vi.spyOn(globalThis, "fetch").mockImplementation(async () =>
+    Response.json({ signedIn: false }),
+  );
+  let dock;
+  function Draft() {
+    dock = useDock("");
+    const { layout } = dock.surface;
+    return createElement(ChatPlugins, {
+      sessionId: "a".repeat(24),
+      toolbar,
+      messages: [],
+      started: true,
+      files: {},
+      overview: {
+        dock: {
+          ...dock,
+          renderTabs: (render) =>
+            Object.values(layout.tabs).map((tab) =>
+              createElement("section", { key: tab.id }, render(tab)),
+            ),
+        },
+      },
+    });
+  }
+  await act(async () => root.render(createElement(Draft)));
+  await act(async () => dock.documents());
+  const close = () => main.querySelectorAll('[aria-label="关闭空分栏"]');
+  assert.equal(close().length, 0);
+  await act(async () =>
+    dock.intents.splitPane(dock.surface.layout.activePaneId),
+  );
+  assert.equal(close().length, 2);
+  await act(async () => close()[1].click());
+  assert.equal(close().length, 0);
+  assert.equal(dock.surface.layout.expanded, true);
+  assert.equal(screen.getAllByText("创作新内容").length, 1);
+});
+
 function summaryDraft(toolbar, messages = []) {
   const live = [];
   const stream = { subscribe: () => () => {}, snapshot: () => live };
@@ -500,13 +540,27 @@ test("切换会话隔离插件状态，卸载移除工具栏和面板", async (t
   assert.equal(main.children.length, 0);
 });
 
-test("分栏共享摘要分页和附件请求，收起后释放，切换会话清空上次结果", async (t) => {
+test("分栏共享摘要分页、附件和文档请求，收起后释放，切换会话清空上次结果", async (t) => {
   const { root, toolbar, main } = mount(t);
   const requests = [];
   const jumps = [];
   let failedId;
   const failures = [];
+  const docRequests = [];
+  const indexes = { a: createSnapshotStore([]), b: createSnapshotStore([]) };
   vi.spyOn(globalThis, "fetch").mockImplementation(async (path, { signal }) => {
+    if (path.endsWith("/docs")) {
+      docRequests.push({ path, signal });
+      const name = path.split("/")[4];
+      return Response.json([
+        {
+          id: name.repeat(24),
+          revision: 1,
+          title: name + " 草稿",
+          updatedAt: "2027-01-01T00:00:00Z",
+        },
+      ]);
+    }
     requests.push({ path, signal });
     if (path.endsWith("/originals")) return Response.json([]);
     const older = path.endsWith("?before=cursor");
@@ -560,6 +614,7 @@ test("分栏共享摘要分页和附件请求，收起后释放，切换会话�
             failedId,
             locate: (id, trace) => jumps.push([id, trace]),
             dock: {
+              docIndex: indexes[sessionId],
               surface: { layout },
               renderTabs: (render) =>
                 createElement(
@@ -577,6 +632,8 @@ test("分栏共享摘要分页和附件请求，收起后释放，切换会话�
     );
   }
   await show("a", true);
+  assert.equal(docRequests.length, 1);
+  assert.equal(main.querySelectorAll('[title="a 草稿"]').length, 2);
   assert.deepEqual(
     requests.map((x) => x.path),
     [
@@ -600,6 +657,7 @@ test("分栏共享摘要分页和附件请求，收起后释放，切换会话�
   await show("a", true);
   assert.equal(requests.length, 3);
   await show("a", false);
+  assert.ok(docRequests[0].signal.aborted);
   assert.ok(requests.every((x) => x.signal.aborted));
   await show("a", true);
   assert.equal(requests.length, 3);
@@ -612,6 +670,8 @@ test("分栏共享摘要分页和附件请求，收起后释放，切换会话�
   assert.equal(main.querySelectorAll('a[download="a.txt"]').length, 2);
   await show("b", true);
   assert.equal(requests.length, 7);
+  assert.equal(main.querySelectorAll('[title="a 草稿"]').length, 0);
+  assert.equal(main.querySelectorAll('[title="b 草稿"]').length, 2);
   assert.equal(main.querySelectorAll('a[download="a.txt"]').length, 0);
   assert.equal(main.querySelectorAll('a[download="b.txt"]').length, 2);
   // A failed turn in another tab leaves the committed messages unchanged.
@@ -638,7 +698,9 @@ test("分栏共享摘要分页和附件请求，收起后释放，切换会话�
   await show("b", true);
   assert.match(main.textContent, /另一页已读失败/);
   failures.push("固定期间已读");
+  const before = docRequests.length;
   await resume();
+  assert.equal(docRequests.length, before + 1);
   assert.match(main.textContent, /固定期间已读失败/);
   assert.deepEqual(
     requests.slice(8).map((x) => x.path),
@@ -648,6 +710,7 @@ test("分栏共享摘要分页和附件请求，收起后释放，切换会话�
 
 test("文件浮窗保留已收起的摘要时，停靠标签不渲染浮层标题和固定按钮", async (t) => {
   const { root, toolbar, main } = mount(t);
+  const docIndex = createSnapshotStore([]);
   const live = [];
   const layout = {
     expanded: true,
@@ -671,6 +734,7 @@ test("文件浮窗保留已收起的摘要时，停靠标签不渲染浮层标�
           files: {},
           overview: {
             dock: {
+              docIndex,
               surface: { layout: { ...layout, expanded } },
               renderTabs: (render) => render(layout.tabs.summary),
             },
