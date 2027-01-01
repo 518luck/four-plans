@@ -78,8 +78,17 @@
 }
 .chat-dock-actions {
   display: flex;
+  align-items: center;
   gap: 2px;
   padding-inline-end: 6px;
+}
+.chat-dock-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+.chat-dock-toolbar:empty {
+  display: none;
 }
 .chat-dock-actions button,
 .chat-summary button {
@@ -87,6 +96,8 @@
   cursor: pointer;
 }
 .chat-dock-actions button {
+  width: 28px;
+  height: 28px;
   padding: 6px;
   color: var(--muted);
 }
@@ -267,7 +278,7 @@
     width: 100%;
     border: 0;
   }
-  .chat-dock-actions button:first-child {
+  .chat-dock-actions [data-dock-maximize] {
     display: none;
   }
 }

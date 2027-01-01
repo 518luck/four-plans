@@ -661,6 +661,7 @@ export default function AiChatPage({
     (space === "mascot" ? mascotConversation?.messages : detail?.messages) ??
     [];
   const [chatToolbar, setChatToolbar] = useState<HTMLElement | null>(null);
+  const [dockToolbar, setDockToolbar] = useState<HTMLElement | null>(null);
   const dock = useDock(session?.id ?? "");
   const chatFiles = useChatFiles(
     dock,
@@ -1601,7 +1602,6 @@ export default function AiChatPage({
                     </Button>
                   )}
                   {message.content && copyButton(message)}
-                  {branchButton(message.id)}
                 </MessageFooter>
               )}
             </MessageContent>
@@ -2536,7 +2536,11 @@ export default function AiChatPage({
           <ChatPlugins
             uploadHost={uploadHost}
             sessionId={section === "chat" && !currentId ? "" : pluginSession}
-            toolbar={chatToolbar}
+            toolbar={
+              dock.surface.layout.expanded && dockToolbar?.isConnected
+                ? dockToolbar
+                : chatToolbar
+            }
             started={started}
             trajectory={traceVisible}
             overview={{
@@ -2548,6 +2552,7 @@ export default function AiChatPage({
               active: pending?.id,
               failedId: failed?.progress?.id,
               stop,
+              dockChrome: setDockToolbar,
               locate: (id, trajectory = false) => {
                 if (
                   !chatFiles.editing &&

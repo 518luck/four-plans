@@ -2079,11 +2079,6 @@
   align-items: center;
   gap: 9px;
 }
-/* The view tabs are gone while the right dock is expanded; keep the
-   remaining summary and document actions at the header's trailing edge. */
-.ai-chat:has(.chat-dock[data-open="true"]) .ai-chat-toolbar {
-  margin-inline-start: auto;
-}
 .ai-chat-view-tabs [data-slot="tabs-list"] {
   padding: 0;
   height: 100%;

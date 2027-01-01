@@ -20,6 +20,7 @@ function Dock({
     <Panel
       dock={dock}
       editing={files.editing}
+      toolbarHost={overview.dockChrome}
       renderTab={(tab) =>
         renderSlot("chat.tab", {
           tab,

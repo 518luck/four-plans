@@ -49,10 +49,12 @@ export default function Panel({
   dock,
   renderTab,
   editing,
+  toolbarHost,
 }: {
   dock: ChatDock;
   renderTab: TabRenderer;
   editing: boolean;
+  toolbarHost?: (node: HTMLElement | null) => void;
 }) {
   const { surface, intents } = dock;
   const { layout } = surface;
@@ -137,7 +139,9 @@ export default function Panel({
         )}
         chrome={
           <div className="chat-dock-actions">
+            <div className="chat-dock-toolbar" ref={toolbarHost} />
             <button
+              data-dock-maximize
               aria-label={full ? "还原面板" : "放大面板"}
               onClick={() => dock.mode(!full)}
             >

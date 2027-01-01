@@ -8,13 +8,22 @@ import AiChatPage from "../src/AiChatPage.tsx";
 vi.mock("../src/chatDock/Panel.tsx", async () => {
   const { createElement } = await import("react");
   return {
-    default: ({ dock }) => {
+    default: ({ dock, toolbarHost }) => {
       const { layout } = dock.surface;
-      return createElement("aside", {
-        className: "chat-dock",
-        "data-open": layout.expanded,
-        "data-full": layout.mode === "fullscreen",
-      });
+      return createElement(
+        "aside",
+        {
+          className: "chat-dock",
+          "data-open": layout.expanded,
+          "data-full": layout.mode === "fullscreen",
+        },
+        createElement("div", { key: "toolbar", ref: toolbarHost }),
+        createElement(
+          "button",
+          { key: "collapse", onClick: dock.collapse },
+          "收起面板",
+        ),
+      );
     },
   };
 });
@@ -87,11 +96,20 @@ test("右侧面板展开时隐藏对话与轨迹标签，收起后恢复", async
   );
   assert.equal(screen.queryByRole("tab", { name: "对话" }), null);
   assert.equal(screen.queryByRole("tab", { name: "轨迹" }), null);
-  assert.equal(docButton.getAttribute("title"), "收起侧边栏");
-  assert.ok(screen.getByRole("button", { name: "会话摘要" }));
+  // 展开后文档开关让位给面板顶栏的收起按钮，摘要入口移进面板顶栏。
+  assert.equal(screen.queryByRole("button", { name: "会话文档" }), null);
+  await waitFor(() =>
+    assert.ok(document.querySelector('.chat-dock [aria-label="会话摘要"]')),
+  );
+  assert.equal(
+    document.querySelector(".ai-chat-toolbar [aria-label='会话摘要']"),
+    null,
+  );
 
-  fireEvent.click(docButton);
+  fireEvent.click(screen.getByRole("button", { name: "收起面板" }));
   await waitFor(() => assert.ok(screen.getByRole("tab", { name: "对话" })));
   assert.ok(screen.getByRole("tab", { name: "轨迹" }));
-  assert.equal(docButton.getAttribute("title"), "会话文档");
+  const back = await screen.findByRole("button", { name: "会话文档" });
+  assert.equal(back.getAttribute("title"), "会话文档");
+  assert.equal(back.getAttribute("aria-expanded"), "false");
 });

@@ -47,6 +47,8 @@ export type Overview = {
   failedId?: string;
   onReloadBoard: () => void;
   stop: () => void;
+  /** Container for the toolbar buttons while the dock is expanded. */
+  dockChrome?: (node: HTMLElement | null) => void;
 };
 type Props = ChatSlotProps & {
   sessionId: string;
