@@ -139,7 +139,6 @@ export default function Panel({
         )}
         chrome={
           <div className="chat-dock-actions">
-            <div className="chat-dock-toolbar" ref={toolbarHost} />
             <button
               data-dock-maximize
               aria-label={full ? "还原面板" : "放大面板"}
@@ -147,6 +146,7 @@ export default function Panel({
             >
               <Icon />
             </button>
+            <div className="chat-dock-toolbar" ref={toolbarHost} />
             <button
               aria-label="收起面板"
               disabled={editing}

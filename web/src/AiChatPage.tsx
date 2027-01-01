@@ -72,6 +72,7 @@ import {
   type ReactNode,
   type RefObject,
 } from "react";
+import { useMediaQuery } from "@base-ui/react/unstable-use-media-query";
 import {
   ArrowUp,
   ListPlus,
@@ -662,7 +663,15 @@ export default function AiChatPage({
     [];
   const [chatToolbar, setChatToolbar] = useState<HTMLElement | null>(null);
   const [dockToolbar, setDockToolbar] = useState<HTMLElement | null>(null);
+  const desktopDock = useMediaQuery("(min-width: 1051px)", { noSsr: true });
   const dock = useDock(session?.id ?? "");
+  // Move the toolbar into the dock's strip only where the dock is a top-aligned
+  // side column; fullscreen and narrow layouts keep it in the chat header.
+  const dockToolbarActive =
+    desktopDock &&
+    dock.surface.layout.expanded &&
+    dock.surface.layout.mode !== "fullscreen" &&
+    !!dockToolbar?.isConnected;
   const chatFiles = useChatFiles(
     dock,
     pluginSession ?? "",
@@ -2537,9 +2546,7 @@ export default function AiChatPage({
             uploadHost={uploadHost}
             sessionId={section === "chat" && !currentId ? "" : pluginSession}
             toolbar={
-              dock.surface.layout.expanded && dockToolbar?.isConnected
-                ? dockToolbar
-                : chatToolbar
+              dockToolbarActive && dockToolbar ? dockToolbar : chatToolbar
             }
             started={started}
             trajectory={traceVisible}
@@ -2553,6 +2560,7 @@ export default function AiChatPage({
               failedId: failed?.progress?.id,
               stop,
               dockChrome: setDockToolbar,
+              toolbarInDock: dockToolbarActive,
               locate: (id, trajectory = false) => {
                 if (
                   !chatFiles.editing &&

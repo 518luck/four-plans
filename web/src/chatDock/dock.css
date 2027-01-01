@@ -79,13 +79,16 @@
 .chat-dock-actions {
   display: flex;
   align-items: center;
-  gap: 2px;
-  padding-inline-end: 6px;
+  gap: 9px;
+  /* The strip has 6px inline-end padding; the rest brings the trailing
+     button to the same inset as the chat header's toolbar. */
+  padding-inline-end: calc(var(--workspace-gutter) - 6px);
+  margin-inline-start: 5px;
 }
 .chat-dock-toolbar {
   display: flex;
   align-items: center;
-  gap: 2px;
+  gap: 9px;
 }
 .chat-dock-toolbar:empty {
   display: none;
@@ -96,12 +99,19 @@
   cursor: pointer;
 }
 .chat-dock-actions button {
-  width: 28px;
-  height: 28px;
-  padding: 6px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
   color: var(--muted);
 }
-.chat-dock-actions svg,
+.chat-dock-actions svg {
+  width: 17px;
+  height: 17px;
+  flex: none;
+}
 .chat-summary svg {
   width: 15px;
   height: 15px;

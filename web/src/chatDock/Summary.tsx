@@ -49,6 +49,8 @@ export type Overview = {
   stop: () => void;
   /** Container for the toolbar buttons while the dock is expanded. */
   dockChrome?: (node: HTMLElement | null) => void;
+  /** The toolbar is currently rendered in the dock strip instead of the chat header. */
+  toolbarInDock?: boolean;
 };
 type Props = ChatSlotProps & {
   sessionId: string;

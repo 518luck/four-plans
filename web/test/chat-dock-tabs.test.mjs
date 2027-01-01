@@ -29,6 +29,12 @@ vi.mock("../src/chatDock/Panel.tsx", async () => {
 });
 
 test("右侧面板展开时隐藏对话与轨迹标签，收起后恢复", async (t) => {
+  vi.stubGlobal("matchMedia", (query) => ({
+    matches: query.includes("min-width: 1051px"),
+    media: query,
+    addEventListener() {},
+    removeEventListener() {},
+  }));
   const now = "2027-01-01T00:00:00.000Z";
   const provider = {
     id: "test",
