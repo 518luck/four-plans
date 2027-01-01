@@ -75,6 +75,14 @@ export default function Panel({
       <DockLayout
         state={layout}
         canSplit={!editing && dockPaneIds(layout).length < 2}
+        canAddTab={(paneId) => {
+          const pane = layout.nodes[paneId];
+          return (
+            pane?.kind !== "pane" ||
+            !pane.activeTabId ||
+            layout.tabs[pane.activeTabId]?.kind !== "docs"
+          );
+        }}
         dropZones="horizontal"
         minPaneFraction={0.2}
         canCloseTab={(id) => !editing && canCloseTab(surface, id)}
