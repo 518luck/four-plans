@@ -353,6 +353,10 @@
 .chat-dock [data-dockkit-tab][aria-selected="true"] {
   box-shadow: inset 0 0 0 1px var(--border);
 }
+/* A split pane starts at the document library without a default tab label. */
+.chat-dock [data-dockkit-tab]:has(.dock-home-tab-title) {
+  display: none;
+}
 
 /* Keep room for the menu when a different tab is selected. */
 .chat-dock [data-dockkit-tab]:has(.doc-tab-menu) {

@@ -16,10 +16,27 @@ import {
 } from "../../../shared/chatHostArtifacts";
 
 const guide = { kind: "guide", title: "摘要" };
-// Splitting a pane or refilling an empty one opens the documents library, the
-// same page as the add control. The summary is only opened from its own entry.
-const library = { kind: "docs", title: "文档" };
+// A new split pane starts at the document library. DockKit keeps a tab in
+// every pane, so the home is a real tab whose chip is hidden in dock.css;
+// opening a document replaces it in that pane. The summary is only opened
+// from its own entry.
+const library = { kind: "docs-home", title: "文档" };
 const surfaces = createSidebarRightStore(() => library);
+/** Drop layouts saved before the split home stopped showing a default tab. */
+const dockLayoutVersion = "four-plans-chat-dock-layout-v2";
+function resetLegacyDockLayouts() {
+  try {
+    if (localStorage.getItem(dockLayoutVersion)) return;
+    for (let i = localStorage.length - 1; i >= 0; i--) {
+      const key = localStorage.key(i);
+      if (key?.startsWith("dsh.sidebar-right.v1."))
+        localStorage.removeItem(key);
+    }
+    localStorage.setItem(dockLayoutVersion, "1");
+  } catch {
+    // Storage may be unavailable; the in-memory layout still works.
+  }
+}
 /** Inactive tabs that stay mounted so their editor and unsaved state survive tab switches. */
 export function keepsTabMounted(
   tab: { kind: string },
@@ -42,6 +59,7 @@ export function visibleSummary(layout: LayoutState) {
 }
 
 export function createDock(id: string) {
+  resetLegacyDockLayouts();
   const store = surfaces.create(id || undefined);
   const a = store.actions;
   a.open(id);

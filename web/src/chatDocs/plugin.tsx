@@ -214,7 +214,7 @@ function DocTab({
   files,
 }: TabProps & { sessionId: string }) {
   if (!overview) return null;
-  if (tab.kind === "docs")
+  if (tab.kind === "docs" || tab.kind === "docs-home")
     return sessionId ? (
       <Library
         library={tab.id}
