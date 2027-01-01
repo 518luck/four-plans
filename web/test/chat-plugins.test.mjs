@@ -1147,3 +1147,61 @@ test("卸载文件插件不会卸载右栏、摘要或侧聊标签", async (t) =
   assert.deepEqual(ctx.slots.entries("chat.panels"), basePanels);
   assert.deepEqual(ctx.slots.entries("chat.tab"), base);
 });
+
+test("摘要列出会话文档", async (t) => {
+  const { root, toolbar, main } = mount(t);
+  vi.stubGlobal("matchMedia", (query) => ({
+    matches: query.includes("min-width: 1280px"),
+    media: query,
+    addEventListener() {},
+    removeEventListener() {},
+  }));
+  const sessionId = "a".repeat(24);
+  const doc = {
+    id: "b".repeat(24),
+    title: "写作稿",
+    revision: 2,
+    updatedAt: "2027-01-01T00:00:00.000Z",
+  };
+  vi.spyOn(globalThis, "fetch").mockImplementation(async (path) => {
+    const target = String(path);
+    if (target === "/api/chat/sessions/" + sessionId + "/docs")
+      return Response.json([doc]);
+    if (target.includes("/overview"))
+      return Response.json({ runs: [], outputs: [], nextCursor: null });
+    if (target.endsWith("/originals")) return Response.json([]);
+    return Response.json({});
+  });
+  const live = [];
+  const stream = { subscribe: () => () => {}, snapshot: () => live };
+  function Draft() {
+    const dock = useDock("");
+    const { layout } = dock.surface;
+    return createElement(ChatPlugins, {
+      sessionId,
+      toolbar,
+      messages: [],
+      started: true,
+      files: {},
+      overview: {
+        dock: {
+          ...dock,
+          renderTabs: (render) =>
+            render(layout.tabs[layout.nodes[layout.activePaneId].activeTabId]),
+        },
+        stream,
+        sides: { items: [] },
+      },
+    });
+  }
+  await act(async () => root.render(createElement(Draft)));
+  const toggle = () => toolbar.querySelector("[data-summary-toggle]");
+  await act(async () => toggle().click());
+  assert.ok(main.querySelector(".chat-summary-aside"));
+  await screen.findByText("写作稿");
+  assert.ok(
+    [...toolbar.querySelectorAll("button")].some(
+      (node) => node.getAttribute("aria-label") === "会话文档",
+    ),
+  );
+});

@@ -1,5 +1,5 @@
 import type { Context } from "@deepseek-ai/cordis";
-import { lazy, useEffect, useState, useSyncExternalStore } from "react";
+import { lazy, useState, useSyncExternalStore } from "react";
 import {
   Ellipsis,
   File,
@@ -12,12 +12,27 @@ import LazySection from "../LazySection";
 import type { ChatDock } from "../chatDock/dock";
 import type { ChatSlotProps, TabProps } from "../chatPlugins/host";
 import type { ChatDocSummary } from "../../../shared/chatDocs";
-import { ApiError, request } from "../api";
+import { ApiError } from "../api";
 import { HostArtifactLibrary } from "../chatHostArtifacts/plugin";
 
 const Document = lazy(() => import("./Document"));
 const docsUrl = (sessionId: string) =>
   "/api/chat/sessions/" + encodeURIComponent(sessionId) + "/docs";
+
+/** Merge a directory read with local edits without losing newer titles or tabs. */
+export function mergeDocList(
+  current: ChatDocSummary[],
+  rows: ChatDocSummary[],
+): ChatDocSummary[] {
+  const merged = new Map(current.map((doc) => [doc.id, doc]));
+  for (const row of rows) {
+    const local = merged.get(row.id);
+    if (!local || local.revision < row.revision) merged.set(row.id, row);
+  }
+  return [...merged.values()].sort((a, b) =>
+    b.updatedAt.localeCompare(a.updatedAt),
+  );
+}
 
 export function DocTabTitle({
   tab,
@@ -123,39 +138,6 @@ function Library({
   editing: boolean;
   library: TabProps["tab"]["id"];
 }) {
-  const { docIndex } = dock;
-  const docs = useSyncExternalStore(docIndex.subscribe, docIndex.getSnapshot);
-  const [retry, refresh] = useState(0);
-  const [error, fail] = useState("");
-  useEffect(() => {
-    const controller = new AbortController();
-    fail("");
-    request<ChatDocSummary[]>(docsUrl(sessionId), {
-      signal: controller.signal,
-    }).then(
-      (rows) => {
-        if (controller.signal.aborted) return;
-        // A list read can finish after a rename, autosave or creation in another pane.
-        const merged = new Map(
-          docIndex.getSnapshot().map((doc) => [doc.id, doc]),
-        );
-        for (const row of rows) {
-          const local = merged.get(row.id);
-          if (!local || local.revision < row.revision) merged.set(row.id, row);
-        }
-        docIndex.set(
-          [...merged.values()].sort((a, b) =>
-            b.updatedAt.localeCompare(a.updatedAt),
-          ),
-        );
-      },
-      (e) => {
-        if (!controller.signal.aborted)
-          fail(e instanceof ApiError ? e.message : "文档列表读取失败");
-      },
-    );
-    return () => controller.abort();
-  }, [sessionId, retry, docIndex]);
   return (
     <div className="flex h-full overflow-auto px-6 py-10">
       <div className="m-auto w-full max-w-72 text-foreground">
@@ -173,35 +155,9 @@ function Library({
             disabled={editing}
           />
         </HostArtifactLibrary>
-        {error && (
-          <div role="alert">
-            {error}
-            <Button variant="ghost" onClick={() => refresh((n) => n + 1)}>
-              重试
-            </Button>
-          </div>
-        )}
-        {docs.length ? (
-          <section className="mt-6">
-            <h3 className="mb-2 text-xs text-muted-foreground">此会话的文档</h3>
-            {docs.map((doc) => (
-              <Button
-                key={doc.id}
-                className="w-full justify-start"
-                variant="ghost"
-                disabled={editing}
-                onClick={() => dock.openDoc(doc, library)}
-              >
-                <File className="text-blue-400" />
-                <span className="truncate">{doc.title || "未命名"}</span>
-              </Button>
-            ))}
-          </section>
-        ) : (
-          <p className="mt-6 text-sm text-muted-foreground">
-            创建或打开文档，即可在此处编辑。
-          </p>
-        )}
+        <p className="mt-6 text-sm text-muted-foreground">
+          创建文档后，可在摘要中打开。
+        </p>
       </div>
     </div>
   );

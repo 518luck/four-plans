@@ -37,6 +37,13 @@ import { visibleSummary, type ChatDock } from "./dock";
 import { ChatAttachments } from "../ChatAttachments";
 import { ApiError, request } from "../api";
 import { summarize } from "./aggregate";
+import type { ChatDocSummary } from "../../../shared/chatDocs";
+import { mergeDocList } from "../chatDocs/plugin";
+
+const emptyDocs: ChatDocSummary[] = [];
+const emptyDocsSnapshot = () => emptyDocs;
+const noDocsSubscribe = () => () => {};
+
 export type Overview = {
   assistant?: string;
   sides: import("./SideChat").Sides;
@@ -467,6 +474,33 @@ function Body({
   const { history, originals, error, refresh, setOpen, presentation } =
     useContext(SummaryContext)!;
   const inAside = useContext(InSummaryAside);
+  const docIndex = overview.dock.docIndex;
+  const docs = useSyncExternalStore(
+    docIndex?.subscribe ?? noDocsSubscribe,
+    docIndex?.getSnapshot ?? emptyDocsSnapshot,
+  );
+  const [docsError, setDocsError] = useState("");
+  const [docsRetry, setDocsRetry] = useState(0);
+  useEffect(() => {
+    if (!docIndex || !sessionId) return;
+    const controller = new AbortController();
+    setDocsError("");
+    void request<ChatDocSummary[]>(
+      "/api/chat/sessions/" + encodeURIComponent(sessionId) + "/docs",
+      { signal: controller.signal },
+    ).then(
+      (rows) => {
+        if (controller.signal.aborted || !Array.isArray(rows)) return;
+        // A list read can finish after a rename, autosave or creation in another pane.
+        docIndex.set(mergeDocList(docIndex.getSnapshot(), rows));
+      },
+      (e) => {
+        if (!controller.signal.aborted)
+          setDocsError(e instanceof ApiError ? e.message : "文档列表读取失败");
+      },
+    );
+    return () => controller.abort();
+  }, [sessionId, docIndex, docsRetry]);
   // On phones the card overlays the chat; close it so the located message and
   // its landing highlight are visible.
   const go = (id: string, trace?: boolean) => {
@@ -532,6 +566,29 @@ function Body({
             </div>
           ))}
         </Group>
+      )}
+      {!!docs.length && (
+        <Group title="文档">
+          {docs.map((doc) => (
+            <div className="chat-summary-row" key={doc.id}>
+              <button
+                data-dismiss
+                title={doc.title || "未命名"}
+                disabled={files.editing}
+                onClick={() => overview.dock.openDoc(doc)}
+              >
+                <FileText />
+                <span>{doc.title || "未命名"}</span>
+              </button>
+            </div>
+          ))}
+        </Group>
+      )}
+      {docsError && (
+        <div role="alert">
+          {docsError}
+          <button onClick={() => setDocsRetry((n) => n + 1)}>重试</button>
+        </div>
       )}
       {!!(attachments.size + sources.size) && (
         <Group title="来源">
@@ -680,6 +737,8 @@ function Body({
         <button onClick={() => refresh((v) => v + 1)}>重新加载轨迹</button>
       ) : (
         !outputs.size &&
+        !docs.length &&
+        !docsError &&
         !attachments.size &&
         !sources.size &&
         !changes.length &&

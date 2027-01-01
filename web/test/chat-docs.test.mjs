@@ -22,7 +22,7 @@ import {
 import { markdownContent, toMarkdown } from "../src/chatDocs/markdown";
 import { exportContent, exportFile } from "../src/chatDocs/Share";
 import Document from "../src/chatDocs/Document";
-import { docsPlugin } from "../src/chatDocs/plugin";
+import { mergeDocList } from "../src/chatDocs/plugin";
 import { createDock } from "../src/chatDock/dock";
 
 initSync({
@@ -64,53 +64,20 @@ test("DockKit 的加号复用当前会话的文档目录，切到文档后布局
   localStorage.clear();
 });
 
-test("迟到的目录不能覆盖本地标题或丢掉新文档，仍会显示其他窗口的新版", async () => {
+test("迟到的目录不能覆盖本地标题或丢掉新文档，仍会合并其他窗口的新版", () => {
   const dock = createDock("library");
   const other = { ...blank, id: "c".repeat(24), title: "旧标题" };
-  const pending = Promise.withResolvers();
-  vi.stubGlobal(
-    "fetch",
-    vi.fn((path) =>
-      path === "/api/open-artifacts"
-        ? Promise.resolve(
-            Response.json({
-              configured: false,
-              available: false,
-              signedIn: false,
-              user: null,
-            }),
-          )
-        : pending.promise,
-    ),
-  );
-  let Tab;
-  docsPlugin.apply({
-    slots: {
-      register({ name }, component) {
-        if (name === "chat.tab") Tab = component;
-      },
-    },
-  });
   dock.rememberDoc(other);
-  const view = render(
-    createElement(Tab, {
-      tab: { kind: "docs" },
-      overview: { dock },
-      files: {},
-      sessionId: "a".repeat(24),
-    }),
+  dock.rememberDoc({ ...blank, title: "正在编辑" });
+  dock.rememberDoc({ ...blank, id: "d".repeat(24), title: "刚创建" });
+  const merged = mergeDocList(dock.docIndex.getSnapshot(), [
+    blank,
+    { ...other, revision: 2, title: "其他窗口改名" },
+  ]);
+  expect(merged.map((doc) => doc.title)).toEqual(
+    expect.arrayContaining(["其他窗口改名", "正在编辑", "刚创建"]),
   );
-  act(() => {
-    dock.rememberDoc({ ...blank, title: "正在编辑" });
-    dock.rememberDoc({ ...blank, id: "d".repeat(24), title: "刚创建" });
-  });
-  pending.resolve(
-    Response.json([blank, { ...other, revision: 2, title: "其他窗口改名" }]),
-  );
-  await screen.findByText("其他窗口改名");
-  expect(screen.queryByText("正在编辑")).not.toBeNull();
-  expect(screen.queryByText("刚创建")).not.toBeNull();
-  view.unmount();
+  expect(merged.some((doc) => doc.title === "旧标题")).toBe(false);
 });
 
 test("从助手回复创建后在真实编辑器显示正文和标题，保留格式，回车跳到正文", async () => {
