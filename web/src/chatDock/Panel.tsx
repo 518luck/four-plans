@@ -84,8 +84,8 @@ export default function Panel({
         renderTabTitle={(tab) =>
           tab.kind === "doc" ? (
             <DocTabTitle tab={tab} dock={dock} />
-          ) : tab.kind === "docs-home" ? (
-            <span className="dock-home-tab-title" />
+          ) : tab.kind === "docs" ? (
+            <span className="dock-library-tab-title" />
           ) : isChatHostArtifactType(tab.kind) ? (
             <HostArtifactTabTitle tab={tab} dock={dock} />
           ) : (

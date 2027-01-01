@@ -16,14 +16,14 @@ import {
 } from "../../../shared/chatHostArtifacts";
 
 const guide = { kind: "guide", title: "摘要" };
-// A new split pane starts at the document library. DockKit keeps a tab in
-// every pane, so the home is a real tab whose chip is hidden in dock.css;
-// opening a document replaces it in that pane. The summary is only opened
-// from its own entry.
-const library = { kind: "docs-home", title: "文档" };
+// The document library is the dock's home. DockKit keeps a tab in every pane,
+// so the library is a real docs tab whose chip is hidden in dock.css; opening
+// a document replaces it in that pane. The summary is only opened from its
+// own entry.
+const library = { kind: "docs", title: "文档" };
 const surfaces = createSidebarRightStore(() => library);
 /** Drop layouts saved before the split home stopped showing a default tab. */
-const dockLayoutVersion = "four-plans-chat-dock-layout-v2";
+const dockLayoutVersion = "four-plans-chat-dock-layout-v3";
 function resetLegacyDockLayouts() {
   try {
     if (localStorage.getItem(dockLayoutVersion)) return;
