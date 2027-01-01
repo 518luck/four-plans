@@ -1,6 +1,25 @@
 import { test } from "vitest";
 import assert from "node:assert/strict";
+import { writeSidebarLayout } from "@deepseek-ai/dsh-client-ui-sidebar-right/src/client/persistence.ts";
 import { createDock, visibleSummary } from "../src/chatDock/dock.ts";
+
+test("首次进入新聊天保留其他会话已保存的分栏和文档", (t) => {
+  t.onTestFinished(() => localStorage.clear());
+  const dock = createDock("one");
+  dock.open("doc", "写作稿", "a".repeat(24));
+  dock.intents.splitPane(
+    dock.store.getSnapshot().bySession.one.layout.activePaneId,
+  );
+  const saved = dock.store.getSnapshot().bySession.one;
+  // 模拟升级前的浏览器，只有 DockKit 的布局，没有应用版本标记。
+  localStorage.clear();
+  writeSidebarLayout("one", saved);
+  createDock("");
+  assert.deepEqual(
+    createDock("one").store.getSnapshot().bySession.one.layout,
+    JSON.parse(JSON.stringify(saved.layout)),
+  );
+});
 
 test("DockKit 按会话保存分栏、浮窗和选中标签，支持撤销与恢复", async (t) => {
   localStorage.clear();

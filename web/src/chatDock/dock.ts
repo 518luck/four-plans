@@ -22,21 +22,7 @@ const guide = { kind: "guide", title: "摘要" };
 // own entry.
 const library = { kind: "docs", title: "文档" };
 const surfaces = createSidebarRightStore(() => library);
-/** Drop layouts saved before the split home stopped showing a default tab. */
-const dockLayoutVersion = "four-plans-chat-dock-layout-v3";
-function resetLegacyDockLayouts() {
-  try {
-    if (localStorage.getItem(dockLayoutVersion)) return;
-    for (let i = localStorage.length - 1; i >= 0; i--) {
-      const key = localStorage.key(i);
-      if (key?.startsWith("dsh.sidebar-right.v1."))
-        localStorage.removeItem(key);
-    }
-    localStorage.setItem(dockLayoutVersion, "1");
-  } catch {
-    // Storage may be unavailable; the in-memory layout still works.
-  }
-}
+
 /** Inactive tabs that stay mounted so their editor and unsaved state survive tab switches. */
 export function keepsTabMounted(
   tab: { kind: string },
@@ -59,7 +45,6 @@ export function visibleSummary(layout: LayoutState) {
 }
 
 export function createDock(id: string) {
-  resetLegacyDockLayouts();
   const store = surfaces.create(id || undefined);
   const a = store.actions;
   a.open(id);
@@ -84,7 +69,7 @@ export function createDock(id: string) {
   const summary = (pane?: PaneId) =>
     open(guide.kind, guide.title, pageAddress(guide.kind), pane);
   const documents = (pane?: PaneId) =>
-    open("docs", "文档", pageAddress("docs"), pane);
+    open(library.kind, library.title, pageAddress(library.kind), pane);
   const docIndex = createSnapshotStore<ChatDocSummary[]>([]);
   function rememberDoc({ id, title, revision, updatedAt }: ChatDocSummary) {
     docIndex.set([

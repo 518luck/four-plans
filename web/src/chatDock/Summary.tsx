@@ -38,11 +38,7 @@ import { ChatAttachments } from "../ChatAttachments";
 import { ApiError, request } from "../api";
 import { summarize } from "./aggregate";
 import type { ChatDocSummary } from "../../../shared/chatDocs";
-import { mergeDocList } from "../chatDocs/plugin";
-
-const emptyDocs: ChatDocSummary[] = [];
-const emptyDocsSnapshot = () => emptyDocs;
-const noDocsSubscribe = () => () => {};
+import { docsUrl, mergeDocList } from "../chatDocs/plugin";
 
 export type Overview = {
   assistant?: string;
@@ -120,6 +116,29 @@ function useSummary(
     document.addEventListener("visibilitychange", resume);
     return () => document.removeEventListener("visibilitychange", resume);
   }, []);
+  const docIndex = overview?.dock.docIndex;
+  const [docsError, setDocsError] = useState("");
+  const [docsRetry, setDocsRetry] = useState(0);
+  useEffect(() => {
+    if (!enabled || !docIndex) return;
+    const controller = new AbortController();
+    setDocsError("");
+    void request<ChatDocSummary[]>(docsUrl(sessionId), {
+      signal: controller.signal,
+    }).then(
+      (rows) => {
+        if (controller.signal.aborted || !Array.isArray(rows)) return;
+        // A list read can finish after a rename, autosave or creation in another pane.
+        docIndex.set(mergeDocList(docIndex.getSnapshot(), rows));
+      },
+      (e) => {
+        if (!controller.signal.aborted)
+          setDocsError(e instanceof ApiError ? e.message : "文档列表读取失败");
+      },
+    );
+    return () => controller.abort();
+  }, [sessionId, docIndex, enabled, retry, docsRetry]);
+
   const cache = useRef<{
     sessionId: string;
     history?: OverviewPage;
@@ -217,6 +236,8 @@ function useSummary(
     canShow,
     presentation,
     history,
+    docsError,
+    setDocsRetry,
     originals,
     error,
     refresh,
@@ -471,36 +492,19 @@ function Body({
 }: Props & { overview: Overview }) {
   const { stream, locate, active } = overview;
   const live = useSyncExternalStore(stream.subscribe, stream.snapshot);
-  const { history, originals, error, refresh, setOpen, presentation } =
-    useContext(SummaryContext)!;
+  const {
+    history,
+    originals,
+    error,
+    refresh,
+    docsError,
+    setDocsRetry,
+    setOpen,
+    presentation,
+  } = useContext(SummaryContext)!;
   const inAside = useContext(InSummaryAside);
   const docIndex = overview.dock.docIndex;
-  const docs = useSyncExternalStore(
-    docIndex?.subscribe ?? noDocsSubscribe,
-    docIndex?.getSnapshot ?? emptyDocsSnapshot,
-  );
-  const [docsError, setDocsError] = useState("");
-  const [docsRetry, setDocsRetry] = useState(0);
-  useEffect(() => {
-    if (!docIndex || !sessionId) return;
-    const controller = new AbortController();
-    setDocsError("");
-    void request<ChatDocSummary[]>(
-      "/api/chat/sessions/" + encodeURIComponent(sessionId) + "/docs",
-      { signal: controller.signal },
-    ).then(
-      (rows) => {
-        if (controller.signal.aborted || !Array.isArray(rows)) return;
-        // A list read can finish after a rename, autosave or creation in another pane.
-        docIndex.set(mergeDocList(docIndex.getSnapshot(), rows));
-      },
-      (e) => {
-        if (!controller.signal.aborted)
-          setDocsError(e instanceof ApiError ? e.message : "文档列表读取失败");
-      },
-    );
-    return () => controller.abort();
-  }, [sessionId, docIndex, docsRetry]);
+  const docs = useSyncExternalStore(docIndex.subscribe, docIndex.getSnapshot);
   // On phones the card overlays the chat; close it so the located message and
   // its landing highlight are visible.
   const go = (id: string, trace?: boolean) => {
