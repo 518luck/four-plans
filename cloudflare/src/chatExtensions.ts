@@ -272,7 +272,7 @@ export function chatExtensions(
             : " 当前会话还没有作品。") +
           " 只在用户明确要求制作或修改作品时调用 Artifact。可用操作：read（含读取类型说明 reference/ 文件）、history、带逐文件 if_match 的 publish、表格的 call（read、update、batch、refresh）以及设计或幻灯片的 call check；不能删除、分享、移动或使用其他动作。" +
           ' 要在当前会话新建设计、幻灯片或电子表格时，直接调用 Artifact {action:"publish", type_url:"open-artifacts://type/design|slides|sheets", title:"名称"}，不要先 quickstart，也不能创建其他类型；创建成功后按返回的 instructions 继续，用结果里的 url 进行后续 read、publish 或 call。作品会自动关联当前会话，并出现在右侧创作目录。' +
-          " 修改已有作品先 read 完整目标文件，逐文件带最新 sha256 作为 if_match；内容被截断时禁止覆盖；冲突后重读并保留手动修改，同一字段已变先确认。表格不用 publish 写文件，改用 call 的 read、update、batch、refresh。目标不明确时先询问。创建成功后告诉用户作品名称，它在右侧创作目录中。" +
+          " 修改已有作品先 read 完整目标文件，逐文件带最新 sha256 作为 if_match（新建文件用 null）；内容被截断时禁止覆盖；冲突后重读并保留手动修改，同一字段已变先确认。表格不用 publish 写文件，改用 call 的 read、update、batch、refresh。目标不明确时先询问。创建成功后告诉用户作品名称，它在右侧创作目录中。" +
           JSON.stringify(catalog);
         return connection;
       } catch (error) {
