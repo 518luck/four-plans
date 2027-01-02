@@ -257,6 +257,7 @@ export async function getAiChatSession(
             'thinkingDurationMs', item.value ->> '$.thinkingDurationMs',
             'skillName', item.value ->> '$.skillName', 'toolName', item.value ->> '$.toolName',
             'toolLabel', item.value ->> '$.toolLabel', 'args', item.value ->> '$.args',
+            'text', item.value ->> '$.text',
             'replyOffset', item.value ->> '$.replyOffset') ORDER BY item.key)
          FROM ai_chat_trajectories AS t, json_each(t.records_json) AS item
          WHERE t.assistant_message_id = message.id

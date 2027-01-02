@@ -31,6 +31,31 @@ function status(state: TraceState) {
   if (state !== "complete") return "error";
 }
 
+function ToolStepLine({ step }: { step: ReplyToolCall }) {
+  const { toolName, state, skillName, label, summary } = step;
+  const [action, ActionIcon] = toolAction(toolName, skillName, label);
+  return (
+    <TraceLine status={status(state)}>
+      <TraceIcon>
+        <ActionIcon />
+      </TraceIcon>
+      <TraceTitle title={toolName}>
+        {action}
+        {skillName && <> {skillTitle(skillName)}</>}
+        {summary && (
+          <>
+            {" · "}
+            <span title={summary}>{summary}</span>
+          </>
+        )}
+      </TraceTitle>
+      {state !== "complete" && (
+        <TraceDescription>{states[state]}</TraceDescription>
+      )}
+    </TraceLine>
+  );
+}
+
 function summarize(calls: ReplyToolCall[]) {
   const counts = new Map<string, number>();
   for (const call of calls) {
@@ -110,27 +135,20 @@ const ChatToolSummary = memo(function ChatToolSummary({
         <Trace className={calls.length ? "ai-chat-steps" : "gap-0"}>
           {steps.map((step) => {
             if (!("toolName" in step)) return renderThought?.(step);
-            const { id, toolName, state, skillName, label, summary } = step;
-            const [action, ActionIcon] = toolAction(toolName, skillName, label);
+            const { id, toolName, output } = step;
+            if (toolName !== "run_skill" || !output?.trim())
+              return <ToolStepLine key={id} step={step} />;
             return (
-              <TraceLine key={id} status={status(state)}>
-                <TraceIcon>
-                  <ActionIcon />
-                </TraceIcon>
-                <TraceTitle title={toolName}>
-                  {action}
-                  {skillName && <> {skillTitle(skillName)}</>}
-                  {summary && (
-                    <>
-                      {" · "}
-                      <span title={summary}>{summary}</span>
-                    </>
-                  )}
-                </TraceTitle>
-                {state !== "complete" && (
-                  <TraceDescription>{states[state]}</TraceDescription>
-                )}
-              </TraceLine>
+              <div key={id} className="ai-chat-tool-step">
+                <ToolStepLine step={step} />
+                <pre
+                  className="ai-chat-tool-output"
+                  aria-label="命令输出"
+                  tabIndex={0}
+                >
+                  {output.trim()}
+                </pre>
+              </div>
             );
           })}
           {open && error && <ReplyError error={error} />}

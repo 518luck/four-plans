@@ -74,6 +74,8 @@ export interface ReplyToolCall {
   skillName?: string;
   /** One-line summary derived from the call arguments. */
   summary?: string;
+  /** Command output and truncation notice shown with a run_skill step. */
+  output?: string;
   state: TraceState;
   replyOffset: number;
 }
@@ -89,15 +91,21 @@ export function replyToolCalls(run?: Pick<TraceRun, "records">) {
     state,
     replyOffset,
     args,
+    text,
   } of run?.records ?? []) {
     if (kind === "tool" && toolName) {
       const summary = toolCallSummary(toolName, args);
+      const output =
+        toolName === "run_skill" && typeof text === "string" && text.trim()
+          ? text.trim()
+          : undefined;
       calls.push({
         id,
         toolName,
         ...(toolLabel && { label: toolLabel }),
         ...(skillName && { skillName }),
         ...(summary && { summary }),
+        ...(output && { output }),
         state,
         replyOffset: replyOffset ?? 0,
       });

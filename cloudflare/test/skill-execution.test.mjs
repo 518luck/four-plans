@@ -456,6 +456,14 @@ test("命令输出超限时保存完整输出供 inputs 读取并随回复提供
   );
   assert.match(requests[1].messages.at(-1).content, /打包下载 ZIP/);
   assert.match(requests[2].messages.at(-1).content, /已读取完整输出/);
+  assert.match(assistantMessage.toolCalls[0].output, /输出已截断：显示前 2000 字节/);
+  const detail = await (
+    await f.send("GET", "/api/chat/sessions/" + session.id)
+  ).json();
+  assert.match(
+    detail.messages.at(-1).toolCalls[0].output,
+    /完整输出已保存为 command-output-2\.log/,
+  );
   const base = "/api/chat/artifacts/" + assistantMessage.id;
   const reportUrl = base + "/" + encodeURIComponent("报告.txt");
   const logUrl = base + "/" + encodeURIComponent(spill.name);

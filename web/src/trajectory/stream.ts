@@ -57,7 +57,14 @@ export function createTraceStream() {
       const run = runs.at(-1);
       if (run?.id !== id || run.state !== "failed") return;
       // A failed turn stays local. Keep the public thinking the reader already saw.
-      return { thinking: replyThinking(run, true), toolCalls };
+      return {
+        thinking: replyThinking(run, true),
+        toolCalls: toolCalls?.map((call) => {
+          const rest = { ...call };
+          delete rest.output;
+          return rest;
+        }),
+      };
     },
     thoughts: () => thoughts,
     thinking(id: string) {

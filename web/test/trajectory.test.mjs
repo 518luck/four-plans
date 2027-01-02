@@ -311,6 +311,34 @@ test("工具摘要按记录 ID 更新，不重复统计同一次执行，只带�
   assert.equal(stream.toolCalls(), undefined);
 });
 
+test("运行沙盒命令的输出提供给对话步骤，失败回复不带出输出", () => {
+  const stream = createTraceStream();
+  stream.start("live", "生成执行单");
+  const tool = record("t", "tool", 1, 2, {
+    toolName: "run_skill",
+    state: "complete",
+    text: "node\nwritten 11416\n[输出已截断：显示前 2000 字节 / 共 6001 字节；完整输出已保存为 command-output-1.log]",
+    args: '{"commands":[["node","build.js"]],"outputs":[]}',
+    replyOffset: 0,
+  });
+  stream.receive({ runId: "live", seq: 1, record: tool });
+  assert.deepEqual(stream.toolCalls(), [
+    {
+      id: "t",
+      toolName: "run_skill",
+      summary: "node build.js",
+      output: tool.text,
+      state: "complete",
+      replyOffset: 0,
+    },
+  ]);
+  stream.receive({ runId: "live", seq: 2, record: { ...tool, state: "failed" } });
+  stream.finish("live", "failed");
+  const failed = stream.failedReply("live");
+  assert.equal("output" in failed.toolCalls[0], false);
+  assert.doesNotMatch(JSON.stringify(failed), /written 11416|command-output-1/);
+});
+
 test("工具参数摘要按工具类型取首行，保留原始参数作为兜底", () => {
   assert.equal(
     toolCallSummary(

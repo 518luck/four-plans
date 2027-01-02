@@ -1964,6 +1964,34 @@
   padding-inline-start: 23px;
 }
 
+.ai-chat-tool-step {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.ai-chat-tool-output {
+  max-height: 280px;
+  margin: 2px 0 12px;
+  padding: 10px 12px;
+  overflow: auto;
+  border: 1px solid var(--border);
+  border-radius: var(--theme-radius-lg, 12px);
+  background: var(--surface-muted);
+  color: var(--foreground);
+  font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  font-size: 12px;
+  line-height: 1.65;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  tab-size: 2;
+}
+
+.ai-chat-tool-output:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+
 .ai-chat-steps > * {
   position: relative;
   min-height: 28px;

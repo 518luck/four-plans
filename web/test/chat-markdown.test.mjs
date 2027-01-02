@@ -238,6 +238,49 @@ test("运行技能只在传入技能名时显示运行技能，否则显示运�
   );
 });
 
+test("运行沙盒命令在步骤展开时直接显示命令输出和截断提示", () => {
+  const output = [
+    "node",
+    "written 11416",
+    "[输出已截断：显示前 2000 字节 / 共 6001 字节；完整输出已保存为 command-output-1.log，可在后续 run_skill 中用 inputs 读取]",
+  ].join("\n");
+  const html = renderToStaticMarkup(
+    createElement(ReplyContent, {
+      text: "",
+      streaming: false,
+      thoughts: [{ id: "m", text: "生成执行单", afterTools: 0 }],
+      calls: [
+        {
+          id: "a",
+          toolName: "run_skill",
+          skillName: "office-docx",
+          summary: "node build.js",
+          state: "failed",
+          replyOffset: 0,
+          output,
+        },
+        {
+          id: "b",
+          toolName: "read",
+          state: "complete",
+          replyOffset: 0,
+          output: "不应显示的其他工具输出",
+        },
+      ],
+    }),
+  );
+  const document = parseHtml(html);
+  const blocks = document.querySelectorAll(".ai-chat-tool-output");
+  assert.equal(blocks.length, 1);
+  assert.equal(blocks[0].getAttribute("aria-label"), "命令输出");
+  assert.equal(blocks[0].textContent, output);
+  const rows = document.querySelectorAll(".ai-chat-steps > *");
+  assert.equal(rows.length, 2);
+  assert.match(rows[0].textContent, /运行技能 Word 文档 · node build\.js失败/);
+  assert.match(rows[0].textContent, /written 11416/);
+  assert.doesNotMatch(rows[1].textContent, /不应显示的其他工具输出/);
+});
+
 test("工具摘要使用调用记录里的显示名、参数摘要与技能名，未知工具保留原名", () => {
   const html = renderToStaticMarkup(
     createElement(ReplyContent, {
