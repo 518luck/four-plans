@@ -96,7 +96,8 @@
   }
   .chat-dock[data-motion] [data-dockkit-pane] {
     background: transparent;
-    border-color: transparent;
+    /* DockKit styles the pane border with a more specific selector. */
+    border-color: transparent !important;
     overflow: visible;
   }
   .chat-dock[data-motion] [data-dockkit-strip] {
