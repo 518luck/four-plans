@@ -375,11 +375,12 @@
 
 .chat-dock [data-dockkit-strip] {
   height: 44px;
-  padding: 6px 6px 6px 9px;
+  padding: 6px 6px 6px 4px;
   border-bottom: 1px solid var(--border);
 }
 .chat-dock [data-dockkit-tab] {
   height: 32px;
+  padding-left: 6px;
   padding-right: 28px;
   border-radius: 8px;
   font-size: 14px;
@@ -395,6 +396,12 @@
 }
 /* The document library is the dock's home and has no tab label. */
 .chat-dock [data-dockkit-tab]:has(.dock-library-tab-title) {
+  display: none;
+}
+/* The hidden library tab should not leave an empty slot before the summary. */
+.chat-dock
+  [data-dockkit-tab]:has(.dock-library-tab-title)
+  + :not([data-dockkit-tab]) {
   display: none;
 }
 
