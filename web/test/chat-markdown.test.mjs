@@ -204,6 +204,39 @@ test("工具明细省略成功状态，保留执行中、失败和中断提示",
   );
 });
 
+test("运行技能只在传入技能名时显示运行技能，否则显示运行沙盒命令", () => {
+  const html = renderToStaticMarkup(
+    createElement(ReplyContent, {
+      text: "",
+      streaming: false,
+      thoughts: [{ id: "m", text: "生成执行单", afterTools: 0 }],
+      calls: [
+        { id: "a", toolName: "run_skill", state: "complete", replyOffset: 0 },
+        { id: "b", toolName: "run_skill", state: "complete", replyOffset: 0 },
+        {
+          id: "c",
+          toolName: "run_skill",
+          skillName: "office-docx",
+          state: "complete",
+          replyOffset: 0,
+        },
+      ],
+    }),
+  );
+  const document = parseHtml(html);
+  assert.equal(
+    document.querySelector("button").textContent,
+    "运行沙盒命令 2 次 · 运行技能 1 次",
+  );
+  assert.deepEqual(
+    Array.from(
+      document.querySelectorAll(".ai-chat-steps > *"),
+      (row) => row.textContent,
+    ),
+    ["运行沙盒命令", "运行沙盒命令", "运行技能 Word 文档"],
+  );
+});
+
 test("失败原因只接在最后一段思考或正文之后，无步骤和收起工具时也可见", async () => {
   const error = "服务重启，生成已中断";
   const calls = [

@@ -318,6 +318,37 @@ test("a check without outputs returns the command log and creates no download", 
   assert.doesNotMatch(assistantMessage.content, /artifacts/);
 });
 
+test("工具摘要只在显式传 name 时把 run_skill 记为技能调用", async (t) => {
+  const { assistantMessage } = await setup(t, [
+    activate,
+    {
+      name: "run_skill",
+      args: {
+        name: "author",
+        commands: [["python3", "scripts/check.py", "文章.md"]],
+        outputs: [],
+      },
+    },
+    {
+      name: "run_skill",
+      args: { name: "", commands: [["python3", "--version"]], outputs: [] },
+    },
+    {
+      name: "run_skill",
+      args: { commands: [["python3", "--version"]], outputs: [] },
+    },
+  ]);
+  assert.deepEqual(
+    assistantMessage.toolCalls.map((call) => [call.toolName, call.skillName]),
+    [
+      ["skill", "author"],
+      ["run_skill", "author"],
+      ["run_skill", undefined],
+      ["run_skill", undefined],
+    ],
+  );
+});
+
 test("run_skill 按顺序传递超过八条命令和日志，成功与失败仍校验日志长度", async (t) => {
   const log = Array.from({ length: 12 }, (_, i) => "step-" + (i + 1));
   const commands = log.map((line) => ["echo", line]);

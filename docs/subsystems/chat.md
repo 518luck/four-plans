@@ -570,7 +570,7 @@ ChatHost 是 Durable Object 的 HTTP 和存储入口，持有账号的 DSH 宿�
 
 [轨迹采集器](../../cloudflare/src/chatTrajectory.ts)在工具开始时用[循环](../../cloudflare/src/agent/loop.ts)已完成的正文计算 `replyOffset`，与回复一样去除首尾空白后取 JavaScript 字符串长度。[轨迹流](../../web/src/trajectory/stream.ts)按记录 ID 更新状态，重复帧不增加计数。[实时与完成回复](../../shared/trajectory.ts)和[重新读取会话](../../cloudflare/src/aiChat.ts)给摘要提供记录 ID、工具名、状态和正文位置。读取或运行技能时额外提取技能名，正文摘要不包含脚本、原始参数或结果。旧工具记录没有位置时归到回复开头，没有工具记录就不显示摘要。
 
-[回复组件](../../web/src/ChatToolSummary.tsx)在正文播放到对应位置时插入分组摘要。含思考的分组默认展开，用树线串起模型步骤与工具，整组可折叠。同一位置的调用按中文用途计数，失败和中断包含在次数里并另标状态。展开后按开始顺序展示操作，仅对执行中、失败和中断的调用标明状态。办公技能显示 Word 文档、Excel 表格、PPT 演示文稿或 PDF 文档，其他技能显示实际名称。名称过长时单行省略。工具摘要不写入正文，不进入后续模型请求、复制或朗读。详见[流式记录测试](../../web/test/trajectory.test.mjs)、[正文与分组测试](../../web/test/chat-markdown.test.mjs)和[历史读写测试](../../cloudflare/test/chat-trajectory.test.mjs)。
+[回复组件](../../web/src/ChatToolSummary.tsx)在正文播放到对应位置时插入分组摘要。含思考的分组默认展开，用树线串起模型步骤与工具，整组可折叠。同一位置的调用按中文用途计数，失败和中断包含在次数里并另标状态。展开后按开始顺序展示操作，仅对执行中、失败和中断的调用标明状态。办公技能显示 Word 文档、Excel 表格、PPT 演示文稿或 PDF 文档，其他技能显示实际名称。名称过长时单行省略。运行技能命令时，传了技能名的 `run_skill` 显示「运行技能」和技能名，未传时显示「运行沙盒命令」。工具摘要不写入正文，不进入后续模型请求、复制或朗读。详见[流式记录测试](../../web/test/trajectory.test.mjs)、[正文与分组测试](../../web/test/chat-markdown.test.mjs)和[历史读写测试](../../cloudflare/test/chat-trajectory.test.mjs)。
 
 普通聊天和多云对话中，用户文字气泡右下方提供「复制消息」，发送中也可使用。与「复制回复」共用复制反馈，只复制该条消息的文字并保留换行，不包含附件。[复制回复](../../web/src/chatClipboard.ts)将 Markdown 原文写入纯文本格式。支持富文本的浏览器同时写入本条回复各段正文的 HTML，排除工具、思考、代码语言栏和操作按钮。见[复制测试](../../web/test/chat-clipboard.test.mjs)。
 

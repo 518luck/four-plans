@@ -45,10 +45,11 @@ const actions = new Map<string, [string, LucideIcon]>([
   ["read_quit_summary", ["查看戒烟进度", BookOpen]],
 ]);
 
-function toolAction(name: string): [string, LucideIcon] {
+function toolAction(name: string, skillName?: string): [string, LucideIcon] {
   if (Object.hasOwn(boardTools, name))
     return [boardTools[name as BoardToolName].label, CalendarCheck];
   if (name.startsWith("mcp__")) return ["调用 MCP 工具", Plug];
+  if (name === "run_skill" && !skillName) return ["运行沙盒命令", Terminal];
   return actions.get(name) ?? ["调用工具", Wrench];
 }
 
@@ -66,7 +67,7 @@ function status(state: TraceState) {
 function summarize(calls: ReplyToolCall[]) {
   const counts = new Map<string, number>();
   for (const call of calls) {
-    const [action] = toolAction(call.toolName);
+    const [action] = toolAction(call.toolName, call.skillName);
     counts.set(action, (counts.get(action) ?? 0) + 1);
   }
   return Array.from(
@@ -101,7 +102,7 @@ const ChatToolSummary = memo(function ChatToolSummary({
   const [expanded, setExpanded] = useState<boolean>();
   const calls = steps.filter((step) => "toolName" in step);
   const title = summarize(calls);
-  const [, Icon] = toolAction(calls[0]?.toolName ?? "");
+  const [, Icon] = toolAction(calls[0]?.toolName ?? "", calls[0]?.skillName);
   const hasThoughts = steps.length > calls.length;
   const open = expanded ?? hasThoughts;
   const failed = calls.filter((call) => call.state === "failed").length;
@@ -139,21 +140,26 @@ const ChatToolSummary = memo(function ChatToolSummary({
           {steps.map((step) => {
             if (!("toolName" in step)) return renderThought?.(step);
             const { id, toolName, state, skillName } = step;
-            const [action, ActionIcon] = toolAction(toolName);
+            const [action, ActionIcon] = toolAction(toolName, skillName);
             return (
               <TraceLine key={id} status={status(state)}>
                 <TraceIcon>
                   <ActionIcon />
                 </TraceIcon>
                 <TraceTitle title={toolName}>
-                  {action}{" "}
-                  {skillName
-                    ? skillLabel(skillName)
-                    : toolName !== "skill" &&
-                      toolName !== "load_skill" &&
-                      toolName !== "run_skill" && (
+                  {action}
+                  {skillName ? (
+                    <> {skillLabel(skillName)}</>
+                  ) : (
+                    toolName !== "skill" &&
+                    toolName !== "load_skill" &&
+                    toolName !== "run_skill" && (
+                      <>
+                        {" "}
                         <code className="text-xs">{toolName}</code>
-                      )}
+                      </>
+                    )
+                  )}
                 </TraceTitle>
                 {state !== "complete" && (
                   <TraceDescription>{states[state]}</TraceDescription>
