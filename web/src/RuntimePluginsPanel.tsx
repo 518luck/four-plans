@@ -1,6 +1,9 @@
-import { useId } from "react";
+import { useId, useState } from "react";
 import PageLoading from "./PageLoading";
+import Modal from "./Modal";
+import { FilterToggleGroup } from "./interactions";
 import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
 import {
@@ -26,9 +29,27 @@ export type RuntimePluginsCatalog = {
   save: (patch: RuntimePluginPatch) => Promise<boolean>;
 };
 
-// Lists the DSH plugins mounted in the chat Worker's Cordis host. Fixed
-// plugins stay on; optional plugins (no one injects what they provide) can be
-// switched off and back on without blocking the host.
+type PluginFilter = "all" | "switchable" | "fixed";
+
+const pluginGroups = [
+  {
+    id: "switchable",
+    label: "可开关",
+    hint: "开关立即生效，刷新后保持",
+    fixed: false,
+  },
+  {
+    id: "fixed",
+    label: "核心固定",
+    hint: "由系统管理，不能在这里关闭",
+    fixed: true,
+  },
+] as const;
+
+// Lists the DSH plugins mounted in the chat Worker's Cordis host. Switchable
+// plugins (no one injects what they provide) can be turned off and back on
+// without blocking the host; core-fixed plugins stay on and are listed after
+// them. Clicking a plugin opens its details, including the package metadata.
 export default function RuntimePluginsPanel({
   visible,
   search,
@@ -39,9 +60,12 @@ export default function RuntimePluginsPanel({
   catalog: RuntimePluginsCatalog;
 }) {
   const headingId = useId();
+  const [filter, setFilter] = useState<PluginFilter>("all");
+  const [detailName, setDetailName] = useState<string>();
   if (!visible) return null;
   const { items, loadError, retry, saving, save } = catalog;
-  const plugins =
+  const detail = items?.plugins.find((plugin) => plugin.name === detailName);
+  const matches =
     items?.plugins.filter((plugin) =>
       matchesCatalog(
         search,
@@ -51,6 +75,32 @@ export default function RuntimePluginsPanel({
         plugin.description,
       ),
     ) ?? [];
+  const filters = (
+    [
+      { value: "all", label: "全部", entries: matches },
+      {
+        value: "switchable",
+        label: "可开关",
+        entries: matches.filter((plugin) => !plugin.fixed),
+      },
+      {
+        value: "fixed",
+        label: "核心固定",
+        entries: matches.filter((plugin) => plugin.fixed),
+      },
+    ] as const
+  ).filter(({ entries }) => entries.length);
+  const active = filters.find(({ value }) => value === filter) ?? filters[0];
+  const groups = active
+    ? pluginGroups
+        .map((group) => ({
+          ...group,
+          entries: active.entries.filter(
+            (plugin) => plugin.fixed === group.fixed,
+          ),
+        }))
+        .filter(({ entries }) => entries.length)
+    : [];
   const enabled = items?.plugins.filter((plugin) => plugin.enabled).length;
   return (
     <section aria-labelledby={headingId}>
@@ -60,7 +110,7 @@ export default function RuntimePluginsPanel({
           四格计划聊天运行时通过 Cordis 挂载的 DSH 插件
           {items &&
             ` · Cordis ${items.cordis} · 已启用 ${enabled} / ${items.plugins.length} 个`}
-          。固定插件不可关闭，其余开关立即生效。
+          。点击插件查看详情。
         </p>
       </header>
       {loadError && (
@@ -76,55 +126,154 @@ export default function RuntimePluginsPanel({
         </Alert>
       )}
       {!items && !loadError && <PageLoading>正在读取运行时插件…</PageLoading>}
-      {items && !plugins.length && <ChatCatalogNoResults />}
-      {plugins.length > 0 && (
-        <Table aria-label="运行时插件列表">
+      {items && !matches.length && <ChatCatalogNoResults />}
+      {filters.length > 0 && (
+        <div className="mb-4 flex flex-wrap items-center gap-3">
+          <FilterToggleGroup<PluginFilter>
+            className="segmented-control"
+            ariaLabel="按控制方式筛选运行时插件"
+            items={filters.map(({ value, label, entries }) => ({
+              value,
+              label,
+              count: entries.length,
+            }))}
+            value={active.value}
+            onChange={setFilter}
+          />
+        </div>
+      )}
+      {groups.length > 0 && (
+        <Table
+          className="ai-chat-runtime-plugin-table"
+          aria-label="运行时插件列表"
+        >
           <TableHeader>
             <TableRow>
               <TableHead>插件</TableHead>
-              <TableHead>包名</TableHead>
-              <TableHead>版本</TableHead>
               <TableHead>说明</TableHead>
               <TableHead>启用</TableHead>
             </TableRow>
           </TableHeader>
-          <TableBody>
-            {plugins.map((plugin) => (
-              <TableRow key={plugin.name}>
-                <TableCell className="font-medium">{plugin.name}</TableCell>
-                <TableCell>
-                  <code className="text-xs text-muted-foreground">
-                    {plugin.package}
-                  </code>
-                </TableCell>
-                <TableCell className="whitespace-nowrap font-mono text-xs">
-                  {plugin.version}
-                </TableCell>
-                <TableCell
-                  id={`${headingId}-${plugin.name}`}
-                  className="whitespace-normal wrap-anywhere"
-                >
-                  {plugin.description}
-                </TableCell>
-                <TableCell className="text-center">
-                  <Switch
-                    aria-label={
-                      plugin.fixed
-                        ? `${plugin.name}（固定插件，不可关闭）`
-                        : plugin.name
-                    }
-                    aria-describedby={`${headingId}-${plugin.name}`}
-                    checked={plugin.enabled}
-                    disabled={plugin.fixed || saving}
-                    onCheckedChange={(checked) =>
-                      void save({ name: plugin.name, enabled: checked })
-                    }
-                  />
-                </TableCell>
+          {groups.map((group) => (
+            <TableBody key={group.id}>
+              <TableRow>
+                <TableHead scope="rowgroup" colSpan={3}>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="font-semibold">{group.label}</span>{" "}
+                    <span className="text-xs font-normal text-muted-foreground">
+                      {group.entries.length} 项 · {group.hint}
+                    </span>
+                    <span className="ml-1 h-px min-w-6 flex-1 bg-border" />
+                  </div>
+                </TableHead>
               </TableRow>
-            ))}
-          </TableBody>
+              {group.entries.map((plugin) => (
+                <TableRow key={plugin.name} className="relative cursor-pointer">
+                  <TableCell className="font-medium">
+                    <Button
+                      type="button"
+                      variant="link"
+                      className="absolute inset-0 size-full rounded-[inherit] focus-visible:ring-inset"
+                      aria-label={`插件详情：${plugin.name}`}
+                      aria-haspopup="dialog"
+                      disabled={saving}
+                      onClick={() => setDetailName(plugin.name)}
+                    />
+                    {plugin.name}
+                  </TableCell>
+                  <TableCell
+                    id={`${headingId}-${plugin.name}`}
+                    className="whitespace-normal wrap-anywhere"
+                  >
+                    {plugin.description}
+                  </TableCell>
+                  <TableCell className="relative text-center">
+                    <Switch
+                      aria-label={
+                        plugin.fixed
+                          ? `${plugin.name}（核心固定，不可关闭）`
+                          : plugin.name
+                      }
+                      aria-describedby={`${headingId}-${plugin.name}`}
+                      checked={plugin.enabled}
+                      disabled={plugin.fixed || saving}
+                      onCheckedChange={(checked) =>
+                        void save({ name: plugin.name, enabled: checked })
+                      }
+                    />
+                  </TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          ))}
         </Table>
+      )}
+      {detail && (
+        <Modal title={detail.name} onClose={() => setDetailName(undefined)}>
+          <div className="flex min-h-full flex-col gap-4 p-5 text-sm sm:p-6">
+            <div className="flex flex-wrap items-center gap-2">
+              <Badge variant="secondary">
+                {detail.fixed ? "核心固定" : "可开关"}
+              </Badge>
+              <Badge variant={detail.enabled ? "default" : "outline"}>
+                {detail.enabled ? "已启用" : "已关闭"}
+              </Badge>
+              <Switch
+                className="ml-auto"
+                aria-label={
+                  detail.fixed
+                    ? `${detail.name}（核心固定，不可关闭）`
+                    : detail.name
+                }
+                checked={detail.enabled}
+                disabled={detail.fixed || saving}
+                onCheckedChange={(checked) =>
+                  void save({ name: detail.name, enabled: checked })
+                }
+              />
+            </div>
+            <dl className="flex flex-col gap-4">
+              <div className="grid gap-1">
+                <dt className="font-medium">用途</dt>
+                <dd className="leading-relaxed text-muted-foreground wrap-anywhere">
+                  {detail.description}
+                </dd>
+              </div>
+              <div className="grid gap-1">
+                <dt className="font-medium">Cordis 运行时名</dt>
+                <dd className="text-muted-foreground">
+                  <code className="font-mono text-xs wrap-anywhere">
+                    {detail.name}
+                  </code>
+                </dd>
+              </div>
+              <div className="grid gap-1">
+                <dt className="font-medium">npm 包名</dt>
+                <dd className="text-muted-foreground">
+                  <code className="font-mono text-xs wrap-anywhere">
+                    {detail.package}
+                  </code>
+                </dd>
+              </div>
+              <div className="grid gap-1">
+                <dt className="font-medium">版本</dt>
+                <dd className="font-mono text-xs text-muted-foreground">
+                  {detail.version}
+                </dd>
+              </div>
+            </dl>
+            <p className="rounded-lg bg-muted p-3 leading-relaxed text-muted-foreground">
+              {detail.fixed
+                ? "由四格计划核心在启动时挂载，不能在这里关闭。"
+                : "开关会立即挂载或卸载插件，刷新后保持当前选择。"}
+            </p>
+            {saving && (
+              <p role="status" className="ai-chat-catalog-message">
+                正在保存…
+              </p>
+            )}
+          </div>
+        </Modal>
       )}
     </section>
   );

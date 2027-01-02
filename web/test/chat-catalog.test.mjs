@@ -4,7 +4,12 @@ import { resolve } from "node:path";
 import { test } from "vitest";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { fireEvent, render as renderDom, screen } from "@testing-library/react";
+import {
+  fireEvent,
+  render as renderDom,
+  screen,
+  within,
+} from "@testing-library/react";
 import { chatExtensionSource } from "../scripts/chatExtensionSource.ts";
 import { matchesCatalog, searchMcpServers } from "../src/chatCatalog.ts";
 import ChatExtensionPrinciple from "../src/ChatExtensionPrinciple.tsx";
@@ -312,7 +317,7 @@ test("更多按所选页面展示分组和横向标签，Agent 循环无需搜�
   assert.ok(schedule.querySelector('input[aria-label="搜索定时任务"]'));
 });
 
-test("运行时插件面板展示说明和开关，固定插件不可关闭，可选插件可切换", () => {
+test("运行时插件面板按可控性分组和筛选，点击查看详情并开关", () => {
   const calls = [];
   const catalog = {
     items: {
@@ -370,7 +375,23 @@ test("运行时插件面板展示说明和开关，固定插件不可关闭，�
       (row) =>
         Array.from(row.querySelectorAll("td"), (cell) =>
           cell.textContent.trim(),
-        ).slice(0, 4),
+        ).slice(0, 2),
+    ).filter((cells) => cells.length);
+  }
+  function groupLabels(page) {
+    return Array.from(
+      page.querySelectorAll(
+        'table[aria-label="运行时插件列表"] tbody th[scope="rowgroup"]',
+      ),
+      (cell) => cell.textContent.replace(/\s+/g, " ").trim(),
+    );
+  }
+  function filterButtons(page) {
+    return Array.from(
+      page.querySelectorAll(
+        '[role="group"][aria-label="按控制方式筛选运行时插件"] button',
+      ),
+      (button) => button.textContent.replace(/\s+/g, " ").trim(),
     );
   }
   const page = render("");
@@ -379,35 +400,35 @@ test("运行时插件面板展示说明和开关，固定插件不可关闭，�
     page.querySelector("header").textContent,
     /Cordis 4\.2\.1 · 已启用 2 \/ 3 个/,
   );
+  assert.match(page.querySelector("header").textContent, /点击插件查看详情/);
   assert.deepEqual(
     Array.from(
-      page.querySelectorAll('table[aria-label="运行时插件列表"] th'),
+      page.querySelectorAll('table[aria-label="运行时插件列表"] thead th'),
       (cell) => cell.textContent.trim(),
     ),
-    ["插件", "包名", "版本", "说明", "启用"],
+    ["插件", "说明", "启用"],
   );
-  assert.deepEqual(rows(page), [
-    [
-      "AgentLoop",
-      "@deepseek-ai/dsh-agent-loop",
-      "0.3.0-rc.4",
-      "驱动 Agent 循环：模型判断、调用工具、回填结果。",
-    ],
-    [
-      "SkillRegistry",
-      "@deepseek-ai/dsh-skill",
-      "0.3.0-rc.4",
-      "收集、合并和解析可用技能，供技能列表和按需加载使用。",
-    ],
-    [
-      "llm-pi-ai",
-      "@deepseek-ai/dsh-llm-pi-ai",
-      "0.3.0-rc.4",
-      "Pi 供应商适配器。",
-    ],
+  assert.doesNotMatch(
+    page.querySelector("table").textContent,
+    /@deepseek-ai|0\.3\.0-rc\.4/,
+  );
+  assert.deepEqual(groupLabels(page), [
+    "可开关 1 项 · 开关立即生效，刷新后保持",
+    "核心固定 2 项 · 由系统管理，不能在这里关闭",
   ]);
+  assert.deepEqual(rows(page), [
+    ["SkillRegistry", "收集、合并和解析可用技能，供技能列表和按需加载使用。"],
+    ["AgentLoop", "驱动 Agent 循环：模型判断、调用工具、回填结果。"],
+    ["llm-pi-ai", "Pi 供应商适配器。"],
+  ]);
+  assert.deepEqual(filterButtons(page), ["全部3", "可开关1", "核心固定2"]);
+  assert.ok(
+    page.querySelector(
+      'button[aria-label="插件详情：SkillRegistry"][aria-haspopup="dialog"]',
+    ),
+  );
   const fixedSwitch = page.querySelector(
-    '[role="switch"][aria-label="AgentLoop（固定插件，不可关闭）"]',
+    '[role="switch"][aria-label="AgentLoop（核心固定，不可关闭）"]',
   );
   assert.equal(fixedSwitch.getAttribute("aria-disabled"), "true");
   assert.equal(fixedSwitch.getAttribute("aria-checked"), "true");
@@ -425,23 +446,15 @@ test("运行时插件面板展示说明和开关，固定插件不可关闭，�
   );
 
   assert.deepEqual(rows(render("按需加载")), [
-    [
-      "SkillRegistry",
-      "@deepseek-ai/dsh-skill",
-      "0.3.0-rc.4",
-      "收集、合并和解析可用技能，供技能列表和按需加载使用。",
-    ],
+    ["SkillRegistry", "收集、合并和解析可用技能，供技能列表和按需加载使用。"],
   ]);
   assert.deepEqual(rows(render("dsh-llm-pi")), [
-    [
-      "llm-pi-ai",
-      "@deepseek-ai/dsh-llm-pi-ai",
-      "0.3.0-rc.4",
-      "Pi 供应商适配器。",
-    ],
+    ["llm-pi-ai", "Pi 供应商适配器。"],
   ]);
+  assert.deepEqual(filterButtons(render("Pi 供应商")), ["全部1", "核心固定1"]);
   assert.equal(rows(render("0.3.0-rc.4")).length, 3);
   assert.equal(rows(render("no-such-plugin")).length, 0);
+  assert.deepEqual(filterButtons(render("no-such-plugin")), []);
   assert.match(render("no-such-plugin").body.textContent, /没有匹配的结果/);
 
   const failed = render("", {
@@ -471,14 +484,71 @@ test("运行时插件面板展示说明和开关，固定插件不可关闭，�
       catalog,
     }),
   );
+  // 列表里的开关直接生效，不会打开详情。
   fireEvent.click(screen.getByRole("switch", { name: "SkillRegistry" }));
   assert.deepEqual(calls, [{ name: "SkillRegistry", enabled: true }]);
+  assert.equal(screen.queryByRole("dialog"), null);
   const fixed = screen.getByRole("switch", {
-    name: "AgentLoop（固定插件，不可关闭）",
+    name: "AgentLoop（核心固定，不可关闭）",
   });
   assert.equal(fixed.getAttribute("aria-disabled"), "true");
   fireEvent.click(fixed);
   assert.equal(calls.length, 1);
+
+  // 筛选只显示对应分组，控件顺序保持可开关在上、核心固定在下。
+  fireEvent.click(screen.getByRole("button", { name: /^可开关/ }));
+  assert.deepEqual(rows(document), [
+    ["SkillRegistry", "收集、合并和解析可用技能，供技能列表和按需加载使用。"],
+  ]);
+  assert.deepEqual(groupLabels(document), [
+    "可开关 1 项 · 开关立即生效，刷新后保持",
+  ]);
+  fireEvent.click(screen.getByRole("button", { name: /^核心固定/ }));
+  assert.deepEqual(
+    rows(document).map(([name]) => name),
+    ["AgentLoop", "llm-pi-ai"],
+  );
+  fireEvent.click(screen.getByRole("button", { name: /^全部/ }));
+  assert.deepEqual(
+    rows(document).map(([name]) => name),
+    ["SkillRegistry", "AgentLoop", "llm-pi-ai"],
+  );
+
+  // 点击插件行打开详情：用途、包名、版本、控制方式、状态和开关都在弹窗里。
+  fireEvent.click(
+    screen.getByRole("button", { name: "插件详情：SkillRegistry" }),
+  );
+  const dialog = screen.getByRole("dialog", { name: "SkillRegistry" });
+  assert.match(dialog.textContent, /可开关/);
+  assert.match(dialog.textContent, /已关闭/);
+  assert.match(dialog.textContent, /@deepseek-ai\/dsh-skill/);
+  assert.match(dialog.textContent, /0\.3\.0-rc\.4/);
+  assert.match(dialog.textContent, /供技能列表和按需加载使用/);
+  assert.match(dialog.textContent, /立即挂载或卸载插件/);
+  const dialogSwitch = within(dialog).getByRole("switch", {
+    name: "SkillRegistry",
+  });
+  assert.notEqual(dialogSwitch.getAttribute("aria-disabled"), "true");
+  fireEvent.click(dialogSwitch);
+  assert.deepEqual(calls, [
+    { name: "SkillRegistry", enabled: true },
+    { name: "SkillRegistry", enabled: true },
+  ]);
+  fireEvent.click(screen.getByRole("button", { name: "关闭弹窗" }));
+  assert.equal(screen.queryByRole("dialog"), null);
+
+  fireEvent.click(screen.getByRole("button", { name: "插件详情：AgentLoop" }));
+  const lockedDialog = screen.getByRole("dialog", { name: "AgentLoop" });
+  assert.match(lockedDialog.textContent, /核心固定/);
+  assert.match(lockedDialog.textContent, /已启用/);
+  assert.match(lockedDialog.textContent, /@deepseek-ai\/dsh-agent-loop/);
+  assert.match(lockedDialog.textContent, /由四格计划核心在启动时挂载/);
+  const lockedSwitch = within(lockedDialog).getByRole("switch", {
+    name: "AgentLoop（核心固定，不可关闭）",
+  });
+  assert.equal(lockedSwitch.getAttribute("aria-disabled"), "true");
+  fireEvent.click(lockedSwitch);
+  assert.equal(calls.length, 2);
 });
 
 test("内置工具的原理分别展示对应的调用参数、启用条件和执行源码", async (t) => {
