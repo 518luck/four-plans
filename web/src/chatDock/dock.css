@@ -46,6 +46,10 @@
    * its tab strip starts at the top of the page header, level with the
    * conversation header. The chat column keeps the remaining width; the chat
    * page hides its 对话/轨迹 tabs while the dock is expanded.
+   *
+   * The topbar stays full width and the dock covers its right edge. That
+   * keeps the tabs and toolbar at their final position when they reappear on
+   * collapse, instead of sliding from the old chat column's right edge.
    */
   .chat-dock[data-open="true"]:not([data-full="true"]),
   .chat-dock[data-closing]:not([data-full="true"]) {
@@ -66,10 +70,6 @@
     [data-dockkit-strip] {
     height: var(--workspace-header-height);
   }
-  .ai-chat:has(.chat-dock[data-open="true"]:not([data-full="true"]))
-    > .ai-chat-topbar {
-    width: calc(100% - (100% - var(--sidebar-width)) * 0.52);
-  }
   .ai-chat-main:has(.chat-dock) > .ai-chat-stage {
     flex: none;
     width: 100%;
@@ -83,8 +83,7 @@
   pointer-events: none;
 }
 @media (min-width: 1051px) and (prefers-reduced-motion: no-preference) {
-  .ai-chat-main:has(.chat-dock) > .ai-chat-stage,
-  .ai-chat:has(.chat-dock) > .ai-chat-topbar {
+  .ai-chat-main:has(.chat-dock) > .ai-chat-stage {
     transition: width 220ms cubic-bezier(0.4, 0, 0.2, 1);
   }
 }
