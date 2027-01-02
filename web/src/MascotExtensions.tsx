@@ -114,7 +114,7 @@ export function DiaryExtensions({
   entries: ReturnType<typeof matchingDiaryExtensions>;
   config: MascotSettingsState;
 }) {
-  const { settings, saving, save, saveError } = config;
+  const { settings, saving, save } = config;
   if (!entries.length) return null;
   if (!settings) return <SettingsStatus config={config} />;
   return entries.map(({ field, label, description, Icon }) => {
@@ -136,7 +136,7 @@ export function DiaryExtensions({
             aria-describedby={`${field}-description`}
             disabled={saving || (needsAccess && !checked)}
             checked={checked}
-            onCheckedChange={(next) => void save({ [field]: next }, field)}
+            onCheckedChange={(next) => void save({ [field]: next })}
           />
         }
       >
@@ -148,11 +148,6 @@ export function DiaryExtensions({
             </div>
           )}
         </div>
-        {saveError?.field === field && (
-          <div role="alert" className="ai-chat-catalog-error">
-            {saveError.message}
-          </div>
-        )}
       </ChatCatalogCard>
     );
   });
@@ -175,7 +170,7 @@ export default function MascotExtensions({
     const timer = window.setTimeout(() => setRevertingCare(false), 180);
     return () => window.clearTimeout(timer);
   }, [revertingCare]);
-  const { settings, saving, save, saveError } = config;
+  const { settings, saving, save } = config;
   if (!matches.memory && !matches.care) return null;
   if (!settings) return <SettingsStatus config={config} />;
 
@@ -201,7 +196,7 @@ export default function MascotExtensions({
       });
       return;
     }
-    void save({ careEnabled }, "care");
+    void save({ careEnabled });
   }
 
   function trigger(field: keyof typeof titles) {
@@ -266,11 +261,6 @@ export default function MascotExtensions({
               {paused}
             </div>
           )}
-          {!editor && saveError?.field === "care" && (
-            <div className="ai-chat-catalog-error" role="alert">
-              {saveError.message}
-            </div>
-          )}
         </ChatCatalogCard>
       )}
       {editor && (
@@ -278,7 +268,6 @@ export default function MascotExtensions({
           title={titles[editor]}
           onClose={() => {
             if (saving) return;
-            if (saveError?.field === editor) config.clearSaveError();
             close();
           }}
         >
@@ -307,7 +296,7 @@ function MemoryEditor({
   onOpenDiary,
   onSaved,
 }: EditorProps & { onOpenDiary: () => void }) {
-  const { settings, saving, save, saveError } = config;
+  const { settings, saving, save } = config;
   const memory = settings?.mascotMemory ?? "";
   const [draft, setDraft] = useState(memory);
   return (
@@ -340,9 +329,6 @@ function MemoryEditor({
         <FieldDescription>
           多云对话还会参考已保存的多云日记。清空此处不会删除日记或聊天记录。
         </FieldDescription>
-        {saveError?.field === "memory" && (
-          <FieldError>{saveError.message}</FieldError>
-        )}
       </Field>
       <footer className="modal-footer">
         <Button
@@ -359,7 +345,7 @@ function MemoryEditor({
           size="sm"
           disabled={saving || draft.trim() === memory}
           onClick={async () => {
-            if (await save({ mascotMemory: draft }, "memory")) onSaved();
+            if (await save({ mascotMemory: draft })) onSaved();
           }}
         >
           {saving
@@ -378,7 +364,7 @@ function CareEditor({
   paused,
   onSaved,
 }: EditorProps & { paused: string }) {
-  const { settings, saving, save, saveError } = config;
+  const { settings, saving, save } = config;
   const topics = settings?.careTopics?.join("\n") ?? "";
   const [draft, setDraft] = useState(topics);
   const careTopics = draft
@@ -402,7 +388,7 @@ function CareEditor({
             value={settings?.careIntervalDays ?? 1}
             disabled={saving}
             onValueChange={(careIntervalDays) =>
-              void save({ careIntervalDays }, "care")
+              void save({ careIntervalDays })
             }
           />
           <FieldDescription>
@@ -426,16 +412,13 @@ function CareEditor({
           </FieldDescription>
         </Field>
         {paused && <FieldDescription role="note">{paused}</FieldDescription>}
-        {saveError?.field === "care" && (
-          <FieldError>{saveError.message}</FieldError>
-        )}
       </FieldGroup>
       <footer className="modal-footer">
         <Button
           size="sm"
           disabled={saving || draft.trim() === topics || !!topicError}
           onClick={async () => {
-            if (await save({ careTopics }, "care")) onSaved();
+            if (await save({ careTopics })) onSaved();
           }}
         >
           保存话题

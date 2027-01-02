@@ -2,7 +2,6 @@ import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
 import {
   Field,
-  FieldError,
   FieldContent,
   FieldDescription,
   FieldGroup,
@@ -54,12 +53,9 @@ export default function MascotSettingsPanel({
             disabled={disabled}
             items={personalityChoices(config.settings?.personalityOverrides)}
             onValueChange={(personality) => {
-              void config.save({ personality }, "personality");
+              void config.save({ personality });
             }}
           />
-          {config.saveError?.field === "personality" && (
-            <FieldError>{config.saveError.message}</FieldError>
-          )}
         </Field>
         <Field
           className="min-w-0 gap-2"
@@ -86,9 +82,6 @@ export default function MascotSettingsPanel({
               config.selectedMascotPersona,
             )}
           />
-          {config.saveError?.field === "mascotRole" && (
-            <FieldError>{config.saveError.message}</FieldError>
-          )}
         </Field>
         <Field
           orientation="horizontal"
@@ -104,16 +97,13 @@ export default function MascotSettingsPanel({
               → 扩展 →
               系统扩展」开启「我的日记」。撤销授权会同步关闭该开关，已有聊天记录会保留。
             </FieldDescription>
-            {config.saveError?.field === "personalDiaryAccess" && (
-              <FieldError>{config.saveError.message}</FieldError>
-            )}
           </FieldContent>
           <Switch
             id="personal-diary-access"
             disabled={disabled}
             checked={config.settings?.personalDiaryAccess === true}
             onCheckedChange={(personalDiaryAccess) =>
-              void config.save({ personalDiaryAccess }, "personalDiaryAccess")
+              void config.save({ personalDiaryAccess })
             }
           />
         </Field>

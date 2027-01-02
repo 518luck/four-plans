@@ -6,11 +6,11 @@ import {
   type McpConfig,
   type McpDiscovery,
 } from "../../shared/mcpConfig.mts";
-import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { FieldGroup } from "@/components/ui/field";
 import { Switch } from "@/components/ui/switch";
+import { toast } from "@/components/ui/toast";
 import {
   ToolDetails,
   PromptEditor,
@@ -75,10 +75,8 @@ export default function PerceptionScopeItems({
   const [mcpEditor, setMcpEditor] = useState<string | null>(null);
   const [mcpDiscovery, setMcpDiscovery] = useState<McpDiscovery>({});
   const [mcpSaving, setMcpSaving] = useState(false);
-  const [mcpError, setMcpError] = useState("");
   const [mcpReload, setMcpReload] = useState(0);
   const [skillSaving, setSkillSaving] = useState<string | null>(null);
-  const [skillError, setSkillError] = useState("");
   const onUnauthorized = useRef(capabilities.onUnauthorized);
   onUnauthorized.current = capabilities.onUnauthorized;
 
@@ -139,7 +137,6 @@ export default function PerceptionScopeItems({
   async function saveMcp(next: McpConfig, changedName?: string) {
     if (mcpSaving) return;
     setMcpSaving(true);
-    setMcpError("");
     try {
       const saved = await request<McpConfig>("/api/settings/mcp", {
         method: "PUT",
@@ -154,7 +151,12 @@ export default function PerceptionScopeItems({
     } catch (cause) {
       if (cause instanceof ApiError && cause.status === 401)
         capabilities.onUnauthorized();
-      else setMcpError((cause as Error).message);
+      else
+        toast.add({
+          type: "error",
+          title: (cause as Error).message,
+          timeout: 6500,
+        });
     } finally {
       setMcpSaving(false);
     }
@@ -188,7 +190,6 @@ export default function PerceptionScopeItems({
   async function toggleSkill(name: string, enabled: boolean) {
     if (skillSaving) return;
     setSkillSaving(name);
-    setSkillError("");
     try {
       const saved = await setAiChatSkillEnabled(name, enabled);
       skillCatalog.setItems((current) =>
@@ -199,7 +200,12 @@ export default function PerceptionScopeItems({
     } catch (cause) {
       if (cause instanceof ApiError && cause.status === 401)
         capabilities.onUnauthorized();
-      else setSkillError((cause as Error).message);
+      else
+        toast.add({
+          type: "error",
+          title: (cause as Error).message,
+          timeout: 6500,
+        });
     } finally {
       setSkillSaving(null);
     }
@@ -408,14 +414,8 @@ export default function PerceptionScopeItems({
   const detailTool = catalog.items?.find(
     (tool) => tool.name === detailToolName,
   );
-  const error = skillError || catalog.error || (mcpEditor ? "" : mcpError);
   return (
     <>
-      {error && (
-        <p role="alert" className="ai-chat-catalog-error">
-          {error}
-        </p>
-      )}
       <ul
         className="ai-chat-catalog is-grid auto-rows-fr perception-cards"
         aria-label={label}
@@ -473,11 +473,6 @@ export default function PerceptionScopeItems({
               正在保存…
             </span>
           )}
-          {catalog.error && (
-            <Alert variant="destructive">
-              <AlertDescription>{catalog.error}</AlertDescription>
-            </Alert>
-          )}
         </ToolDetails>
       )}
       {mcpConfig && mcpEditor && (
@@ -487,10 +482,8 @@ export default function PerceptionScopeItems({
           entry={mcpEntry(mcpEditor)}
           initialSearch=""
           saving={mcpSaving}
-          saveError={mcpError}
           onClose={() => {
             if (mcpSaving) return;
-            setMcpError("");
             setMcpEditor(null);
           }}
           onRefresh={refreshMcp}

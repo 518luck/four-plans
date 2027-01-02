@@ -181,10 +181,10 @@ test("长期记忆清空后可撤销，确认遗忘失败时保留草稿供重�
   const save = vi.fn(async () => true);
   save.mockImplementationOnce(async () => false);
   const onOpenDiary = vi.fn();
-  const show = (saveError) =>
+  const show = () =>
     render({
       matches: { memory: true, care: false },
-      config: { settings, save, saveError },
+      config: { settings, save },
       onOpenDiary,
     });
   await show();
@@ -203,17 +203,13 @@ test("长期记忆清空后可撤销，确认遗忘失败时保留草稿供重�
 
   await clickButton("清空");
   await clickButton("确认遗忘");
-  await show({ field: "memory", message: "保存失败" });
-  assert.match(
-    document.querySelector('[role="alert"]').textContent,
-    /保存失败/,
-  );
+  await show();
   assert.equal(draft(), "");
   await clickButton("确认遗忘");
   assert.equal(document.querySelector('[role="dialog"]'), null);
   assert.equal(save.mock.calls.length, 2);
   for (const call of save.mock.calls)
-    assert.deepEqual(call, [{ mascotMemory: "" }, "memory"]);
+    assert.deepEqual(call, [{ mascotMemory: "" }]);
 });
 
 test("资源用量读取失败可重试，刷新时会话失效通知应用退出", async (t) => {
@@ -400,8 +396,8 @@ test("缺少模型时打开主动关心会提示并回弹，已开启的仍可�
   await toggle();
   assert.equal(notify.mock.calls.length, 1);
   assert.deepEqual(save.mock.calls, [
-    [{ careEnabled: false }, "care"],
-    [{ careEnabled: true }, "care"],
+    [{ careEnabled: false }],
+    [{ careEnabled: true }],
   ]);
 });
 

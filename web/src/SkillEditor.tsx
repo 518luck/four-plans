@@ -22,6 +22,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
 import { Spinner } from "@/components/ui/spinner";
+import { toast } from "@/components/ui/toast";
 import type { AiChatSkillSummary } from "../../shared/contracts";
 import { productSkillName } from "../../shared/systemSkills";
 import {
@@ -194,7 +195,11 @@ export default function SkillEditor({
       if (replace) setReplacement((n) => n + 1);
       change(next, replace ? selected : directory + uploads[0].name);
     } catch (error) {
-      setError((error as Error).message);
+      toast.add({
+        type: "error",
+        title: (error as Error).message,
+        timeout: 6500,
+      });
     } finally {
       setBusy(null);
     }
@@ -208,7 +213,12 @@ export default function SkillEditor({
       onSaved(await importAiChatSkill(packFiles(files), name));
     } catch (error) {
       if (error instanceof ApiError && error.status === 401) onUnauthorized();
-      else setError((error as Error).message);
+      else
+        toast.add({
+          type: "error",
+          title: (error as Error).message,
+          timeout: 6500,
+        });
       setBusy(null);
     }
   }

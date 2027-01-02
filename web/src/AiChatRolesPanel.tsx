@@ -6,6 +6,7 @@ import { Label } from "@/components/ui/label";
 import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
+import { toast } from "@/components/ui/toast";
 import { useId, useState, type FormEvent } from "react";
 import { Check, Plus } from "lucide-react";
 import {
@@ -46,7 +47,6 @@ export default function AiChatRolesPanel({
       })
     | null
   >(null);
-  const [error, setError] = useState("");
   const [status, setStatus] = useState("");
   const [saving, setSaving] = useState(false);
   if (!visible) return null;
@@ -65,14 +65,12 @@ export default function AiChatRolesPanel({
   ];
 
   function edit(role?: AiChatRole) {
-    setError("");
     setStatus("");
     setDraft(role ?? { name: "", description: "", instructions: "" });
   }
 
   function closeEditor() {
     setDraft(null);
-    setError("");
   }
 
   function submit(event: FormEvent<HTMLFormElement>) {
@@ -87,7 +85,6 @@ export default function AiChatRolesPanel({
     request: Promise<AiChatRole>,
   ) {
     setSaving(true);
-    setError("");
     setStatus("");
     try {
       const role = await request;
@@ -95,7 +92,12 @@ export default function AiChatRolesPanel({
       setStatus(`已${action}「${role.name}」`);
     } catch (cause) {
       if (cause instanceof ApiError && cause.status === 401) onUnauthorized();
-      else setError((cause as Error).message);
+      else
+        toast.add({
+          type: "error",
+          title: (cause as Error).message,
+          timeout: 6500,
+        });
     } finally {
       setSaving(false);
     }
@@ -165,11 +167,6 @@ export default function AiChatRolesPanel({
                 }
               />
             </Label>
-            {error && (
-              <p className="ai-chat-catalog-error" role="alert">
-                {error}
-              </p>
-            )}
             <footer className="modal-footer">
               <Button
                 variant="outline"
@@ -192,11 +189,6 @@ export default function AiChatRolesPanel({
             </footer>
           </form>
         </Modal>
-      )}
-      {!draft && error && (
-        <p className="ai-chat-catalog-error" role="alert">
-          {error}
-        </p>
       )}
       {loadError ? (
         <p className="ai-chat-catalog-error" role="alert">

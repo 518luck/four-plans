@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState, type RefObject } from "react";
+import { toast } from "@/components/ui/toast";
 import {
   featureModel,
   type ApplyTextModelInput,
@@ -21,17 +22,6 @@ import {
   setAiChatRoleEnabled,
 } from "./api.ts";
 
-type SaveField =
-  | "defaultModel"
-  | "personality"
-  | "personalityCatalog"
-  | "mascotRole"
-  | "personalDiaryAccess"
-  | "memory"
-  | "care"
-  | "careDiary"
-  | "carePersonalDiary";
-
 export function useMascotSettings(
   username: string | undefined,
   onUnauthorized: () => void,
@@ -43,10 +33,6 @@ export function useMascotSettings(
   const [roleLoadError, setRoleLoadError] = useState("");
   const [providerLoadError, setProviderLoadError] = useState("");
   const [settingsLoadError, setSettingsLoadError] = useState("");
-  const [saveError, setSaveError] = useState<{
-    field: SaveField;
-    message: string;
-  } | null>(null);
   const [pendingSettings, setPendingSettings] =
     useState<Partial<MascotChatSettings> | null>(null);
   const [reloadCount, setReloadCount] = useState(0);
@@ -60,7 +46,6 @@ export function useMascotSettings(
     setRoleLoadError("");
     setProviderLoadError("");
     setSettingsLoadError("");
-    setSaveError(null);
     setPendingSettings(null);
   }, [username]);
 
@@ -133,13 +118,11 @@ export function useMascotSettings(
 
   async function persist<T extends { settings: MascotChatSettings }>(
     next: Partial<MascotChatSettings>,
-    field: SaveField,
     write: () => Promise<T>,
   ): Promise<T | undefined> {
     if (saving) return;
     const generation = sessionGeneration.current;
     setPendingSettings(next);
-    setSaveError(null);
     try {
       const saved = await write();
       if (generation !== sessionGeneration.current) return;
@@ -149,17 +132,18 @@ export function useMascotSettings(
       if (generation !== sessionGeneration.current) return;
       if (error instanceof ApiError && error.status === 401) onUnauthorized();
       else
-        setSaveError({
-          field,
-          message: (error as Error).message,
+        toast.add({
+          type: "error",
+          title: (error as Error).message,
+          timeout: 6500,
         });
     } finally {
       if (generation === sessionGeneration.current) setPendingSettings(null);
     }
   }
 
-  async function save(next: Partial<MascotChatSettings>, field: SaveField) {
-    const result = await persist(next, field, async () => ({
+  async function save(next: Partial<MascotChatSettings>) {
+    const result = await persist(next, async () => ({
       settings: await saveMascotSettings(next),
     }));
     return Boolean(result);
@@ -179,7 +163,7 @@ export function useMascotSettings(
 
   function changeMascotPersona(mascotPersona: string) {
     if (!settings || mascotPersona === selectedMascotPersona) return;
-    void save({ mascotPersona }, "mascotRole");
+    void save({ mascotPersona });
   }
 
   return {
@@ -196,15 +180,13 @@ export function useMascotSettings(
       updateRole(saveAiChatRole(input, id)),
     setRoleEnabled: (id: string, enabled: boolean) =>
       updateRole(setAiChatRoleEnabled(id, enabled)),
-    saveError,
-    clearSaveError: () => setSaveError(null),
     saving,
     selectedMascotPersona,
     selectedPersonality: pendingSettings?.personality ?? settings?.personality,
     reload: () => setReloadCount((count) => count + 1),
     save,
     applyModel: (input: ApplyTextModelInput) =>
-      persist(input, "defaultModel", () => applyTextModel(input)),
+      persist(input, () => applyTextModel(input)),
     changeMascotPersona,
   };
 }

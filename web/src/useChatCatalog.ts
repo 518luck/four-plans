@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { toast } from "@/components/ui/toast";
 import type {
   AiChatSkillSummary,
   AiChatToolPatch,
@@ -49,20 +50,23 @@ export type SkillCatalog = ReturnType<
 export function useToolCatalog(visible: boolean, onUnauthorized: () => void) {
   const catalog = useChatCatalog(visible, listChatTools, onUnauthorized);
   const [saving, setSaving] = useState(false);
-  const [error, setError] = useState("");
   async function save(patch: AiChatToolPatch) {
     setSaving(true);
-    setError("");
     try {
       catalog.setItems(await updateChatTool(patch));
       return true;
     } catch (cause) {
       if (cause instanceof ApiError && cause.status === 401) onUnauthorized();
-      else setError((cause as Error).message);
+      else
+        toast.add({
+          type: "error",
+          title: (cause as Error).message,
+          timeout: 6500,
+        });
       return false;
     } finally {
       setSaving(false);
     }
   }
-  return { ...catalog, saving, error, setError, save };
+  return { ...catalog, saving, save };
 }

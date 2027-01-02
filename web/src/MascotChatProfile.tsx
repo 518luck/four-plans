@@ -8,7 +8,6 @@ import {
   Settings2,
   type LucideIcon,
 } from "lucide-react";
-import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import {
   Card,
@@ -132,11 +131,7 @@ export default function MascotChatProfile({
     ? card
     : undefined;
   const { models, loading: modelsLoading, disabled: busy } = modelPicker;
-  const {
-    selectedPersonality: personality,
-    selectedMascotPersona,
-    saveError,
-  } = config;
+  const { selectedPersonality: personality, selectedMascotPersona } = config;
   const choices = personalityChoices(config.settings?.personalityOverrides);
   const current = choices.find(({ value }) => value === personality);
   const settingsDisabled = busy || config.saving || !config.settings;
@@ -233,7 +228,7 @@ export default function MascotChatProfile({
                 value={personality}
                 onValueChange={(next) => {
                   if (isPersonality(next))
-                    void config.save({ personality: next }, "personality");
+                    void config.save({ personality: next });
                 }}
               >
                 {choices.map(({ value, label, Icon }) => (
@@ -289,12 +284,6 @@ export default function MascotChatProfile({
         >
           <ChatModelMenuItems models={models} onChange={modelPicker.onChange} />
         </ProfileMenu>
-        {(saveError?.field === "mascotRole" ||
-          saveError?.field === "personality") && (
-          <Alert variant="destructive" className="px-2 py-1">
-            <AlertDescription>{saveError.message}</AlertDescription>
-          </Alert>
-        )}
       </CardContent>
     </>
   );

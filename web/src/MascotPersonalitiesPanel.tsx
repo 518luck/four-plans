@@ -3,7 +3,6 @@ import { useId, useState } from "react";
 import { Check, RotateCcw } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { FieldError } from "@/components/ui/field";
 import type { MascotChatSettings } from "../../shared/contracts";
 import {
   defaultPersonality,
@@ -34,7 +33,6 @@ export default function MascotPersonalitiesPanel({
     tuning: PersonalityTuning | null;
   } | null>(null);
   const [resetAll, setResetAll] = useState(false);
-  const [failed, setFailed] = useState<MascotPersonalityId | "all">();
   const [status, setStatus] = useState("");
   const { settings, settingsLoadError, saving, selectedPersonality } = config;
   const overrides = settings?.personalityOverrides;
@@ -46,26 +44,18 @@ export default function MascotPersonalitiesPanel({
       matchesCatalog(search, label, value, personalities[value].label, voice),
   );
   const draft = editing && (editing.tuning ?? personalityTuning(editing.id));
-  const error = config.saveError?.field === "personalityCatalog" && (
-    <FieldError className="w-full">{config.saveError.message}</FieldError>
-  );
 
   async function save(changes: Partial<MascotChatSettings>, message: string) {
-    setFailed(undefined);
     setStatus("");
-    const saved = await config.save(changes, "personalityCatalog");
+    const saved = await config.save(changes);
     setResetAll(false);
-    if (!saved) {
-      setFailed(resetAll ? "all" : (editing?.id ?? changes.personality));
-      return;
-    }
+    if (!saved) return;
     setEditing(null);
     setStatus(message);
   }
 
   function closeEditor() {
     if (saving) return;
-    setFailed(undefined);
     setEditing(null);
   }
 
@@ -90,7 +80,6 @@ export default function MascotPersonalitiesPanel({
       <span role="status" className="sr-only">
         {status}
       </span>
-      {failed === "all" && error}
       {settingsLoadError ? (
         <p className="ai-chat-catalog-error" role="alert">
           {settingsLoadError}{" "}
@@ -121,7 +110,6 @@ export default function MascotPersonalitiesPanel({
                   title={`编辑「${label}」`}
                   disabled={saving}
                   onClick={() => {
-                    setFailed(undefined);
                     setEditing({
                       id: value,
                       tuning: overrides?.[value]
@@ -165,7 +153,6 @@ export default function MascotPersonalitiesPanel({
               }
             >
               <p>{voice}</p>
-              {!editing && failed === value && error}
             </ChatCatalogCard>
           ))}
         </ul>
@@ -204,7 +191,6 @@ export default function MascotPersonalitiesPanel({
               />
             </div>
             <footer className="modal-footer">
-              {failed === editing.id && error}
               <Button
                 type="button"
                 variant="outline"
@@ -212,7 +198,6 @@ export default function MascotPersonalitiesPanel({
                 className="mr-auto"
                 disabled={saving || !editing.tuning}
                 onClick={() => {
-                  setFailed(undefined);
                   setEditing({ id: editing.id, tuning: null });
                 }}
               >

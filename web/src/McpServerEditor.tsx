@@ -31,7 +31,6 @@ export default function McpServerEditor({
   entry,
   initialSearch,
   saving,
-  saveError,
   onClose,
   onRefresh,
   onSave,
@@ -40,7 +39,6 @@ export default function McpServerEditor({
   entry?: McpCatalogEntry;
   initialSearch: string;
   saving: boolean;
-  saveError: string;
   onClose: () => void;
   onRefresh: (name: string) => void;
   onSave: (config: McpConfig, changedName?: string) => void;
@@ -289,14 +287,6 @@ export default function McpServerEditor({
           />
         </FieldGroup>
         <footer className="modal-footer">
-          {saveError && (
-            <p
-              role="alert"
-              className="ai-chat-catalog-error mr-auto self-center"
-            >
-              {saveError}
-            </p>
-          )}
           <Button
             variant="outline"
             size="sm"

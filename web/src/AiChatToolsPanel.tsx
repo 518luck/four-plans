@@ -664,15 +664,7 @@ export default function AiChatToolsPanel({
   onUnauthorized: () => void;
 }) {
   const headingId = useId();
-  const {
-    items: tools,
-    loadError,
-    retry,
-    saving,
-    error,
-    setError,
-    save,
-  } = catalog;
+  const { items: tools, loadError, retry, saving, save } = catalog;
   const [selectedGroup, setSelectedGroup] = useState("all");
   const [detailName, setDetailName] = useState<string>();
   const [detailEdit, setDetailEdit] = useState(false);
@@ -724,15 +716,13 @@ export default function AiChatToolsPanel({
       正在保存…
     </span>
   );
-  const errorMessage = (loadError || error) && (
+  const errorMessage = loadError && (
     <Alert variant="destructive">
       <AlertDescription>
-        {loadError || error}
-        {loadError && (
-          <Button type="button" variant="outline" size="sm" onClick={retry}>
-            重试
-          </Button>
-        )}
+        {loadError}
+        <Button type="button" variant="outline" size="sm" onClick={retry}>
+          重试
+        </Button>
       </AlertDescription>
     </Alert>
   );
@@ -747,7 +737,6 @@ export default function AiChatToolsPanel({
         aria-haspopup="dialog"
         disabled={saving}
         onClick={() => {
-          setError("");
           setDetailEdit(false);
           setDetailName(name);
         }}
@@ -832,7 +821,6 @@ export default function AiChatToolsPanel({
               title="编辑"
               disabled={saving}
               onClick={() => {
-                setError("");
                 setDetailName(name);
                 setDetailEdit(true);
               }}

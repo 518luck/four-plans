@@ -49,7 +49,12 @@ export default function PasswordSettingsPanel({
         onUnauthorized();
         return;
       }
-      setError(err instanceof Error ? err.message : "修改密码失败");
+      if (
+        err instanceof ApiError &&
+        (err.code === "credentials" || err.status === 400)
+      )
+        setError(err.message);
+      else onNotify(err instanceof Error ? err.message : "修改密码失败", true);
     } finally {
       setSaving(false);
     }

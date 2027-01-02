@@ -187,7 +187,6 @@ export default function ScheduledTaskEditor({
   );
   const [effort, setEffort] = useState(task?.reasoningEffort);
   const [saving, setSaving] = useState(false);
-  const [error, setError] = useState("");
   const followDefault = !binding;
   const defaultModel = config.settings
     ? featureModel(config.settings, diary ? "diary" : "scheduled")
@@ -231,7 +230,6 @@ export default function ScheduledTaskEditor({
       reasoningEffort: models.effortOverride,
     };
     setSaving(true);
-    setError("");
     try {
       if (diary) {
         const { time, ...rule } = schedule;
@@ -268,7 +266,12 @@ export default function ScheduledTaskEditor({
       }
     } catch (cause) {
       if (cause instanceof ApiError && cause.status === 401) onUnauthorized();
-      else setError((cause as Error).message);
+      else
+        toast.add({
+          type: "error",
+          title: (cause as Error).message,
+          timeout: 6500,
+        });
       setSaving(false);
     }
   }
@@ -479,7 +482,6 @@ export default function ScheduledTaskEditor({
               </Button>
             </FieldError>
           )}
-          {error && <FieldError>{error}</FieldError>}
         </fieldset>
         <footer>
           <Button

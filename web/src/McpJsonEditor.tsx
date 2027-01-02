@@ -16,13 +16,11 @@ import McpPrinciple from "./McpPrinciple";
 export default function McpJsonEditor({
   config,
   saving,
-  saveError,
   onApply,
   onClose,
 }: {
   config: McpConfig;
   saving: boolean;
-  saveError: string;
   onApply: (config: McpConfig) => void;
   onClose: () => void;
 }) {
@@ -107,11 +105,6 @@ export default function McpJsonEditor({
             <p className="mcp-config-hint">无需认证的服务可省略 headers。</p>
           </CollapsibleContent>
         </Collapsible>
-        {saveError && (
-          <p className="ai-chat-catalog-error" role="alert">
-            {saveError}
-          </p>
-        )}
         <footer className="modal-footer">
           <Button
             type="button"

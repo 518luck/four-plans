@@ -144,16 +144,10 @@ export default function ScheduledTasksPanel({
   onUnauthorized: () => void;
 }) {
   const id = useId();
-  const {
-    selectedId,
-    onSelect,
-    onOpenDiary,
-    onOpenChat,
-    onChatUpdated,
-  } = navigation;
+  const { selectedId, onSelect, onOpenDiary, onOpenChat, onChatUpdated } =
+    navigation;
   const [data, setData] = useState<ScheduledTaskList>();
   const [revision, setRevision] = useState(0);
-  const [error, setError] = useState("");
   const [loadError, setLoadError] = useState("");
   const [filter, setFilter] = useState("all");
   const [editor, setEditor] = useState<
@@ -237,7 +231,6 @@ export default function ScheduledTasksPanel({
 
   function saved(item: ScheduledChat | MascotDiarySchedule) {
     setEditor(undefined);
-    setError("");
     clearSearch();
     setFilter("all");
     if (!("id" in item)) {
@@ -270,7 +263,6 @@ export default function ScheduledTasksPanel({
     const id = "id" in item ? item.id : "mascot-diary";
     const path = `${endpoint}/${id}`;
     setPending({ id, action });
-    setError("");
     try {
       if (!("id" in item)) {
         if (action === "toggle") {
@@ -341,7 +333,12 @@ export default function ScheduledTasksPanel({
         onChatUpdated();
     } catch (cause) {
       if (cause instanceof ApiError && cause.status === 401) onUnauthorized();
-      else setError((cause as Error).message);
+      else
+        toast.add({
+          type: "error",
+          title: (cause as Error).message,
+          timeout: 6500,
+        });
     } finally {
       setPending(undefined);
       setDeleting(undefined);
@@ -354,18 +351,11 @@ export default function ScheduledTasksPanel({
       aria-labelledby={id}
       data-detail={Boolean(selected)}
     >
-      {(loadError || error) && (
+      {loadError && (
         <Alert variant="destructive">
           <AlertDescription>
-            {loadError || error}
-            <Button
-              variant="link"
-              size="sm"
-              onClick={() => {
-                setError("");
-                refresh();
-              }}
-            >
+            {loadError}
+            <Button variant="link" size="sm" onClick={refresh}>
               重新读取
             </Button>
           </AlertDescription>

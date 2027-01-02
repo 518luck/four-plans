@@ -895,17 +895,13 @@ test("感知范围展示全局共用项和各页面关联，日记、长期记�
   const failed = renderExtensions(
     "多云日记",
     { items: null, loadError: "工具读取失败" },
-    {
-      settings: { careDiary: false },
-      saveError: { field: "careDiary", message: "日记设置保存失败" },
-    },
+    { settings: { careDiary: false } },
   );
   assert.deepEqual(titles(failed, "h3"), ["多云日记"]);
   assert.equal(
     diarySwitch(failed, "多云日记").getAttribute("aria-checked"),
     "false",
   );
-  assert.match(markup(failed), /日记设置保存失败/);
   for (const search of ["普通计划", "持久计划"])
     assert.match(markup(renderExtensions(search)), /没有匹配的结果/);
   for (const search of ["清醒提醒", "测试生成", "帮我缓一缓"]) {

@@ -11,6 +11,7 @@ import Modal from "./Modal";
 import ReminderAdvanceSelect from "./ReminderAdvanceSelect";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
+import { toast } from "@/components/ui/toast";
 import { useId, useState, type FormEvent } from "react";
 import { Check, LoaderCircle, Send } from "lucide-react";
 import { ApiError, jsonBody, request, type ReminderSettings } from "./api";
@@ -45,7 +46,6 @@ export default function ReminderSettingsPanel({
   const [testResult, setTestResult] = useState<{
     webhookUrl: string;
     webhookSecret: string;
-    ok: boolean;
     msg: string;
   } | null>(null);
 
@@ -82,7 +82,12 @@ export default function ReminderSettingsPanel({
       onSaved(saved);
     } catch (err) {
       if (err instanceof ApiError && err.status === 401) onUnauthorized();
-      else setError(err instanceof Error ? err.message : "保存设置失败");
+      else
+        toast.add({
+          type: "error",
+          title: err instanceof Error ? err.message : "保存设置失败",
+          timeout: 6500,
+        });
     } finally {
       setSaving(false);
     }
@@ -105,7 +110,6 @@ export default function ReminderSettingsPanel({
       setTestResult({
         webhookUrl,
         webhookSecret,
-        ok: true,
         msg: res.message || "测试消息发送成功！",
       });
     } catch (err) {
@@ -113,11 +117,10 @@ export default function ReminderSettingsPanel({
         onUnauthorized();
         return;
       }
-      setTestResult({
-        webhookUrl,
-        webhookSecret,
-        ok: false,
-        msg: err instanceof Error ? err.message : "发送失败，请检查配置",
+      toast.add({
+        type: "error",
+        title: err instanceof Error ? err.message : "发送失败，请检查配置",
+        timeout: 6500,
       });
     } finally {
       setTesting(false);
@@ -204,12 +207,9 @@ export default function ReminderSettingsPanel({
                 />
               </Field>
               {testResult?.webhookUrl === webhookUrl &&
-                testResult.webhookSecret === webhookSecret &&
-                (testResult.ok ? (
+                testResult.webhookSecret === webhookSecret && (
                   <p role="status">{testResult.msg}</p>
-                ) : (
-                  <FieldError>{testResult.msg}</FieldError>
-                ))}
+                )}
             </>
           )}
           {error && <FieldError>{error}</FieldError>}

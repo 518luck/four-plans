@@ -1,12 +1,14 @@
 import assert from "node:assert/strict";
-import { test, vi } from "vitest";
+import { expect, test, vi } from "vitest";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import PerceptionOverview from "../src/PerceptionOverview.tsx";
 import PerceptionScopeItems from "../src/PerceptionScopeItems.tsx";
+import PerceptionEditor from "../src/PerceptionEditor.tsx";
 import { perceptionCatalog } from "../src/perceptionCatalog.ts";
 import { setAiChatSkillEnabled } from "../src/api.ts";
+import { toast } from "../src/components/ui/toast.tsx";
 
 vi.mock("../src/api.ts", async (importOriginal) => {
   const actual = await importOriginal();
@@ -319,7 +321,8 @@ test("感知范围内可查看四格计划的技能文件和同一包的使用�
       files: [
         {
           path: "references/index.md",
-          base64: Buffer.from("# 四格计划使用指南\n包内手册示例").toString("base64"),
+          base64:
+            Buffer.from("# 四格计划使用指南\n包内手册示例").toString("base64"),
         },
       ],
     }),
@@ -340,11 +343,38 @@ test("感知范围内可查看四格计划的技能文件和同一包的使用�
   assert.match(dialog.textContent, /内置技能 · four-plans · 只读/);
   assert.equal(button("SKILL.md").getAttribute("aria-current"), "true");
   fireEvent.click(button("使用手册"));
-  const manual = await screen.findByRole("article", { name: "四格计划使用指南" });
+  const manual = await screen.findByRole("article", {
+    name: "四格计划使用指南",
+  });
   assert.match(manual.textContent, /包内手册示例/);
   fireEvent.click(button("技能文件"));
   assert.ok(button("references/index.md"));
-  assert.deepEqual(fetch.mock.calls.map(([url]) => url), [
-    "/api/chat/skills/builtin?name=four-plans",
-  ]);
+  assert.deepEqual(
+    fetch.mock.calls.map(([url]) => url),
+    ["/api/chat/skills/builtin?name=four-plans"],
+  );
+});
+
+test("感知配置保存失败时使用浮动提示", async () => {
+  const notify = vi.spyOn(toast, "add").mockImplementation(() => "toast-id");
+  const save = vi.fn(async () => {
+    throw new Error("保存失败");
+  });
+  render(
+    createElement(PerceptionEditor, {
+      scope: "global",
+      scopes: { global: ["skill:weekly-review"] },
+      options: perceptionCatalog(skills, tools, mcp),
+      query: "",
+      onSave: save,
+    }),
+  );
+  fireEvent.click(screen.getByRole("button", { name: "保存配置" }));
+  await waitFor(() => expect(save).toHaveBeenCalled());
+  await waitFor(() =>
+    expect(notify).toHaveBeenCalledWith(
+      expect.objectContaining({ type: "error", title: "保存失败" }),
+    ),
+  );
+  expect(screen.queryByRole("alert")).toBeNull();
 });

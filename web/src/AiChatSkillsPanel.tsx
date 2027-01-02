@@ -8,6 +8,7 @@ import {
   DropdownMenuGroup,
 } from "@/components/ui/dropdown-menu";
 import { Button } from "@/components/ui/button";
+import { toast } from "@/components/ui/toast";
 import { useId, useRef, useState } from "react";
 import { Compass, Plus, Upload } from "lucide-react";
 import {
@@ -84,13 +85,17 @@ export default function AiChatSkillsPanel({
     save: () => Promise<AiChatSkillSummary>,
   ) {
     setStatus("");
-    setError("");
     setSaving(action);
     try {
       applySkill(action, await save());
     } catch (error) {
       if (error instanceof ApiError && error.status === 401) onUnauthorized();
-      else setError((error as Error).message);
+      else
+        toast.add({
+          type: "error",
+          title: (error as Error).message,
+          timeout: 6500,
+        });
     } finally {
       setSaving(null);
     }

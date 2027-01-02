@@ -1,6 +1,5 @@
 import { useMemo, useState } from "react";
 import { Button } from "@/components/ui/button";
-import { FieldError } from "@/components/ui/field";
 import {
   textModelTargets,
   type TextModelTarget,
@@ -82,14 +81,9 @@ export default function DefaultModelPanel({
         advice: adviceModelBinding(available, advice.items),
       }}
       saving={config.saving}
-      error={
-        config.saveError?.field === "defaultModel"
-          ? config.saveError.message
-          : ""
-      }
       onSave={async (target, binding) => {
         if (target === "global" && !binding.providerId) {
-          if (await config.save(binding, "defaultModel")) {
+          if (await config.save(binding)) {
             onNotify("已清除全局默认，单独设置已保留");
           }
           return;
@@ -139,14 +133,12 @@ function TextDefaults({
   providers,
   bindings,
   saving,
-  error,
   onSave,
 }: {
   settings: MascotChatSettings;
   providers: LlmProviderConfig[];
   bindings: Partial<Record<TextModelTarget, ChatModelBinding>>;
   saving: boolean;
-  error: string;
   onSave: (target: Target, binding: ChatModelBinding) => Promise<void>;
 }) {
   const [binding, setBinding] = useState<ChatModelBinding>({
@@ -199,7 +191,6 @@ function TextDefaults({
                 ? "清除全局默认"
                 : "设置全局默认"}
           </Button>
-          {action === "global" && error && <FieldError>{error}</FieldError>}
           <p
             className="llm-hint wrap-anywhere"
             title={settings.model}
@@ -237,11 +228,6 @@ function TextDefaults({
                   saving={saving && action === key}
                   onChange={(value) => save(key, value)}
                 />
-                {action === key && error && (
-                  <FieldError className="col-span-full pb-2">
-                    {error}
-                  </FieldError>
-                )}
               </div>
             ))}
           </div>

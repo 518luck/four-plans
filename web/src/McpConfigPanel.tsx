@@ -1,6 +1,7 @@
 import PageLoading from "./PageLoading";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
+import { toast } from "@/components/ui/toast";
 import {
   Empty,
   EmptyDescription,
@@ -45,8 +46,6 @@ export default function McpConfigPanel({
   onUnauthorized: () => void;
 }) {
   const { items: config, setItems: setConfig, loadError, retry } = mcpCatalog;
-  const [saveError, setSaveError] = useState("");
-  const error = loadError || saveError;
   const [saving, setSaving] = useState(false);
   const [reload, setReload] = useState(0);
   const [editor, setEditor] = useState<Editor>();
@@ -105,14 +104,12 @@ export default function McpConfigPanel({
 
   function changeEditor(next?: Editor) {
     if (saving) return;
-    setSaveError("");
     setEditor(next);
   }
 
   async function save(next: McpConfig, changedName?: string) {
     if (saving) return;
     setSaving(true);
-    setSaveError("");
     try {
       const saved = await request<McpConfig>(endpoint, {
         method: "PUT",
@@ -127,7 +124,12 @@ export default function McpConfigPanel({
       } else setEditor(undefined);
     } catch (cause) {
       if (cause instanceof ApiError && cause.status === 401) onUnauthorized();
-      else setSaveError((cause as Error).message);
+      else
+        toast.add({
+          type: "error",
+          title: (cause as Error).message,
+          timeout: 6500,
+        });
     } finally {
       setSaving(false);
     }
@@ -169,10 +171,10 @@ export default function McpConfigPanel({
           </Button>
         </div>
       </header>
-      {error && !editor && (
+      {loadError && !editor && (
         <Alert variant="destructive">
           <AlertDescription>
-            {error}
+            {loadError}
             {!config && (
               <Button variant="outline" size="sm" type="button" onClick={retry}>
                 重试
@@ -181,7 +183,7 @@ export default function McpConfigPanel({
           </AlertDescription>
         </Alert>
       )}
-      {!config && !error && <PageLoading>正在读取配置…</PageLoading>}
+      {!config && !loadError && <PageLoading>正在读取配置…</PageLoading>}
       {servers?.length ? (
         <ul className="ai-chat-catalog is-grid" aria-label="MCP 服务列表">
           {servers.map((entry) => (
@@ -225,7 +227,6 @@ export default function McpConfigPanel({
         <McpJsonEditor
           config={config}
           saving={saving}
-          saveError={saveError}
           onClose={() => changeEditor()}
           onApply={save}
         />
@@ -237,7 +238,6 @@ export default function McpConfigPanel({
           entry={detail}
           initialSearch={editor.search}
           saving={saving}
-          saveError={saveError}
           onClose={() => changeEditor()}
           onRefresh={refreshServer}
           onSave={save}

@@ -2,6 +2,7 @@ import { Switch } from "@/components/ui/switch";
 import { Button } from "@/components/ui/button";
 import SelectField from "./SelectField";
 import { Input } from "@/components/ui/input";
+import { toast } from "@/components/ui/toast";
 import { speechModels, voicesFor } from "../../shared/modelCatalog.mts";
 import { useEffect, useRef, useState } from "react";
 import { ChevronRight, Play, Square } from "lucide-react";
@@ -43,7 +44,6 @@ export default function MascotSpeechPanel({
 }) {
   const [saving, setSaving] = useState(false);
   const [playing, setPlaying] = useState(false);
-  const [error, setError] = useState("");
   const stop = useRef<() => void>(() => {});
   useEffect(() => () => stop.current(), []);
 
@@ -96,7 +96,6 @@ export default function MascotSpeechPanel({
 
   function edit(next: SpeechBinding | null) {
     stop.current();
-    setError("");
     setDraft(next);
   }
 
@@ -104,12 +103,15 @@ export default function MascotSpeechPanel({
     if (!draft || !valid || saving) return;
     stop.current();
     setSaving(true);
-    setError("");
     try {
       await speech.save(draft);
       setDraft(null);
     } catch (cause) {
-      setError((cause as Error).message);
+      toast.add({
+        type: "error",
+        title: (cause as Error).message,
+        timeout: 6500,
+      });
     } finally {
       setSaving(false);
     }
@@ -117,13 +119,13 @@ export default function MascotSpeechPanel({
 
   function preview(binding: SpeechBinding) {
     if (playing) return stop.current();
-    setError("");
     setPlaying(true);
     stop.current = speakMascot(
       `你好，我是${appearance.name}。这是我的朗读声音。`,
       {
         preview: binding,
-        onError: setError,
+        onError: (message) =>
+          toast.add({ type: "error", title: message, timeout: 6500 }),
         onEnd: () => setPlaying(false),
       },
     );
@@ -214,7 +216,6 @@ export default function MascotSpeechPanel({
         )}
       </div>
       {loadError && <FieldError>{loadError}</FieldError>}
-      {!draft && error && <FieldError>{error}</FieldError>}
       {draft && !loading && !loadError && (
         <Dialog
           open
@@ -335,7 +336,6 @@ export default function MascotSpeechPanel({
                   </Field>
                 )}
               </FieldGroup>
-              {error && <FieldError>{error}</FieldError>}
               <div className="flex flex-wrap items-center justify-end gap-2">
                 {sampleButton}
                 <Button

@@ -1,5 +1,6 @@
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
+import { toast } from "@/components/ui/toast";
 import { Spinner } from "@/components/ui/spinner";
 import { Download } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
@@ -129,12 +130,16 @@ export default function SkillPreview({
   async function importPreview() {
     if (!preview || saving) return;
     setSaving(true);
-    setError("");
     try {
       onImported(await importAiChatSkill(preview));
     } catch (error) {
       if (error instanceof ApiError && error.status === 401) onUnauthorized();
-      else setError((error as Error).message);
+      else
+        toast.add({
+          type: "error",
+          title: (error as Error).message,
+          timeout: 6500,
+        });
       setSaving(false);
     }
   }

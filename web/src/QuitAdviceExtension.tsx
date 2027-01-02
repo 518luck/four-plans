@@ -3,6 +3,7 @@ import { ChevronRight, CigaretteOff } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
 import { Alert, AlertDescription } from "@/components/ui/alert";
+import { toast } from "@/components/ui/toast";
 import {
   ApiError,
   getAdviceSettings,
@@ -49,7 +50,6 @@ export default function QuitAdviceExtension({
   } = useChatCatalog(true, getAdviceSettings, onUnauthorized);
   const [pending, setPending] = useState<"save" | "test" | null>(null);
   const [preview, setPreview] = useState("");
-  const [error, setError] = useState("");
   const { settings, available, providerLoadError, settingsLoadError } = config;
   const loadFailure = loadError || providerLoadError || settingsLoadError;
   const { selected, providerName, selectedLabel } = useChatModels(
@@ -66,7 +66,6 @@ export default function QuitAdviceExtension({
     if (!advice || pending) return;
     setPending(action);
     setPreview("");
-    setError("");
     try {
       if (action === "save") {
         setAdvice(
@@ -79,7 +78,11 @@ export default function QuitAdviceExtension({
     } catch (cause) {
       if (cause instanceof ApiError && cause.status === 401) onUnauthorized();
       else
-        setError(cause instanceof Error ? cause.message : "操作失败，请重试");
+        toast.add({
+          type: "error",
+          title: cause instanceof Error ? cause.message : "操作失败，请重试",
+          timeout: 6500,
+        });
     } finally {
       setPending(null);
     }
@@ -161,11 +164,6 @@ export default function QuitAdviceExtension({
           <div role="status" className="wrap-anywhere">
             {preview}
           </div>
-        )}
-        {error && (
-          <Alert variant="destructive">
-            <AlertDescription>{error}</AlertDescription>
-          </Alert>
         )}
       </div>
     </ChatCatalogCard>

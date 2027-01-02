@@ -139,7 +139,10 @@ function ProfileEditor({
     } catch (cause) {
       if (cause instanceof ApiError && cause.status === 401) onUnauthorized();
       else
-        setError(cause instanceof Error ? cause.message : "保存失败，请重试。");
+        onNotify(
+          cause instanceof Error ? cause.message : "保存失败，请重试。",
+          true,
+        );
     } finally {
       setSaving(false);
     }

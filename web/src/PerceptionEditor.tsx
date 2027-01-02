@@ -8,6 +8,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Label } from "@/components/ui/label";
+import { toast } from "@/components/ui/toast";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { matchesPerception, type PerceptionOption } from "./perceptionCatalog";
 import SelectField from "./SelectField";
@@ -40,7 +41,6 @@ export default function PerceptionEditor({
   const [filter, setFilter] = useState("all");
   const [status, setStatus] = useState("all");
   const [saving, setSaving] = useState(false);
-  const [error, setError] = useState("");
   const title = useRef<HTMLHeadingElement>(null);
   useLayoutEffect(() => {
     title.current?.focus({ preventScroll: true });
@@ -78,11 +78,14 @@ export default function PerceptionEditor({
   }
   async function submit() {
     setSaving(true);
-    setError("");
     try {
       await onSave(scope, [...draft]);
     } catch (cause) {
-      setError((cause as Error).message);
+      toast.add({
+        type: "error",
+        title: (cause as Error).message,
+        timeout: 6500,
+      });
       setSaving(false);
     }
   }
@@ -143,11 +146,6 @@ export default function PerceptionEditor({
           </Button>
         </div>
       </div>
-      {error && (
-        <p role="alert" className="mb-4 text-sm text-destructive">
-          {error}
-        </p>
-      )}
       <div>
         {!groups.size && (
           <p
