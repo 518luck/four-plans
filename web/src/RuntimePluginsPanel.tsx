@@ -84,7 +84,7 @@ export function RuntimePluginFilters({
   if (!active) return null;
   return (
     <FilterToggleGroup<RuntimePluginFilter>
-      className="segmented-control ai-chat-catalog-filter"
+      className="ai-chat-catalog-filter"
       ariaLabel="按控制方式筛选运行时插件"
       items={filters.map(({ value, label, entries }) => ({
         value,

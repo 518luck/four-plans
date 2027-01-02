@@ -660,17 +660,32 @@
 
 .ai-chat-catalog-controls .ai-chat-catalog-filter {
   margin-bottom: 6px;
+  color: var(--secondary);
 }
 
-.ai-chat-catalog-controls .ai-chat-catalog-filter button {
+.ai-chat-catalog-controls .ai-chat-catalog-filter > button {
   height: 28px;
+  padding-inline: 8px;
+  gap: 4px;
   font-size: 13px;
 }
 
-.ai-chat-catalog-controls .ai-chat-catalog-filter [aria-pressed="true"] {
+.ai-chat-catalog-controls
+  .ai-chat-catalog-filter
+  > button[aria-pressed="true"] {
   color: var(--accent);
-  background: var(--surface);
-  box-shadow: 0 1px 3px var(--focus-shadow);
+  background: color-mix(in srgb, var(--accent) 10%, transparent);
+  box-shadow: none;
+}
+
+.ai-chat-catalog-controls .ai-chat-catalog-filter [data-slot="badge"] {
+  height: auto;
+  padding: 0;
+  background: transparent;
+  color: inherit;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  opacity: 0.7;
 }
 
 .ai-chat-more-tabs {
