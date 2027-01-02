@@ -36,6 +36,7 @@ export const productPages = {
   tools: "更多 → 能力 → 工具",
   context: "更多 → 能力 → 感知范围",
   "agent-loop": "更多 → 能力 → Agent 循环",
+  "runtime-plugins": "更多 → 能力 → 运行时插件",
 } as const;
 
 export type ProductPage = keyof typeof productPages;

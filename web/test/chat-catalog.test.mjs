@@ -10,6 +10,7 @@ import ChatExtensionPrinciple from "../src/ChatExtensionPrinciple.tsx";
 import ChatMorePanel from "../src/ChatMorePanel.tsx";
 import ChatToolPrinciple, { toolGuides } from "../src/ChatToolPrinciple.tsx";
 import AiChatToolsPanel from "../src/AiChatToolsPanel.tsx";
+import RuntimePluginsPanel from "../src/RuntimePluginsPanel.tsx";
 import PlanProposalCard from "../src/PlanProposalCard.tsx";
 import PerceptionOverview from "../src/PerceptionOverview.tsx";
 import { perceptionCatalog } from "../src/perceptionCatalog.ts";
@@ -254,7 +255,7 @@ test("更多按所选页面展示分组和横向标签，Agent 循环无需搜�
     Array.from(lists[0].querySelectorAll('[role="tab"]'), (el) =>
       el.textContent.trim(),
     ),
-    ["工具", "感知范围", "Agent 循环"],
+    ["工具", "感知范围", "Agent 循环", "运行时插件"],
   );
   const trigger = lists[0].previousElementSibling;
   assert.equal(trigger.getAttribute("aria-haspopup"), "menu");
@@ -285,6 +286,21 @@ test("更多按所选页面展示分组和横向标签，Agent 循环无需搜�
   );
   assert.equal(loop.querySelector('input[type="search"]'), null);
 
+  const runtime = parseHtml(render("runtime-plugins"));
+  assert.equal(
+    runtime
+      .querySelector('[role="tab"][aria-selected="true"]')
+      .textContent.trim(),
+    "运行时插件",
+  );
+  assert.equal(
+    runtime
+      .querySelector('[role="tabpanel"]:not([hidden]) h1')
+      .textContent.trim(),
+    "运行时插件",
+  );
+  assert.ok(runtime.querySelector('input[aria-label="搜索运行时插件"]'));
+
   const schedule = parseHtml(render("schedule"));
   const group = schedule.querySelector('[role="tablist"]');
   assert.equal(group.getAttribute("aria-label"), "插件");
@@ -293,6 +309,82 @@ test("更多按所选页面展示分组和横向标签，Agent 循环无需搜�
     "定时任务",
   );
   assert.ok(schedule.querySelector('input[aria-label="搜索定时任务"]'));
+});
+
+test("运行时插件面板只读展示插件名、包名和版本，支持搜索和失败重试", () => {
+  const catalog = {
+    items: {
+      cordis: "4.2.1",
+      plugins: [
+        {
+          name: "AgentLoop",
+          package: "@deepseek-ai/dsh-agent-loop",
+          version: "0.3.0-rc.4",
+        },
+        {
+          name: "llm-pi-ai",
+          package: "@deepseek-ai/dsh-llm-pi-ai",
+          version: "0.3.0-rc.4",
+        },
+      ],
+    },
+    loadError: "",
+    retry() {},
+  };
+  function render(search, extra = {}) {
+    return parseHtml(
+      renderToStaticMarkup(
+        createElement(RuntimePluginsPanel, {
+          visible: true,
+          search,
+          catalog,
+          ...extra,
+        }),
+      ),
+    );
+  }
+  function rows(page) {
+    return Array.from(
+      page.querySelectorAll('table[aria-label="已挂载的运行时插件"] tbody tr'),
+      (row) =>
+        Array.from(row.querySelectorAll("td"), (cell) =>
+          cell.textContent.trim(),
+        ),
+    );
+  }
+  const page = render("");
+  assert.equal(page.querySelector("h1").textContent.trim(), "运行时插件");
+  assert.match(
+    page.querySelector("header").textContent,
+    /Cordis 4\.2\.1 · 已挂载 2 个/,
+  );
+  assert.deepEqual(rows(page), [
+    ["AgentLoop", "@deepseek-ai/dsh-agent-loop", "0.3.0-rc.4"],
+    ["llm-pi-ai", "@deepseek-ai/dsh-llm-pi-ai", "0.3.0-rc.4"],
+  ]);
+  assert.equal(page.querySelector("input, button, textarea, select"), null);
+  assert.deepEqual(rows(render("dsh-llm-pi")), [
+    ["llm-pi-ai", "@deepseek-ai/dsh-llm-pi-ai", "0.3.0-rc.4"],
+  ]);
+  assert.equal(rows(render("0.3.0-rc.4")).length, 2);
+  assert.equal(rows(render("no-such-plugin")).length, 0);
+  assert.match(render("no-such-plugin").body.textContent, /没有匹配的结果/);
+
+  const failed = render("", {
+    catalog: { items: null, loadError: "运行时插件读取失败", retry() {} },
+  });
+  assert.match(failed.body.textContent, /运行时插件读取失败/);
+  assert.equal(failed.querySelector("button").textContent.trim(), "重试");
+  assert.equal(
+    renderToStaticMarkup(
+      createElement(RuntimePluginsPanel, {
+        visible: false,
+        search: "",
+        catalog,
+      }),
+    ),
+    "",
+  );
 });
 
 test("内置工具的原理分别展示对应的调用参数、启用条件和执行源码", async (t) => {
@@ -690,16 +782,16 @@ test("感知范围展示全局共用项和各页面关联，日记、长期记�
     );
   assert.match(page.querySelector(global).textContent, /全局.*2 项.*配置/);
   assert.deepEqual(titles(page, '[role="tab"]'), [
-    "全部页面35",
+    "全部页面36",
     "单独配置2",
-    "沿用全局33",
+    "沿用全局34",
   ]);
   assert.deepEqual(moduleGroups(page), [
     { title: "计划", count: "5 个页面", expanded: "true" },
     { title: "AI 与助手", count: "4 个页面", expanded: "true" },
     { title: "健康", count: "7 个页面", expanded: "true" },
     { title: "记录与生活", count: "9 个页面", expanded: "true" },
-    { title: "更多", count: "9 个页面", expanded: "true" },
+    { title: "更多", count: "10 个页面", expanded: "true" },
     { title: "设置", count: "1 个页面", expanded: "true" },
   ]);
   assert.equal(

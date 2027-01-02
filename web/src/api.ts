@@ -53,6 +53,7 @@ import type {
   SkillPage,
   AiChatTool,
   AiChatToolPatch,
+  RuntimePlugins,
   AiChatSendInput,
   AiChatSendResponse,
   AiChatStreamEvent,
@@ -447,6 +448,11 @@ const AI_CHAT_SESSIONS_PATH = "/api/chat/sessions";
 const AI_CHAT_ROLES_PATH = "/api/chat/roles";
 const AI_CHAT_SKILLS_PATH = "/api/chat/skills";
 const AI_CHAT_TOOLS_PATH = "/api/chat/tools";
+const CHAT_RUNTIME_PLUGINS_PATH = "/api/chat/runtime-plugins";
+
+export function listRuntimePlugins(signal: AbortSignal) {
+  return request<RuntimePlugins>(CHAT_RUNTIME_PLUGINS_PATH, { signal });
+}
 
 export async function listChatTools(signal: AbortSignal) {
   const { tools } = await request<{ tools: AiChatTool[] }>(AI_CHAT_TOOLS_PATH, {

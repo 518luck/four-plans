@@ -120,6 +120,7 @@ const pageGroups: PageGroup[] = [
       "tools",
       "context",
       "agent-loop",
+      "runtime-plugins",
     ],
   },
   {

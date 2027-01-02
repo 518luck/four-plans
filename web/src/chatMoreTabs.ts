@@ -1,5 +1,6 @@
 import {
   Clock3,
+  Package,
   Plug,
   Puzzle,
   Radar,
@@ -23,6 +24,7 @@ const capabilityTabs = [
   { id: "tools", name: "工具", icon: Wrench },
   { id: "context", name: "感知范围", icon: Radar },
   { id: "agent-loop", name: "Agent 循环", icon: RefreshCw },
+  { id: "runtime-plugins", name: "运行时插件", icon: Package },
 ] as const;
 
 export const moreGroups = [

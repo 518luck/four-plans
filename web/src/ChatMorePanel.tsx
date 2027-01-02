@@ -27,6 +27,7 @@ import AiChatRolesPanel from "./AiChatRolesPanel";
 import AiChatSkillsPanel from "./AiChatSkillsPanel";
 import type { ActiveChatModel } from "./aiChatModels";
 import AiChatToolsPanel from "./AiChatToolsPanel";
+import RuntimePluginsPanel from "./RuntimePluginsPanel";
 import {
   moreGroupFor,
   moreGroups,
@@ -34,7 +35,11 @@ import {
   type MoreGroup,
 } from "./chatMoreTabs";
 import { useChatCatalog, useToolCatalog } from "./useChatCatalog";
-import { listAiChatSkills, type ReminderSettings } from "./api";
+import {
+  listAiChatSkills,
+  listRuntimePlugins,
+  type ReminderSettings,
+} from "./api";
 import MascotContextPanel from "./MascotContextPanel";
 import MascotPersonalitiesPanel from "./MascotPersonalitiesPanel";
 import McpConfigPanel, { loadMcpConfig } from "./McpConfigPanel";
@@ -115,6 +120,11 @@ export default function ChatMorePanel({
         (point?.category === "extension" && point.stage !== "outside")),
     onUnauthorized,
   );
+  const runtimePluginsCatalog = useChatCatalog(
+    visible && tab === "runtime-plugins",
+    listRuntimePlugins,
+    onUnauthorized,
+  );
   const [marketOpen, setMarketOpen] = useState(false);
   const searchKey = tab === "context" && editingScope ? "contextDetail" : tab;
   const searchInput = useRef<HTMLInputElement>(null);
@@ -125,6 +135,7 @@ export default function ChatMorePanel({
     mcp: "",
     skills: "",
     extensions: "",
+    "runtime-plugins": "",
     roles: "",
     schedule: "",
     personalities: "",
@@ -288,6 +299,13 @@ export default function ChatMorePanel({
               mcp={mcpCatalog}
             />
           )}
+        </TabsContent>
+        <TabsContent value="runtime-plugins">
+          <RuntimePluginsPanel
+            visible={visible && tab === "runtime-plugins"}
+            search={searches["runtime-plugins"]}
+            catalog={runtimePluginsCatalog}
+          />
         </TabsContent>
         {toolPanel("extensions")}
         <TabsContent value="mcp" keepMounted>

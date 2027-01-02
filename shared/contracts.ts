@@ -301,6 +301,20 @@ export type AiChatToolPatch =
       description: string;
       parameters: Record<string, unknown>;
     };
+export interface RuntimePlugin {
+  /** Cordis 运行时里的插件名。 */
+  name: string;
+  /** 插件的 npm 包名。 */
+  package: string;
+  /** 已安装包的版本。 */
+  version: string;
+}
+export interface RuntimePlugins {
+  /** Cordis 框架版本。 */
+  cordis: string;
+  /** 当前聊天运行时已挂载的 DSH 插件。 */
+  plugins: RuntimePlugin[];
+}
 export interface AiChatSkillMetadata {
   name: string;
   description: string;
