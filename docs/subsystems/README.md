@@ -2,22 +2,22 @@
 
 按要修改的行为选择设计页，再沿页面中的链接核对源码和测试。前端和 Worker 共用 [TypeScript 契约](../../shared/contracts.ts)，HTTP 与定时处理入口在 [Worker](../../cloudflare/src/index.ts)。
 
-| 子系统        | 设计页与适用范围                                    |
-| ------------- | --------------------------------------------------- |
-| 账号与会话    | [首次设置、登录、资料与会话失效](account.md)        |
-| 计划看板      | [任务位置、乐观更新、搁置箱、回收站与统计](board.md)        |
-| 标签管理      | [计划与博客的标签分类、编辑、关联和删除](board.md#标签管理) |
-| 持久计划      | [每日任务生成、换日、打卡与恢复](recurring.md)      |
-| 飞书提醒      | [计划提醒和戒烟回访的触发与发送](reminders.md)      |
-| 定时任务      | [自动发送聊天消息、运行记录、通知和多云日记](scheduled-tasks.md) |
-| AI 聊天与多云 | [会话、文档、作品、摘要、侧聊、文件与后台生成](chat.md)         |
-| 博客          | [个人文章、标签筛选、Markdown 编辑与搜索](blog.md)   |
-| 日记          | [个人日记、多云日记与记忆](diary.md)                |
-| 人生地图      | [节日日历、插旗、地点与引用个人日记](life-map.md)        |
-| 戒烟          | [事件、救急记录与回访状态](quit.md)                 |
-| 攒钱          | [收支、工资时钟、存款与贷款](savings.md)                  |
-| 健康          | [健康导航、每日健康、循证健康知识库、四组记录与健康趋势](health.md)         |
-| 运行与部署    | [Cloudflare 部署、迁移和线上验证](../CLOUDFLARE.md) |
+| 子系统        | 设计页与适用范围                                                    |
+| ------------- | ------------------------------------------------------------------- |
+| 账号与会话    | [首次设置、登录、资料与会话失效](account.md)                        |
+| 计划看板      | [任务位置、乐观更新、搁置箱、回收站与统计](board.md)                |
+| 标签管理      | [计划与博客的标签分类、编辑、关联和删除](board.md#标签管理)         |
+| 持久计划      | [每日任务生成、换日、打卡与恢复](recurring.md)                      |
+| 飞书提醒      | [计划提醒和戒烟回访的触发与发送](reminders.md)                      |
+| 定时任务      | [自动发送聊天消息、运行记录、通知和多云日记](scheduled-tasks.md)    |
+| AI 聊天与多云 | [会话、文档、作品、摘要、侧聊、文件与后台生成](chat.md)             |
+| 博客          | [个人文章、标签筛选、Markdown 编辑与搜索](blog.md)                  |
+| 日记          | [个人日记、多云日记与记忆](diary.md)                                |
+| 人生地图      | [节日日历、插旗、地点与引用个人日记](life-map.md)                   |
+| 戒烟          | [事件、救急记录与回访状态](quit.md)                                 |
+| 攒钱          | [收支、工资时钟、存款与贷款](savings.md)                            |
+| 健康          | [健康导航、每日健康、循证健康知识库、四组记录与健康趋势](health.md) |
+| 运行与部署    | [Cloudflare 部署、迁移和线上验证](../CLOUDFLARE.md)                 |
 
 各设计页的「验证」列出可选的回归用例和手动场景。按[分级测试](../code-standards.md#分级测试)选择本次受影响的部分，覆盖相关调用方。
 
@@ -31,7 +31,9 @@
 
 ## 应用日志
 
-前端和 Worker 通过[共享入口](../../shared/logger.ts)使用 Pino，默认记录警告和错误。开发时，浏览器日志通过 [Vite 热更新通道](../../web/scripts/browserLogs.ts)写入 `.logs/browser.log`，[本地 Worker](../../scripts/wrangler.mjs) 的日志写入 `.logs/worker.log`。两份日志各自按大小和日期轮转，详见[本地日志](../CLOUDFLARE.md#本地日志)。线上浏览器只输出到控制台，Worker 使用 [Cloudflare 日志采集](../../cloudflare/wrangler.jsonc)。浏览器还会记录未捕获异常和未处理的 Promise 拒绝（`ui.uncaught_error`、`ui.unhandled_rejection`），根渲染错误记 `ui.root_failed`，分区错误 `ui.section_failed` 附带 `componentStack` 和可选的 `boundary` 名称。
+前端和 Worker 通过[共享入口](../../shared/logger.ts)使用 Pino，默认记录警告和错误。开发时，浏览器日志通过 [Vite 热更新通道](../../web/scripts/browserLogs.ts)写入 `.logs/browser.log`，[本地 Worker](../../scripts/wrangler.mjs) 的日志写入 `.logs/worker.log`。两份日志各自按大小和日期轮转，详见[本地日志](../CLOUDFLARE.md#本地日志)。Worker 使用 [Cloudflare 日志采集](../../cloudflare/wrangler.jsonc)。浏览器还会记录未捕获异常和未处理的 Promise 拒绝（`ui.uncaught_error`、`ui.unhandled_rejection`），根渲染错误记 `ui.root_failed`，分区错误 `ui.section_failed` 附带 `componentStack` 和可选的 `boundary` 名称。
+
+生产构建的浏览器 warn/error 在[客户端上报器](../../web/src/clientLogs.ts)中脱敏后上报：warn 采样 25%，error 全量；每个级别还有客户端每分钟上限。请求 `POST /api/client-logs`，需要已登录；Worker [接口](../../cloudflare/src/routes/clientLogs.ts)限制 16 KiB 请求体、字段层级和事件格式，按用户在每个 Worker 实例内每分钟最多 60 条限流，再次脱敏后以 `browser.<原事件>` 写入 Pino，并附 `clientTime` 与本次上报的 `reportRequestId`。原记录里的 `httpRequestId` 保留用于关联最初失败的请求。上报失败只在浏览器静默丢弃，不会递归产生新日志；登录前或会话失效时的浏览器日志仍只留在控制台。开发模式不启用上报，继续走上面的 Vite 通道。
 
 [共享异常字段](../../shared/logger.ts)保留原始异常类型 `errorType`、消息 `message` 和堆栈 `stack`，通过 `cause` 逐层查看包装前的错误，批量失败的子错误在 `errors` 中。`location` 标出首个脚本位置，`causeType`、`causeLocation` 和 `sourceCode` 便于按底层类型、位置和错误码查找。见[异常字段测试](../../web/test/logger.test.mjs)。
 

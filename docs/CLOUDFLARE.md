@@ -6,12 +6,12 @@
 
 按[项目复用规则](../AGENTS.md#本地服务复用)，在准备书库、构建或迁移之前检查。根目录的 `pnpm dev` 和 `pnpm start` 先检查目标端口。端口占用时在书库准备和迁移前退出，不接管进程。确认兼容后直接访问已有地址。自定义端口和独立入口仍需主动检查。
 
-| 入口 | 核对已有服务时要区分的行为 |
-| --- | --- |
-| [`pnpm dev`](../scripts/dev.mjs) | 准备书库并应用本地 D1 迁移，再启动 Wrangler（8792）和 Vite（5178，严格端口）。[Vite](../web/vite.config.ts) 将 API 转到 `127.0.0.1:8792`。 |
-| [`pnpm start`](../scripts/start.mjs) | 要求已有 `web/dist/index.html`，准备书库并迁移，再由 Wrangler 提供构建产物和 API。检查 `HOST`、`PORT`（默认 8792）和构建版本。 |
-| [`pnpm --dir web dev`](../web/package.json) | 单独启动 Vite，仍会访问固定的 API 目标。 |
-| [`pnpm --dir cloudflare dev`](../cloudflare/package.json) 或直接运行 Wrangler | 前者准备书库并以顶层配置启动 8792，不走根脚本的迁移。直接调用时核对实际参数、环境和持久化目录。 |
+| 入口                                                                          | 核对已有服务时要区分的行为                                                                                                                 |
+| ----------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
+| [`pnpm dev`](../scripts/dev.mjs)                                              | 准备书库并应用本地 D1 迁移，再启动 Wrangler（8792）和 Vite（5178，严格端口）。[Vite](../web/vite.config.ts) 将 API 转到 `127.0.0.1:8792`。 |
+| [`pnpm start`](../scripts/start.mjs)                                          | 要求已有 `web/dist/index.html`，准备书库并迁移，再由 Wrangler 提供构建产物和 API。检查 `HOST`、`PORT`（默认 8792）和构建版本。             |
+| [`pnpm --dir web dev`](../web/package.json)                                   | 单独启动 Vite，仍会访问固定的 API 目标。                                                                                                   |
+| [`pnpm --dir cloudflare dev`](../cloudflare/package.json) 或直接运行 Wrangler | 前者准备书库并以顶层配置启动 8792，不走根脚本的迁移。直接调用时核对实际参数、环境和持久化目录。                                            |
 
 1. 在 macOS 用 `lsof -nP -iTCP -sTCP:LISTEN` 查实际监听，包括自定义端口。用 `lsof -a -p PID -d cwd` 核对工作区，沿父进程核对启动方式、环境和绑定，避免输出密钥。检查代码版本、未提交改动和热更新影响。
 2. 确认目标是本地项目后，匿名请求实际地址的 [`GET /api/health`](../cloudflare/src/index.ts)，例如 `curl -q --noproxy '*' --max-time 3 http://127.0.0.1:8792/api/health`。检查 Vite 时也核对代理目标和前端内容。返回 200 和 `{"status":"ok"}` 只能证明 API 与 D1 可读，不能证明构建、迁移或沙盒能力匹配。
@@ -24,7 +24,7 @@ Worker 测试使用[临时 D1](../cloudflare/test/fixture.mjs)，避免写入日
 从仓库根目录启动服务后，可按时间和 `event` 查看 `.logs/` 下的逐行 JSON。[应用日志](subsystems/README.md#应用日志)保留脱敏后的上游响应、请求编号、异常堆栈和原因链。
 
 - `pnpm dev` 和 `pnpm start` 由[本地启动脚本](../scripts/wrangler.mjs)保留终端输出，只把 Worker 的 Pino 日志写入 `.logs/worker.log`。单独运行 Wrangler 时没有这一步。
-- `pnpm dev` 或 `pnpm --dir web dev` 下，[Vite 插件](../web/scripts/browserLogs.ts)通过热更新连接接收浏览器的 Pino 日志，首次收到时打开 `.logs/browser.log`。浏览器仍保留控制台输出。`pnpm start` 使用构建产物，和线上一样没有浏览器日志回传。
+- `pnpm dev` 或 `pnpm --dir web dev` 下，[Vite 插件](../web/scripts/browserLogs.ts)通过热更新连接接收浏览器的 Pino 日志，首次收到时打开 `.logs/browser.log`。浏览器仍保留控制台输出。`pnpm start` 使用生产构建，浏览器 warn/error 会经 `/api/client-logs` 脱敏采样上报，再由本地 Worker 写入 `.logs/worker.log`；浏览器控制台仍保留输出。
 - [文件写入](../scripts/localLogs.mjs)使用 `rotating-file-stream`。两份日志各自在本地午夜或写满 10 MiB 时轮转，重启后重新打开文件也检查是否跨日。单条日志完整写入，可能略超阈值。每次轮转结束后，各自最多保留 7 份归档，归档总量各不超过 50 MiB，超限自动删除最早的归档。当前文件另计。
 - 本地 `.logs/worker.log` 中的堆栈保留 Wrangler 打包后的脚本位置。部署配置开启 `upload_source_maps`，Cloudflare Workers Logs 中的堆栈可映射回源文件。
 
@@ -105,12 +105,12 @@ docker build --label "$FOUR_PLANS_TEMP_LABEL" --label "io.four-plans.build-tag=$
 
 仓库配置：
 
-| 类型             | 名称                    | 内容                                         |
-| ---------------- | ----------------------- | -------------------------------------------- |
-| Actions Secret   | `CLOUDFLARE_API_TOKEN`  | 限定部署账号的 Workers 脚本编辑、D1 编辑令牌 |
+| 类型                   | 名称                     | 内容                                                   |
+| ---------------------- | ------------------------ | ------------------------------------------------------ |
+| Actions Secret         | `CLOUDFLARE_API_TOKEN`   | 限定部署账号的 Workers 脚本编辑、D1 编辑令牌           |
 | production 环境 Secret | `HEALTH_BOOKS_CACHE_KEY` | 独立生成的 32 字节随机密钥，编码为 64 位十六进制字符串 |
-| Actions Variable | `CLOUDFLARE_ACCOUNT_ID` | `wrangler.jsonc` 中的部署账号                |
-| Worker Secret    | `BOOTSTRAP_TOKEN`       | 首次创建个人账号的私密初始化密钥             |
+| Actions Variable       | `CLOUDFLARE_ACCOUNT_ID`  | `wrangler.jsonc` 中的部署账号                          |
+| Worker Secret          | `BOOTSTRAP_TOKEN`        | 首次创建个人账号的私密初始化密钥                       |
 
 Worker Secret 保存在 Cloudflare，常规发布会保留，无需放进 Actions。`BOOTSTRAP_TOKEN` 只在账号尚未创建时使用；创建后初始化接口关闭。生产工作流使用的 GitHub Actions 固定到具体提交版本。令牌过期或撤销后，需要更新 Actions Secret 才能继续部署。
 

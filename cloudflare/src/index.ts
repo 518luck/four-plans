@@ -40,6 +40,7 @@ import { healthRoutes, healthReadingRoutes } from "./routes/health";
 import { savingsRoutes } from "./routes/savings";
 import { quitRoutes } from "./routes/quit";
 import { scheduledTaskRoutes } from "./routes/scheduledTasks";
+import { clientLogRoutes } from "./routes/clientLogs";
 
 const api = new Hono<ApiEnv>({
   // Hono 默认将 HEAD 交给 GET。这里让 HEAD 只经过鉴权和未匹配处理，避免触发任务生成。
@@ -90,6 +91,7 @@ api.use("*", async (c, next) => {
 });
 
 api.route("/api", accountRoutes);
+api.route("/api", clientLogRoutes);
 api.route("/api", taskRoutes);
 api.route("/api/tags", tagRoutes);
 api.route("/api", recurringRoutes);

@@ -4,12 +4,14 @@ import ReactDOM from "react-dom/client";
 import { MotionConfig } from "motion/react";
 import App from "./App";
 import RootErrorBoundary from "./RootErrorBoundary";
+import { installClientLogReporter } from "./clientLogs";
 import { installGlobalErrorHandlers } from "./globalErrors";
 import "./frosted-dark.css";
 import "./styles.css";
 import "./frosted-workspace.css";
 import "./theme-palettes.css";
 
+if (import.meta.env.PROD) installClientLogReporter();
 installGlobalErrorHandlers();
 
 // Reuse the root when Vite replaces the entry module during local previews.

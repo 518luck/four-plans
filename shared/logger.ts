@@ -30,6 +30,22 @@ const hot = (
   }
 ).hot;
 
+export type ClientLogSinkRecord = {
+  event?: unknown;
+  time?: number;
+  level?: number;
+  [field: string]: unknown;
+};
+
+let clientLogSink: ((record: ClientLogSinkRecord) => void) | undefined;
+
+/** Installed only by the browser build's client log reporter. */
+export function setClientLogSink(
+  sink: ((record: ClientLogSinkRecord) => void) | undefined,
+) {
+  clientLogSink = sink;
+}
+
 function writeLocalRecord(record: object) {
   let json = JSON.stringify(record);
   // Miniflare 按管道块分别解码，长行可能在汉字中间断开。JSON.parse 会还原原文。
@@ -42,6 +58,34 @@ function writeLocalRecord(record: object) {
   console.log("[four-plans:log]" + json);
 }
 
+const inBrowser =
+  typeof (globalThis as { window?: unknown }).window !== "undefined";
+const transmit =
+  hot || inBrowser
+    ? {
+        send(
+          _level: string,
+          {
+            ts,
+            level,
+            messages,
+          }: {
+            ts: number;
+            level: { value: number };
+            messages: unknown[];
+          },
+        ) {
+          const record = {
+            ...(messages[0] as object),
+            time: ts,
+            level: level.value,
+          };
+          if (hot) hot.send("four-plans:log", record);
+          clientLogSink?.(record);
+        },
+      }
+    : undefined;
+
 export const logger: Record<
   "debug" | "info" | "warn" | "error",
   (entry: LogEntry) => void
@@ -51,15 +95,7 @@ export const logger: Record<
     asObject: true,
     // 只给本地 Node 进程发送已脱敏的应用日志，避免收集 Wrangler 的其他输出。
     write: localWorker ? writeLocalRecord : undefined,
-    transmit: hot && {
-      send(_, { ts, level, messages }) {
-        hot.send("four-plans:log", {
-          ...messages[0],
-          time: ts,
-          level: level.value,
-        });
-      },
-    },
+    transmit,
   },
 });
 
