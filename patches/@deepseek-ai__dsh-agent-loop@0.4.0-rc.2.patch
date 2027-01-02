@@ -1,0 +1,51 @@
+diff --git a/lib/index.js b/lib/index.js
+index 262b6e6..0657bb3 100644
+--- a/lib/index.js
++++ b/lib/index.js
+@@ -427,9 +427,9 @@ var AssistantStreamAttempt = class {
+ 		});
+ 	}
+ 	/** Snapshot one chunk once, then feed durable compaction, assembly, and live publication. */
+-	push(chunk) {
++	push(chunk, time = Date.now()) {
+ 		const timed = this.accumulator.push({
+-			time: Date.now(),
++			time,
+ 			chunk
+ 		});
+ 		this.assembler.push(timed.chunk);
+@@ -856,6 +856,7 @@ var ReactLoopAgent = class {
+ 		const { turn, step, abort: { signal } } = this.phase;
+ 		signal.throwIfAborted();
+ 		const { assembly } = decision;
++		let requestTools = assembly.tools;
+ 		let firstAttempt = true;
+ 		while (true) {
+ 			const { config, preparedCall } = await this.prepareRequest(turn, step, decision.selection, signal);
+@@ -880,7 +881,7 @@ var ReactLoopAgent = class {
+ 			} else this.session.append("user/message", message, { surfaceOp: "append" });
+ 			if (context !== void 0 && !contextAdmitted) this.session.append("user/message", context, { surfaceOp: "append" });
+ 			firstAttempt = false;
+-			const request = this.buildRequest(config, preparedCall, assembly.tools, {
++			const request = this.buildRequest(config, preparedCall, requestTools, {
+ 				turn,
+ 				step
+ 			}, startsRequestSeries, signal);
+@@ -897,7 +898,8 @@ var ReactLoopAgent = class {
+ 				started = true;
+ 				for await (const chunk of stream) {
+ 					signal.throwIfAborted();
+-					live.push(chunk);
++					const receivedAt = chunk[Symbol.for("four-plans.receivedAt")];
++					live.push(receivedAt === void 0 ? chunk : { ...chunk }, receivedAt);
+ 				}
+ 				const endTime = Math.max(startTime, Date.now());
+ 				signal.throwIfAborted();
+@@ -965,6 +967,7 @@ var ReactLoopAgent = class {
+ 					signal.throwIfAborted();
+ 					await action.beforeResend?.();
+ 					signal.throwIfAborted();
++					if (action.omitTools === true) requestTools = [];
+ 					continue;
+ 				}
+ 				const finish = live.finish;

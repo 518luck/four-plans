@@ -66,7 +66,6 @@ export class ChatRuns extends ChatHost {
       const [workspace] = registry.list();
       return Response.json({
         id: workspace.id,
-        status: await workspace.status(),
         members: workspace.sessionIds,
         pinned: registry.pinnedSessionIds,
         archived: registry.archivedSessionIds,

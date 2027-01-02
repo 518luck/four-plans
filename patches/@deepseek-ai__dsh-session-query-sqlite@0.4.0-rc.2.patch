@@ -1,7 +1,9 @@
 diff --git a/lib/index.js b/lib/index.js
+index 82fcf62..36f7270 100644
 --- a/lib/index.js
 +++ b/lib/index.js
-@@ -62,5 +62,7 @@
+@@ -61,7 +61,9 @@ async function openSearchDatabase(path, journalMode) {
+ 			if (version !== 8) resetDerivedSchema(db, userTables);
  		}
  		db.exec(`PRAGMA journal_mode = ${journalMode.toUpperCase()}`);
 +		db.exec(`PRAGMA application_id = ${SESSION_QUERY_SQLITE_APPLICATION_ID}`);
@@ -9,26 +11,34 @@ diff --git a/lib/index.js b/lib/index.js
 +		db.exec(`PRAGMA user_version = 8`);
  		ensureTemporarySchema(db);
  		return db;
-@@ -82,5 +84,4 @@
+ 	} catch (error) {
+@@ -81,7 +83,6 @@ function resetDerivedSchema(db, userTables) {
+ 	db.exec("PRAGMA user_version = 0");
  }
  function ensurePersistentSchema(db) {
 -	db.exec(`PRAGMA application_id = ${SESSION_QUERY_SQLITE_APPLICATION_ID}`);
  	db.exec(`
      CREATE TABLE IF NOT EXISTS search_state (
-@@ -116,5 +117,4 @@
+       singleton         INTEGER PRIMARY KEY CHECK (singleton = 1),
+@@ -115,7 +116,6 @@ function ensurePersistentSchema(db) {
+       tokenize = 'unicode61'
      )
    `);
 -	db.exec(`PRAGMA user_version = 8`);
  }
  function ensureTemporarySchema(db) {
-@@ -607,5 +607,5 @@
+ 	db.exec(`
+@@ -606,7 +606,7 @@ var SqliteSessionQueryEngine = class extends SessionQueryEngine {
+ 		this._db = void 0;
  	}
  	async _open() {
 -		this._db = await openSearchDatabase(this.config.path, this.config.journalMode);
 +		this._db = this.openIndex ? this.openIndex(ensurePersistentSchema, ensureTemporarySchema, () => { this._globalGeneration += 1; }) : await openSearchDatabase(this.config.path, this.config.journalMode);
  		const state = this._db.prepare("SELECT global_generation FROM search_state WHERE singleton = 1").get();
  		this._globalGeneration = state.global_generation;
-@@ -679,16 +679,22 @@
+ 		this._localGeneration = state.global_generation;
+@@ -678,18 +678,24 @@ var SqliteSessionQueryEngine = class extends SessionQueryEngine {
+ 		if (hasWrites) {
  			let began = false;
  			try {
 -				db.exec("BEGIN IMMEDIATE");
@@ -62,3 +72,4 @@ diff --git a/lib/index.js b/lib/index.js
 -				db.exec("COMMIT");
  			} catch (error) {
  				/* v8 ignore next -- a BEGIN failure has no transaction to roll back; the common wrapper still reports it. */
+ 				if (began)

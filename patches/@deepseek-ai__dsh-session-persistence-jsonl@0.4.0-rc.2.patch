@@ -1,0 +1,13 @@
+diff --git a/src/storage.ts b/src/storage.ts
+index e19b574..5cdd618 100644
+--- a/src/storage.ts
++++ b/src/storage.ts
+@@ -32,7 +32,7 @@ import type {
+   SessionHandleReadOptions,
+   SessionHandleReadResult,
+ } from '@deepseek-ai/dsh-session-persistence'
+-import type { SessionWriteLease } from './lease.ts'
++type SessionWriteLease = { release(): Promise<void> }
+ 
+ /** Maximum intentional wait before a routed live session batch starts writing. */
+ export const LIVE_WRITE_BATCH_MAX_DELAY_MS = 200

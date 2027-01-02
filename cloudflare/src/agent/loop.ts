@@ -338,8 +338,10 @@ export function installModel(
     { global: true },
   );
   ctx.on(
-    "agent/request-error",
+    "agent/request-finish",
     async (event, next) => {
+      if (event.reason.kind !== "error" && event.reason.kind !== "aborted")
+        return next();
       const { reply } = attempt;
       // A direct HTTP stream has already delivered these deltas. Retrying the
       // step would append the same visible text a second time, so fail now.

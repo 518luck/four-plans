@@ -44,7 +44,6 @@ export async function transientAgent(
       { signal },
     );
     const { agent } = await ctx.agents.createFromData(data, {
-      mode: "create",
       agentOptions: { provider, model },
       signal,
     });

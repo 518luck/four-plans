@@ -1,27 +1,46 @@
 diff --git a/lib/index.js b/lib/index.js
+index c5e207d..5f7f3fc 100644
 --- a/lib/index.js
 +++ b/lib/index.js
-@@ -379,3 +379,3 @@
+@@ -377,7 +377,7 @@ var RemoteStreamMuxServer = class {
+ 		if (this.heartbeatTimer !== void 0) return;
+ 		this.heartbeatTimer = setInterval(() => {
  			for (const socket of this.server.clients) {
 -				if (socket.readyState !== WebSocket.OPEN) continue;
 +				if (socket.readyState !== 1 /* OPEN */) continue;
  				const missed = this.missedHeartbeats.get(socket);
-@@ -557,3 +557,3 @@
+ 				if (missed >= MAX_MISSED_HEARTBEATS) {
+ 					setImmediate(() => {
+@@ -555,7 +555,7 @@ var RemoteStreamMuxConnection = class {
+ 		}
+ 	}
  	async sendFailure(streamId, error) {
 -		if (this.socket.readyState !== WebSocket.OPEN) return;
 +		if (this.socket.readyState !== 1 /* OPEN */) return;
  		try {
-@@ -573,3 +573,3 @@
+ 			await this.send({
+ 				type: "error",
+@@ -571,7 +571,7 @@ var RemoteStreamMuxConnection = class {
+ 	* @param signal - the waiting stream's cancellation.
+ 	*/
  	async backlogDrained(signal) {
 -		while (this.queuedBytes > this.streamOutboxBytes && this.socket.readyState === WebSocket.OPEN && !signal.aborted) {
 +		while (this.queuedBytes > this.streamOutboxBytes && this.socket.readyState === 1 /* OPEN */ && !signal.aborted) {
  			this.drained ??= Promise.withResolvers();
-@@ -604,3 +604,3 @@
+ 			const cancelled = Promise.withResolvers();
+ 			const onAbort = () => {
+@@ -602,7 +602,7 @@ var RemoteStreamMuxConnection = class {
+ 			this.drained = void 0;
+ 		};
  		const delivery = this.writes.then(() => new Promise((resolve, reject) => {
 -			if (this.socket.readyState !== WebSocket.OPEN) {
 +			if (this.socket.readyState !== 1 /* OPEN */) {
  				settled();
-@@ -1869,2 +1869,6 @@
+ 				reject(/* @__PURE__ */ new Error("api gateway: Remote stream socket is closed"));
+ 				return;
+@@ -1867,4 +1867,8 @@ function isObject(value) {
+ 	return typeof value === "object" && value !== null || typeof value === "function";
+ }
  //#endregion
 +// WebSocketPair performs the upgrade, compression and control frames.
 +export function serveRemoteStreams(socket, open, failure) {
@@ -29,9 +48,12 @@ diff --git a/lib/index.js b/lib/index.js
 +}
  export { TypertGatewayError, TypertGatewayService, TypertGatewayService as default };
 diff --git a/lib/types/index.d.ts b/lib/types/index.d.ts
+index cfd1aae..3a73391 100644
 --- a/lib/types/index.d.ts
 +++ b/lib/types/index.d.ts
-@@ -140,2 +140,11 @@
+@@ -144,5 +144,14 @@ export declare class TypertGatewayService extends Service implements TypertGatew
+     private resolveReceiverContext;
+     private resolveParameter;
  }
 +export declare function serveRemoteStreams(socket: {
 +    readonly readyState: number;
@@ -43,3 +65,5 @@ diff --git a/lib/types/index.d.ts b/lib/types/index.d.ts
 +    send(text: string, options: {compress: boolean}, done: (error?: Error) => void): void;
 +}, open: (endpoint: string, payload: unknown, uplink: AsyncIterable<unknown>, control: AbortController) => Promise<AsyncIterable<unknown>>, failure: TypertGatewayWireStream['failure']): Promise<void>;
  export default TypertGatewayService;
+ //# sourceMappingURL=index.d.ts.map
+\ No newline at end of file

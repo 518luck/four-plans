@@ -1,19 +1,24 @@
 diff --git a/lib/index.js b/lib/index.js
+index 5cd2ead..c497afd 100644
 --- a/lib/index.js
 +++ b/lib/index.js
-@@ -1,5 +1,4 @@
+@@ -1,6 +1,5 @@
  import z from "@deepseek-ai/schemastery";
  import { StorageError, UNIT_NAME_RE, storageBackendServiceKey } from "@deepseek-ai/dsh-storage";
 -import { DatabaseSync } from "node:sqlite";
  import { mkdir, open } from "node:fs/promises";
  import { dirname, resolve } from "node:path";
-@@ -51,4 +50,5 @@
+ //#region lib/types/schema.js
+@@ -50,6 +49,7 @@ async function openDatabase(path, journalMode) {
+ 		});
  		await createDatabaseFile(actual);
  	}
 +	const { DatabaseSync } = await import("node:sqlite");
  	const db = new DatabaseSync(actual);
  	try {
-@@ -65,4 +65,8 @@
+ 		configureDatabase(db, actual, journalMode);
+@@ -64,6 +64,10 @@ function configureDatabase(db, path, journalMode) {
+ 	db.exec(`PRAGMA journal_mode = ${journalMode.toUpperCase()}`);
  	const { user_version: onDisk } = db.prepare("PRAGMA user_version").get();
  	if (onDisk !== 0 && onDisk !== 1) throw new StorageError("version-mismatch", `storage database at "${path}" has schema version ${onDisk}, incompatible with this build (1)`);
 +	ensureTables(db);
@@ -22,42 +27,51 @@ diff --git a/lib/index.js b/lib/index.js
 +function ensureTables(db) {
  	db.exec(`
      CREATE TABLE IF NOT EXISTS units (
-@@ -77,5 +81,4 @@
+       name    TEXT PRIMARY KEY,
+@@ -76,7 +80,6 @@ function configureDatabase(db, path, journalMode) {
+       value TEXT NOT NULL
      ) STRICT
    `);
 -	if (onDisk === 0) db.exec(`PRAGMA user_version = 1`);
  }
  /**
-@@ -208,8 +211,16 @@
+ * Physical table name for one unit table. Both segments are validated against
+@@ -207,10 +210,18 @@ var SqliteKvUnit = class {
+ 			operation();
  			return;
  		}
+-		this.db.exec("BEGIN IMMEDIATE");
+-		try {
 +		const apply = () => {
-+			const changed = operation() > 0;
-+			if (this.needsVersionStamp && changed) this.db.prepare("UPDATE units SET version = ? WHERE name = ?").run(this.descriptor.version, this.descriptor.name);
+ 			const changed = operation() > 0;
+ 			if (this.needsVersionStamp && changed) this.db.prepare("UPDATE units SET version = ? WHERE name = ?").run(this.descriptor.version, this.descriptor.name);
 +			return changed;
 +		};
 +		if (this.db.transactionSync) {
 +			if (this.db.transactionSync(apply)) this.needsVersionStamp = false;
 +			return;
 +		}
- 		this.db.exec("BEGIN IMMEDIATE");
- 		try {
--			const changed = operation() > 0;
--			if (this.needsVersionStamp && changed) this.db.prepare("UPDATE units SET version = ? WHERE name = ?").run(this.descriptor.version, this.descriptor.name);
++		this.db.exec("BEGIN IMMEDIATE");
++		try {
 +			const changed = apply();
  			this.db.exec("COMMIT");
  			if (changed) this.needsVersionStamp = false;
-@@ -295,5 +306,5 @@
+ 		} catch (error) {
+@@ -294,7 +305,7 @@ var SqliteStorageBackend = class {
+ 	* @param config - Validated plugin configuration.
  	*/
  	constructor(config) {
 -		this.ready = openDatabase(config.path, config.journalMode);
 +		this.ready = config.openDatabase ? Promise.resolve(config.openDatabase(ensureTables, STORAGE_SQLITE_SCHEMA_VERSION)) : openDatabase(config.path, config.journalMode);
  		this.ready.catch(() => {});
  	}
+ 	openUnit(descriptor) {
 diff --git a/lib/types/index.d.ts b/lib/types/index.d.ts
+index 3957e58..2cb1efd 100644
 --- a/lib/types/index.d.ts
 +++ b/lib/types/index.d.ts
-@@ -43,4 +43,17 @@
+@@ -42,6 +42,19 @@ export declare const Config: z<Config>;
+  * rollback makes all reads, writes, and opens reject the retained failure;
   * close the backend and recreate it before further use.
   */
 +export interface HostedDatabase {
@@ -75,16 +89,21 @@ diff --git a/lib/types/index.d.ts b/lib/types/index.d.ts
 +}
  export declare class SqliteStorageBackend implements StorageBackend {
      /** The key-value facet; the only shape this backend serves. */
-@@ -54,5 +67,5 @@
+     readonly kv: KvFacet;
+@@ -53,7 +66,7 @@ export declare class SqliteStorageBackend implements StorageBackend {
+     /**
       * @param config - Validated plugin configuration.
       */
 -    constructor(config: Config);
 +    constructor(config: Config | HostedConfig);
      private openUnit;
      private materializeUnit;
-@@ -72,4 +85,4 @@
+     private ensureUsable;
+@@ -71,5 +84,5 @@ export declare class SqliteStorageBackend implements StorageBackend {
+  * @param ctx - Plugin context (must inject `storage`).
   * @param config - Validated plugin configuration.
   */
 -export declare function apply(ctx: Context, config: Config): void;
 +export declare function apply(ctx: Context, config: Config | HostedConfig): void;
  //# sourceMappingURL=index.d.ts.map
+\ No newline at end of file

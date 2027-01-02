@@ -1,43 +1,66 @@
 diff --git a/lib/index.js b/lib/index.js
+index d86eacd..205c316 100644
 --- a/lib/index.js
 +++ b/lib/index.js
-@@ -118,3 +118,4 @@
+@@ -116,7 +116,8 @@ function isExhaustedEncoding(result) {
+ //#region lib/types/sharp.js
+ /** Process-realm lazy access to Sharp's CommonJS-compatible entry. */
  /** Load Sharp on the first raster operation and retain its callable export. */
 -const requireSharp = createLazyRequire("sharp", import.meta.url);
 +let requireSharp = () => (requireSharp = createLazyRequire("sharp", import.meta.url))();
 +export function useImageCodec(codec) { requireSharp = () => codec; }
  //#endregion
-@@ -416,3 +417,3 @@
+ //#region lib/types/image.js
+ /** Raster inspection: full decode at admission, header-only probe on verified reads. */
+@@ -414,11 +415,12 @@ async function ensureDurableHome(path) {
+ * @param prepared - deterministic normalized bytes and reference.
+ * @returns durable content-addressed normalized image reference.
  */
 -async function commitPreparedImageFile(root, prepared) {
 +async function commitPreparedImageFile(root, prepared, io) {
  	const normalized = prepared.data;
-@@ -420,3 +421,4 @@
+ 	const sha256 = ensureReference(prepared.ref);
  	if (digest$1(normalized) !== sha256 || normalized.byteLength !== prepared.ref.bytes) throw new AttachmentError("Prepared attachment bytes do not match their reference.", "ATTACHMENT_CORRUPT");
 -	await publishImmutableObject(root, normalizedImagePath(root, prepared.ref), normalized, sha256);
 +	if (io) await io.put(sha256, normalized);
 +	else await publishImmutableObject(root, normalizedImagePath(root, prepared.ref), normalized, sha256);
  	return prepared.ref;
-@@ -594,3 +596,3 @@
+ }
+ /**
+@@ -592,12 +594,12 @@ async function saveImageFile(root, input, limits, policy) {
+ * @returns verified bytes and reference.
+ * @throws the signal reason when aborted, or an AttachmentError when verification fails.
  */
 -async function readImageFile(root, ref, signal) {
 +async function readImageFile(root, ref, signal, io) {
  	signal?.throwIfAborted();
-@@ -599,3 +601,3 @@
+ 	const sha256 = ensureReference(ref);
+ 	let data;
  	try {
 -		data = new Uint8Array(await readFile(normalizedImagePath(root, ref), { signal }));
 +		data = io ? await io.read(sha256) : new Uint8Array(await readFile(normalizedImagePath(root, ref), { signal }));
  	} catch (error) {
-@@ -681,3 +683,3 @@
+ 		signal?.throwIfAborted();
+ 		if (error instanceof Error && "code" in error && error.code === "ENOENT") throw new AttachmentError("Attachment object is missing.", "ATTACHMENT_NOT_FOUND");
+@@ -679,13 +681,14 @@ function storedFileObjectPath(root, sha256) {
+ * @param input - exact bytes and optional display name.
+ * @returns the durable content-addressed file reference.
  */
 -async function saveFileVerbatim(root, input) {
 +async function saveFileVerbatim(root, input, io) {
  	const sha256 = createHash("sha256").update(input.data).digest("hex");
-@@ -688,2 +690,3 @@
+ 	const ref = {
+ 		attachmentId: brandString(`sha256:${sha256}`),
+ 		name: fileLeafName(input.name),
+ 		bytes: input.data.byteLength
  	};
 +	if (io) { await io.put(sha256, input.data, undefined, ref.name); return ref; }
  	const objectPath = storedFileObjectPath(root, sha256);
-@@ -699,5 +702,5 @@
+ 	await publishImmutableObject(root, objectPath, input.data, sha256);
+ 	await publishImmutableAlias(root, objectPath, storedFilePath(root, ref), sha256);
+@@ -697,16 +700,16 @@ async function saveFileVerbatim(root, input) {
+ * @param input - ordered exact bytes, optional cancellation, and display name.
+ * @returns the durable content-addressed file reference.
  */
 -async function saveFileStreamVerbatim(root, input) {
 +async function saveFileStreamVerbatim(root, input, io) {
@@ -45,12 +68,19 @@ diff --git a/lib/index.js b/lib/index.js
 -	const stored = await publishImmutableObjectStream(root, input.data, (sha256) => storedFileObjectPath(root, sha256), input.signal);
 +	const stored = io ? await io.putStream(input.data, input.signal, createHash("sha256"), name) : await publishImmutableObjectStream(root, input.data, (sha256) => storedFileObjectPath(root, sha256), input.signal);
  	const ref = {
-@@ -708,3 +711,3 @@
+ 		attachmentId: brandString(`sha256:${stored.sha256}`),
+ 		name,
+ 		bytes: stored.bytes
+ 	};
  	input.signal?.throwIfAborted();
 -	await publishImmutableAlias(root, storedFileObjectPath(root, stored.sha256), storedFilePath(root, ref), stored.sha256);
 +	if (!io) await publishImmutableAlias(root, storedFileObjectPath(root, stored.sha256), storedFilePath(root, ref), stored.sha256);
  	input.signal?.throwIfAborted();
-@@ -719,6 +722,6 @@
+ 	return ref;
+ }
+@@ -717,10 +720,10 @@ async function saveFileStreamVerbatim(root, input) {
+ * @param signal - optional cancellation for filesystem reads.
+ * @returns exact stored bytes in order; integrity failures reject after the final chunk.
  */
 -async function* readFileStreamVerbatim(root, ref, signal) {
 +async function* readFileStreamVerbatim(root, ref, signal, io) {
@@ -59,12 +89,20 @@ diff --git a/lib/index.js b/lib/index.js
 -	const stream = createReadStream(storedFilePath(root, ref), {
 +	const stream = io ? io.chunks(sha256, ref.name) : createReadStream(storedFilePath(root, ref), {
  		highWaterMark: 65536,
-@@ -741,3 +744,3 @@
+ 		...signal === void 0 ? {} : { signal }
+ 	});
+@@ -739,7 +742,7 @@ async function* readFileStreamVerbatim(root, ref, signal) {
+ 		if (error instanceof Error && "code" in error && error.code === "ENOENT") throw new AttachmentError("File attachment object is missing.", "ATTACHMENT_NOT_FOUND");
+ 		throw new AttachmentError("Unable to read file attachment.", "ATTACHMENT_READ_FAILED", { cause: error });
  	} finally {
 -		stream.destroy();
 +		if (!io) stream.destroy();
  	}
-@@ -836,5 +839,5 @@
+ 	signal?.throwIfAborted();
+ 	if (bytes !== ref.bytes || hash.digest("hex") !== sha256) throw new AttachmentError("Stored file attachment failed integrity verification.", "ATTACHMENT_CORRUPT");
+@@ -834,9 +837,9 @@ async function createRequestImage(attachment, target, hasAlpha, policy, signal)
+ function cachePath(root, hash) {
+ 	return join(root, "request-images", hash.slice(0, 2), hash);
  }
 -async function readCached(path, target, expectedAlpha, signal) {
 +async function readCached(path, target, expectedAlpha, signal, io) {
@@ -72,24 +110,36 @@ diff --git a/lib/index.js b/lib/index.js
 -		const data = new Uint8Array(await readFile(path, { signal }));
 +		const data = io ? await io.read(path) : new Uint8Array(await readFile(path, { signal }));
  		if (data.byteLength > target.maxImageBytes) return void 0;
-@@ -888,3 +891,3 @@
+ 		const detected = await probeImage(data);
+ 		if (detected.depth !== "uchar" || detected.space !== "srgb" || detected.width > target.width || detected.height > target.height || !encodedAlphaIsCompatible(expectedAlpha, detected)) return void 0;
+@@ -886,20 +889,20 @@ async function writeCached(path, data) {
+ * @param signal - optional cancellation for cache I/O and image transformation.
+ * @returns verified request bytes and deterministic variant identity.
  */
 -async function readRequestImageFile(root, attachment, target, policy, signal) {
 +async function readRequestImageFile(root, attachment, target, policy, signal, io) {
  	signal?.throwIfAborted();
-@@ -893,4 +896,4 @@
+ 	validateTarget(target);
+ 	const source = await probeImage(attachment.data);
  	const variantId = requestImageVariantId(attachment.ref, target, policy);
 -	const path = cachePath(root, String(variantId).slice(7));
 -	const cached = await readCached(path, target, source.hasAlpha, signal);
 +	const path = io ? String(variantId) : cachePath(root, String(variantId).slice(7));
 +	const cached = await readCached(path, target, source.hasAlpha, signal, io);
  	const created = cached ?? await createRequestImage(attachment, target, source.hasAlpha, policy, signal);
-@@ -901,3 +904,3 @@
+ 	const version = cached ?? (created.data === attachment.data ? {
+ 		...created,
+ 		hasAlpha: source.hasAlpha
+ 	} : await verifyRequestImage(created, source.hasAlpha));
  	signal?.throwIfAborted();
 -	if (cached === void 0 && version.data !== attachment.data) await writeCached(path, version.data);
 +	if (cached === void 0 && version.data !== attachment.data) await (io ? io.put(path, version.data, attachment.ref.attachmentId) : writeCached(path, version.data));
  	return {
-@@ -1027,5 +1030,6 @@
+ 		variantId,
+ 		attachment: attachment.ref,
+@@ -1025,9 +1028,10 @@ var LocalAttachmentStore = class extends AttachmentStore {
+ 	requestInflight = /* @__PURE__ */ new Map();
+ 	constructor(ctx, config) {
  		super(ctx);
 -		const dshHome = resolveDshHome(config.dshHome);
 +		this.io = config.io;
@@ -98,12 +148,17 @@ diff --git a/lib/index.js b/lib/index.js
 -		this.cacheRoot = dshCachePath({ dshHome }, "attachments");
 +		this.cacheRoot = this.io ? "/" : dshCachePath({ dshHome }, "attachments");
  		this.imageLimits = Object.freeze({
-@@ -1068,3 +1072,3 @@
+ 			maxImageBytes: config.maxImageBytes ?? 52428800,
+ 			maxImagesPerMessage: config.maxImagesPerMessage ?? 20,
+@@ -1066,30 +1070,30 @@ var LocalAttachmentStore = class extends AttachmentStore {
+ 		this.validateImageBatch(inputs);
+ 		const prepared = await Promise.all(inputs.map((input) => this.compression.run(() => prepareImageFile(input, this.imageLimits, this.normalizationPolicy))));
  		const refs = [];
 -		for (const image of prepared) refs.push(await commitPreparedImageFile(this.root, image));
 +		for (const image of prepared) refs.push(await commitPreparedImageFile(this.root, image, this.io));
  		return refs;
-@@ -1073,21 +1077,21 @@
+ 	}
+ 	async saveImage(input) {
  		const prepared = await this.compression.run(() => prepareImageFile(input, this.imageLimits, this.normalizationPolicy));
 -		return commitPreparedImageFile(this.root, prepared);
 +		return commitPreparedImageFile(this.root, prepared, this.io);
@@ -132,15 +187,24 @@ diff --git a/lib/index.js b/lib/index.js
 -		return storedFilePath(this.root, ref);
 +		return this.io ? void 0 : storedFilePath(this.root, ref);
  	}
-@@ -1107,3 +1111,3 @@
+ 	async readImageRequest(ref, target, signal) {
+ 		return this.requestVersion(ref, target, void 0, signal);
+@@ -1105,7 +1109,7 @@ var LocalAttachmentStore = class extends AttachmentStore {
+ 		}
+ 		if (operation === void 0) {
  			const shared = new SharedRequest((sharedSignal) => this.compression.run(async () => {
 -				return await readRequestImageFile(this.cacheRoot, stored ?? await this.readImage(ref, sharedSignal), target, this.requestImageResizePolicy, sharedSignal);
 +				return await readRequestImageFile(this.cacheRoot, stored ?? await this.readImage(ref, sharedSignal), target, this.requestImageResizePolicy, sharedSignal, this.io);
  			}));
+ 			operation = shared;
+ 			this.requestInflight.set(key, shared);
 diff --git a/lib/types/index.d.ts b/lib/types/index.d.ts
+index 7efb4f5..04304e1 100644
 --- a/lib/types/index.d.ts
 +++ b/lib/types/index.d.ts
-@@ -43,3 +43,10 @@
+@@ -41,7 +41,14 @@ export declare const DEFAULT_IMAGE_COMPRESSION_CONCURRENCY = 2;
+ /** Maximum configurable native image transformations per store. */
+ export declare const MAX_IMAGE_COMPRESSION_CONCURRENCY = 8;
  /** Local attachment backend configuration. */
 +export declare function useImageCodec(codec: unknown): void;
  export interface Config {
@@ -151,13 +215,19 @@ diff --git a/lib/types/index.d.ts b/lib/types/index.d.ts
 +        putStream(data: AsyncIterable<Uint8Array>, signal: AbortSignal | undefined, hash: { update(chunk: Uint8Array): void; digest(encoding: "hex"): string }, name: string): Promise<{ sha256: string; bytes: number }>;
 +    };
      /** Explicit harness home; omitted follows `DSH_HOME`, then `~/.dsh`. */
-@@ -91,3 +98,3 @@
+     dshHome?: string;
+     /** Maximum encoded bytes accepted for one submitted image. Default: 50 MiB. */
+@@ -89,11 +96,11 @@ export declare class LocalAttachmentStore extends AttachmentStore {
+     saveImages(inputs: readonly SaveImageAttachment[]): Promise<readonly ImageAttachmentRef[]>;
+     saveImage(input: SaveImageAttachment): Promise<ImageAttachmentRef>;
      readImage(ref: ImageAttachmentRef, signal?: AbortSignal): Promise<StoredImageAttachment>;
 -    imageHostPath(ref: ImageAttachmentRef): string;
 +    imageHostPath(ref: ImageAttachmentRef): string | undefined;
      saveFile(input: SaveFileAttachment): Promise<FileAttachmentRef>;
-@@ -95,3 +102,3 @@
+     saveFileStream(input: SaveFileStreamAttachment): Promise<FileAttachmentRef>;
      readFileStream(ref: FileAttachmentRef, signal?: AbortSignal): AsyncIterable<Uint8Array>;
 -    fileHostPath(ref: FileAttachmentRef): string;
 +    fileHostPath(ref: FileAttachmentRef): string | undefined;
      readImageRequest(ref: ImageAttachmentRef, target: ImageRequestTarget, signal?: AbortSignal): Promise<RequestImageAttachment>;
+     private requestVersion;
+ }

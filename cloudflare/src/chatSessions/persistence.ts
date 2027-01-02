@@ -7,9 +7,11 @@ import {
   type SessionHeader,
 } from "@deepseek-ai/dsh-session";
 import SessionPersistence, {
+  SESSION_FORK_INHERITED_COUNT_MISMATCH,
   assertContiguous,
   assertStoredId,
   assertVersion,
+  checkForkSource,
   materializeCreateHeader,
   SessionAlreadyExistsError,
   SessionAlreadyOwnedError,
@@ -17,13 +19,17 @@ import SessionPersistence, {
   SessionPersistenceRevision,
   validateStoredEvents,
   type SessionAccess,
+  type SessionDeletionReservation,
   type SessionHandleReadResult,
+  type SessionPersistenceCapabilities,
   type SessionPersistenceCreateOptions,
   type SessionPersistenceOpenOptions,
   type SessionPersistenceListOptions,
+  type SessionPersistenceReserveDeletionOptions,
   type SessionPersistenceStatOptions,
   type SessionPersistenceSnapshot,
 } from "@deepseek-ai/dsh-session-persistence";
+import { HarnessError } from "@deepseek-ai/dsh-llm";
 import {
   JsonlBackendTracker,
   JsonlSessionHandle,
@@ -86,6 +92,17 @@ export class SessionDatabase
     options.signal?.throwIfAborted();
     const header = materializeCreateHeader(input);
     assertVersion(header);
+    const source = options.parentSource;
+    if (source !== undefined) {
+      const mismatch = checkForkSource(
+        header.id,
+        header,
+        options.inheritedEventCount,
+        source,
+      );
+      if (mismatch !== undefined)
+        throw new HarnessError(mismatch, SESSION_FORK_INHERITED_COUNT_MISMATCH);
+    }
     toHeaderLine(header, options.inheritedEventCount);
     const { id } = header;
     if (this.head(id) || this.tracker.hasPending(id))
@@ -93,6 +110,33 @@ export class SessionDatabase
     const inheritedEventCount =
       options.inheritedEventCount ?? SessionLogOffset(0);
     this.tracker.registerCreated(header, inheritedEventCount);
+    if (!source) {
+      const writer = this.tracker.adopt(
+        new JsonlSessionHandle(this, id, header, "write", {
+          cursor: 0,
+          materialized: false,
+          inheritedEventCount,
+        }),
+      );
+      return writer;
+    }
+    let history: SessionEvent[];
+    try {
+      await this.tracker.settleWriter(source.sessionId);
+      const parent = this.head(source.sessionId);
+      if (!parent)
+        throw new SessionPersistenceNotFoundError(source.sessionId);
+      const stored = this.readEvents(parent, decode(parent)).events;
+      if (source.endSeq > stored.length)
+        throw new HarnessError(
+          `Parent Session "${source.sessionId}" is not persisted through ${source.endSeq} events`,
+          "SESSION_FORK_PREFIX_NOT_PERSISTED",
+        );
+      history = [...stored.slice(0, source.endSeq), ...source.continuation];
+    } catch (error) {
+      this.tracker.releaseClaim(id);
+      throw error;
+    }
     const writer = this.tracker.adopt(
       new JsonlSessionHandle(this, id, header, "write", {
         cursor: 0,
@@ -100,11 +144,8 @@ export class SessionDatabase
         inheritedEventCount,
       }),
     );
-    // SessionData supplies the entire inherited prefix including its boundary.
-    const seed = options.parentSource?.events;
-    if (!seed) return writer;
     try {
-      if (seed.length) await writer.append(seed, options);
+      if (history.length) await writer.append(history, options);
       else await writer.flush(options);
       return writer;
     } catch (error) {
@@ -190,6 +231,44 @@ export class SessionDatabase
   async flush() {
     await this.tracker.flushAll();
     await this.storage.sync();
+  }
+
+  capabilities(): SessionPersistenceCapabilities {
+    return { delete: true };
+  }
+
+  async reserveDeletion(
+    id: SessionId,
+    options: SessionPersistenceReserveDeletionOptions = {},
+  ): Promise<SessionDeletionReservation> {
+    options.signal?.throwIfAborted();
+    this.tracker.claimWrite(id);
+    let state: "held" | "released" | "deleted" = "held";
+    const reservation: SessionDeletionReservation = {
+      delete: async () => {
+        if (state !== "held")
+          throw new Error(
+            `session "${id}": the deletion reservation is already ${state}`,
+          );
+        const stored = !!this.head(id);
+        if (stored) this.remove(id);
+        this.tracker.releaseClaim(id);
+        this.tracker.dropDeletion(id);
+        this.notifyFlushed(id);
+        state = "deleted";
+      },
+      release: async () => {
+        if (state !== "held") return;
+        this.tracker.releaseClaim(id);
+        this.tracker.dropDeletion(id);
+        state = "released";
+      },
+      [Symbol.asyncDispose]: async () => {
+        await reservation.release();
+      },
+    };
+    this.tracker.adoptDeletion(reservation, id);
+    return reservation;
   }
 
   async acquireWriteLease({ id }: SessionHeader) {

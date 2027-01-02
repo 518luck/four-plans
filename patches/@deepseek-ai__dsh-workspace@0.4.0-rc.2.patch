@@ -1,0 +1,27 @@
+diff --git a/lib/index.js b/lib/index.js
+index 9fef23b..7001869 100644
+--- a/lib/index.js
++++ b/lib/index.js
+@@ -849,6 +849,10 @@ var WorkspaceRegistry = class WorkspaceRegistry extends Service {
+ 		this.rebuildEntities();
+ 		this.reportFilteredCandidates();
+ 	}
++	/** Host notification after permanent deletion from session persistence. */
++	invalidateSession(id) {
++		this.headers.delete(id);
++	}
+ 	/**
+ 	* Create a workspace for an existing directory, or return the first one in
+ 	* registry order whose default environment has that directory as its main
+diff --git a/lib/types/index.d.ts b/lib/types/index.d.ts
+index 3b3615d..a82c0e6 100644
+--- a/lib/types/index.d.ts
++++ b/lib/types/index.d.ts
+@@ -413,6 +413,7 @@ export declare class WorkspaceRegistry extends Service {
+      * @returns resolution after durability.
+      */
+     unpinSession(sessionId: SessionId): Promise<void>;
++    invalidateSession(sessionId: SessionId): void;
+     /**
+      * Permanently delete one Session together with its subagent and
+      * side-conversation descendants, removing their stored history and every

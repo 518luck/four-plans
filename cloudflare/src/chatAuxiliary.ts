@@ -10,6 +10,7 @@ import {
 import { summarizeWithLlm } from "@deepseek-ai/dsh-compaction-basic";
 import { extractTextContent } from "@deepseek-ai/dsh-llm/message";
 import { transientAgent } from "./agent/runtime";
+import { chatTextTokens } from "./agent/context";
 import { getReasoningOptions } from "../../shared/llmEndpoint.mjs";
 import { installLlm } from "./chatSessions/llm";
 import { createChatStreams } from "./chatStreams";
@@ -117,8 +118,10 @@ export async function requestChatText(
           summarizationProvider: provider.id,
           summarizationModel: model,
           maxTokens,
+          minSummaryTokens: Math.min(512, maxTokens),
         },
         {
+          inputTokens: chatTextTokens(options.system, options.user),
           messages: [
             createSystemMessage(options.system),
             createUserMessage({
@@ -140,6 +143,18 @@ export async function requestChatText(
           ...streams.diagnostics("timeout", error),
           reason: "timeout",
         });
+      if (
+        error &&
+        typeof error === "object" &&
+        "code" in error &&
+        error.code === "COMPACTION_SUMMARY_TOO_LARGE"
+      )
+        throw new HttpError(
+          413,
+          "摘要请求超出输入上限",
+          "invalid",
+          streams.diagnostics("context_overflow", error),
+        );
       checkOverflow(error instanceof LlmError ? error.code : undefined, error);
       throw (
         streams.failure ??

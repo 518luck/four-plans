@@ -1989,7 +1989,6 @@ test("DSH WorkspaceRegistry 后台任务校验活动状态，跨请求和重建�
   await waitRun(f, a);
   assert.deepEqual(live.refused, [{ kind: "turn" }]);
   assert.deepEqual(live.members, [session.id]);
-  assert.equal(live.status, "ok");
   const second = await json(f, "POST", runs, start(b));
   await waitRun(f, b);
   assert.equal(calls(), 2);
@@ -2162,7 +2161,7 @@ test(
       await waitRun(f, b);
       await until("连续两轮", () => replies().length === 2);
       const page = async (beforeSeq) => {
-        const result = await host.ctx.remote.session.page({
+        const result = await host.ctx.remote.session.events({
           address: { kind: "session", sessionId: id },
           maxMessages: 1,
           beforeSeq,

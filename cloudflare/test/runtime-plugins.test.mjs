@@ -22,7 +22,7 @@ test("运行时插件接口返回说明和固定开关，可选插件可开关�
   await f.setup();
 
   const body = await json(f, "GET");
-  assert.equal(body.cordis, "4.2.1");
+  assert.equal(body.cordis, "4.3.0");
   assert.equal(body.plugins.length, 26);
   const names = body.plugins.map((plugin) => plugin.name);
   for (const name of [

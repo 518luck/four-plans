@@ -1,7 +1,10 @@
 diff --git a/lib/index.js b/lib/index.js
+index 012b448..b89853e 100644
 --- a/lib/index.js
 +++ b/lib/index.js
-@@ -54,5 +54,5 @@
+@@ -52,15 +52,15 @@ var AgentDefaultModelConfig = class extends Service {
+ 	*/
+ 	async saveSelection(next) {
  		const entry = this.ownerContext.fiber.entry;
 -		if (entry === void 0) return;
 +		if (entry === void 0 && !this.config.persist) return;
@@ -9,15 +12,24 @@ diff --git a/lib/index.js b/lib/index.js
 -		if (editor === void 0) return;
 +		if (editor === void 0 && !this.config.persist) return;
  		const config = {
-@@ -62,3 +62,3 @@
+ 			provider: next.provider,
+ 			model: next.model,
+ 			...next.reasoningEffort === void 0 ? {} : { reasoningEffort: String(next.reasoningEffort) }
  		};
 -		const saved = this.saves.then(() => editor.edit(entry, () => config));
 +		const saved = this.saves.then(() => this.config.persist ? this.config.persist(config) : editor.edit(entry, () => config));
  		this.saves = saved.catch(() => {});
+ 		await saved;
+ 	}
 diff --git a/lib/types/index.d.ts b/lib/types/index.d.ts
+index 0d37955..fbebb17 100644
 --- a/lib/types/index.d.ts
 +++ b/lib/types/index.d.ts
-@@ -12,2 +12,3 @@
+@@ -10,6 +10,7 @@ declare module '@deepseek-ai/cordis' {
+ }
+ /** Default model selection supplied by plugin configuration. */
  export interface Config {
 +    persist?(selection: {provider: string; model: string; reasoningEffort?: string}): Promise<void>;
      /** Registered provider route. */
+     provider: Volatile<string>;
+     /** Provider-owned model id. */

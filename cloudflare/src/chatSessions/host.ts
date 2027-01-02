@@ -116,11 +116,14 @@ export async function createSessionHost(
             await ctx.sessionData.create(
               buildSessionHeader(id, {
                 createdAt: Date.parse(summary.createdAt),
-                cwd: workspace.path,
+                cwd:
+                  ctx.workspaceRegistry.environments.mainDirectory(
+                    workspace.defaultEnvironmentId,
+                  ),
               }),
               { signal },
             ),
-            { mode: "create", agentOptions: options, signal },
+            { agentOptions: options, signal },
           );
       const { agent } = handle;
       const { session } = agent;

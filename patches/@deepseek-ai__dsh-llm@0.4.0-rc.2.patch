@@ -1,0 +1,19 @@
+diff --git a/lib/index.js b/lib/index.js
+index 034458e..fae4f9a 100644
+--- a/lib/index.js
++++ b/lib/index.js
+@@ -1,4 +1,4 @@
+-import { createRequire } from "node:module";
++import packageInfo from "../package.json" with { type: "json" };
+ import { Remote, RemoteError, TypertRemoteService } from "@deepseek-ai/dsh-typert-protocol";
+ import { assertNever, deepFreeze, snapshotJsonValue } from "@deepseek-ai/dsh-util-values";
+ import { randomUUID } from "@deepseek-ai/dsh-util-crypto";
+@@ -970,7 +970,7 @@ function projectToolUpdates(messages, tools, toolUpdate, history) {
+ * App-attribution vocabulary for provider requests.
+ * @module @deepseek-ai/dsh-llm/attribution
+ */
+-const { version } = createRequire(import.meta.url)("../package.json");
++const { version } = packageInfo;
+ const PRODUCT = /^[!#$%&'*+.^_`|~0-9A-Za-z-]+(?:\/[!#$%&'*+.^_`|~0-9A-Za-z-]+)?$/;
+ /**
+ * Read the launching application's `User-Agent` suffix on each use, so a launcher may set it after this module loads.

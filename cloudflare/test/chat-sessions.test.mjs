@@ -868,10 +868,13 @@ test("DSH WorkspaceRegistry 校验真实目录、会话头和顺序，恢复保�
   const host = await f.restart();
   const registry = host.ctx.workspaceRegistry;
   const [root] = registry.list();
+  const directory = registry.environments.mainDirectory(
+    root.defaultEnvironmentId,
+  );
   assert.equal(root.title, "四格计划");
-  assert.equal((await registry.create(root.path + "/.", "重复")).id, root.id);
+  assert.equal((await registry.create(directory + "/.", "重复")).id, root.id);
   await assert.rejects(registry.create("relative"));
-  await assert.rejects(registry.create(root.path + "/missing"));
+  await assert.rejects(registry.create(directory + "/missing"));
   const other = await registry.create(import.meta.dirname, "第二个");
   await registry.insertBefore(root.id, other.id);
   await recordModel(host, summary);
@@ -879,9 +882,9 @@ test("DSH WorkspaceRegistry 校验真实目录、会话头和顺序，恢复保�
   assert.deepEqual(root.sessionIds, ["next", summary.id]);
   assert.deepEqual(
     root.getSessionHeaders().map((h) => h.cwd),
-    [root.path, root.path],
+    [directory, directory],
   );
-  await assert.rejects(other.attachSession(summary.id), /cwd/);
+  await assert.rejects(other.attachSession(summary.id), /already accounts/);
   await root.insertSessionBefore(summary.id, "next");
   await registry.pinSession("next");
   await registry.archiveSession(summary.id);
@@ -912,7 +915,7 @@ test("DSH WorkspaceRegistry 校验真实目录、会话头和顺序，恢复保�
   assert.equal(await saved.delete(other.id), false);
 });
 
-test("DSH WorkspaceRegistry 恢复缺少 cwd 的历史会话时保留原始会话头", async (t) => {
+test("DSH WorkspaceRegistry 恢复缺少 cwd 的历史会话时可归属并保留原始会话头", async (t) => {
   const f = fixture(t);
   const host = await f.restart();
   await recordModel(host, summary);
@@ -932,7 +935,7 @@ test("DSH WorkspaceRegistry 恢复缺少 cwd 的历史会话时保留原始会�
   await legacy.close();
   const fresh = await f.restart();
   const [workspace] = fresh.ctx.workspaceRegistry.list();
-  await assert.rejects(workspace.attachSession("legacy"), /no cwd/);
+  await workspace.attachSession("legacy");
   await recordModel(fresh, { ...summary, id: "legacy", model: "new" });
   const stored = await fresh.ctx.sessionPersistence.stat("legacy");
   assert.equal(stored.header.cwd, undefined);
@@ -941,7 +944,7 @@ test("DSH WorkspaceRegistry 恢复缺少 cwd 的历史会话时保留原始会�
     events.filter((e) => e.type === "model/selection").map((e) => e.data.model),
     ["first", "new"],
   );
-  assert.deepEqual(workspace.sessionIds, [summary.id]);
+  assert.deepEqual(workspace.sessionIds, ["legacy", summary.id]);
 });
 
 test("DSH WorkspaceRegistry 写入失败不污染缓存，元数据独立于宿主数据库版本", async (t) => {

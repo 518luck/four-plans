@@ -45,7 +45,11 @@ async function forkLog(ctx: Context, parent: string, child: string, cut: Cut) {
     await data.close();
   }
   for (const workspace of ctx.workspaceRegistry.list())
-    if (workspace.path === source.header.cwd) {
+    if (
+      ctx.workspaceRegistry.environments.mainDirectory(
+        workspace.defaultEnvironmentId,
+      ) === source.header.cwd
+    ) {
       await workspace.attachSession(id);
       break;
     }
