@@ -8,7 +8,7 @@ import AiChatPage from "../src/AiChatPage.tsx";
 vi.mock("../src/chatDock/Panel.tsx", async () => {
   const { createElement } = await import("react");
   return {
-    default: ({ dock, toolbarHost, closing, motion }) => {
+    default: ({ dock, closing, motion }) => {
       const { layout } = dock.surface;
       return createElement(
         "aside",
@@ -21,7 +21,6 @@ vi.mock("../src/chatDock/Panel.tsx", async () => {
           "aria-hidden": closing || undefined,
           inert: closing,
         },
-        createElement("div", { key: "toolbar", ref: toolbarHost }),
         createElement(
           "button",
           { key: "collapse", onClick: dock.collapse },
@@ -108,6 +107,9 @@ test("右侧面板展开时隐藏对话与轨迹标签，收起后恢复", async
     ],
   });
   const docButton = await screen.findByRole("button", { name: "会话文档" });
+  const summaryButton = await screen.findByRole("button", {
+    name: "会话摘要",
+  });
   await screen.findByRole("tab", { name: "对话" });
   assert.ok(screen.getByRole("tab", { name: "轨迹" }));
   assert.equal(document.querySelector(".chat-dock"), null);
@@ -118,19 +120,19 @@ test("右侧面板展开时隐藏对话与轨迹标签，收起后恢复", async
   );
   assert.equal(screen.queryByRole("tab", { name: "对话" }), null);
   assert.equal(screen.queryByRole("tab", { name: "轨迹" }), null);
-  // 展开后文档开关让位给面板顶栏的收起按钮，摘要入口移进面板顶栏。
+  // 展开后文档开关让位给面板顶栏的收起按钮，摘要入口留在原地。
   assert.equal(screen.queryByRole("button", { name: "会话文档" }), null);
-  await waitFor(() =>
-    assert.ok(document.querySelector('.chat-dock [aria-label="会话摘要"]')),
-  );
+  assert.equal(screen.getByRole("button", { name: "会话摘要" }), summaryButton);
+  assert.equal(summaryButton.closest(".ai-chat-toolbar") !== null, true);
   assert.equal(
-    document.querySelector(".ai-chat-toolbar [aria-label='会话摘要']"),
+    document.querySelector(".chat-dock [aria-label='会话摘要']"),
     null,
   );
 
   fireEvent.click(screen.getByRole("button", { name: "收起面板" }));
   await waitFor(() => assert.ok(screen.getByRole("tab", { name: "对话" })));
   assert.ok(screen.getByRole("tab", { name: "轨迹" }));
+  assert.equal(screen.getByRole("button", { name: "会话摘要" }), summaryButton);
   const back = await screen.findByRole("button", { name: "会话文档" });
   assert.equal(back.getAttribute("title"), "会话文档");
   assert.equal(back.getAttribute("aria-expanded"), "false");

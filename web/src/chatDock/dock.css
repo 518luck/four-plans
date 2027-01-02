@@ -137,12 +137,60 @@
   margin-inline-start: 5px;
 }
 .chat-dock-toolbar {
-  display: flex;
-  align-items: center;
-  gap: 9px;
+  flex: none;
+  width: 32px;
+  height: 32px;
 }
-.chat-dock-toolbar:empty {
-  display: none;
+
+/*
+ * Keep the header toolbar above the dock strip. The toolbar stays in the
+ * header so its buttons do not inherit the dock's slide-in transform.
+ */
+@media (min-width: 1051px) {
+  .ai-chat:has(
+      .chat-dock:is(
+        [data-open="true"]:not([data-full="true"]),
+        [data-closing]:not([data-full="true"])
+      )
+    )
+    > .ai-chat-topbar
+    > .ai-chat-toolbar {
+    position: relative;
+    z-index: 5;
+  }
+}
+.ai-chat:has(.chat-dock[data-open="true"])
+  > .ai-chat-topbar
+  > .ai-chat-toolbar {
+  /* 对话/轨迹标签隐藏时，工具栏仍停在顶栏右侧。 */
+  margin-inline-start: auto;
+}
+@media (min-width: 1051px) {
+  /*
+   * The docs toggle gives its slot to the dock's collapse button. Keep the
+   * empty slot in the header so the summary entry does not move right.
+   */
+  .ai-chat:has(.chat-dock[data-open="true"]:not([data-full="true"]))
+    > .ai-chat-topbar
+    > .ai-chat-toolbar::after {
+    content: "";
+    flex: none;
+    width: 32px;
+    height: 32px;
+    pointer-events: none;
+  }
+  /* Let the empty slot and gaps fall through to the dock's collapse button. */
+  .ai-chat:has(.chat-dock[data-open="true"]:not([data-full="true"]))
+    > .ai-chat-topbar
+    > .ai-chat-toolbar {
+    pointer-events: none;
+  }
+  .ai-chat:has(.chat-dock[data-open="true"]:not([data-full="true"]))
+    > .ai-chat-topbar
+    > .ai-chat-toolbar
+    > * {
+    pointer-events: auto;
+  }
 }
 .chat-dock-actions button,
 .chat-summary button {

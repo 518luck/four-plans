@@ -49,14 +49,14 @@ export default function Panel({
   dock,
   renderTab,
   editing,
-  toolbarHost,
+  toolbarSlot = false,
   closing = false,
   motion,
 }: {
   dock: ChatDock;
   renderTab: TabRenderer;
   editing: boolean;
-  toolbarHost?: (node: HTMLElement | null) => void;
+  toolbarSlot?: boolean;
   closing?: boolean;
   motion?: "enter" | "exit" | null;
 }) {
@@ -154,7 +154,9 @@ export default function Panel({
             >
               <Icon />
             </button>
-            <div className="chat-dock-toolbar" ref={toolbarHost} />
+            {toolbarSlot && (
+              <span className="chat-dock-toolbar" aria-hidden="true" />
+            )}
             <button
               aria-label="收起面板"
               disabled={editing}
