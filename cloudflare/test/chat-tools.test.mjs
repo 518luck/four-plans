@@ -170,7 +170,7 @@ test("built-in tools only read records on demand and disappear from the next tur
   assert.deepEqual(
     tools.filter((tool) => tool.fixed).map(({ name, label }) => [name, label]),
     [
-      ["skill", "加载技能说明"],
+      ["skill", "加载技能"],
       ["run_skill", "运行沙盒命令"],
     ],
   );
@@ -927,7 +927,11 @@ test("只修改工具显示名称时不影响模型声明，恢复默认后移�
     outboundService: async (request) => {
       const body = await request.json();
       requests.push(body);
-      return completion("已回复", body);
+      return completion(
+        "已回复",
+        body,
+        requests.length === 1 ? ["read_plans"] : [],
+      );
     },
   });
   await setup(f);
@@ -950,13 +954,21 @@ test("只修改工具显示名称时不影响模型声明，恢复默认后移�
   assert.equal(saved.defaultDescription, before.description);
   assert.deepEqual(saved.defaultParameters, before.parameters);
 
-  await json(f, "POST", sendPath, { ...binding, content: "你好" });
+  const turn = await json(f, "POST", sendPath, { ...binding, content: "你好" });
   const declaration = requests[0].tools.find(
     (tool) => tool.function.name === "read_plans",
   ).function;
   assert.equal(declaration.description, before.description);
   assert.deepEqual(declaration.parameters, before.parameters);
   assert.equal("label" in declaration, false);
+  assert.deepEqual(
+    turn.assistantMessage.toolCalls.map(({ toolName, label, summary }) => [
+      toolName,
+      label,
+      summary,
+    ]),
+    [["read_plans", "最近计划", undefined]],
+  );
 
   const reset = (
     await json(f, "PATCH", toolsPath, {

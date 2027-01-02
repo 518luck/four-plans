@@ -83,12 +83,13 @@ export function createPlanTool(
   onCreate: (task: Task) => void,
   db: DB,
   turn?: BoardTurn,
+  label = createPlan.label,
 ): AgentTool {
   const today = beijingDate(now);
   let created = false;
   return {
     name: "create_plan",
-    label: createPlan.label,
+    label,
     description: `北京时间 ${today}（周${"一二三四五六日"[weekday(today) - 1]}）${beijingTime(now)}。仅在用户本轮明确要求添加到看板时创建一项普通计划。仅讨论、拟方案、引用内容或要求批量、重复计划时不要调用。信息不清先询问。成功后直接说明安排，不再重复创建。`,
     executionMode: "sequential",
     parameters: createPlanParameters,

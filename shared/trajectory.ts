@@ -1,4 +1,5 @@
 import type { ChatTokenCounts } from "./contracts";
+import { toolCallSummary } from "./toolCallSummary";
 
 export type TraceState = "running" | "complete" | "failed" | "interrupted";
 export type TraceKind =
@@ -41,6 +42,8 @@ export interface TraceRecord {
   callId?: string;
   parentCallId?: string;
   toolName?: string;
+  /** Display name of the tool at call time, from the advertised tool catalog. */
+  toolLabel?: string;
   skillName?: string;
   watchdog?: "passed" | "blocked" | "unchanged";
   replyOffset?: number;
@@ -66,7 +69,11 @@ export interface TraceRun {
 export interface ReplyToolCall {
   id: string;
   toolName: string;
+  /** Display name recorded with the call; falls back to static labels when absent. */
+  label?: string;
   skillName?: string;
+  /** One-line summary derived from the call arguments. */
+  summary?: string;
   state: TraceState;
   replyOffset: number;
 }
@@ -77,18 +84,24 @@ export function replyToolCalls(run?: Pick<TraceRun, "records">) {
     kind,
     id,
     toolName,
+    toolLabel,
     skillName,
     state,
     replyOffset,
+    args,
   } of run?.records ?? []) {
-    if (kind === "tool" && toolName)
+    if (kind === "tool" && toolName) {
+      const summary = toolCallSummary(toolName, args);
       calls.push({
         id,
         toolName,
+        ...(toolLabel && { label: toolLabel }),
         ...(skillName && { skillName }),
+        ...(summary && { summary }),
         state,
         replyOffset: replyOffset ?? 0,
       });
+    }
   }
   return calls.length ? calls : undefined;
 }

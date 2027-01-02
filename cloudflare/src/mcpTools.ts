@@ -262,6 +262,7 @@ export async function connectMcpTools(
           ...(connection.oauth?.secretValues() ?? []),
         ],
         name,
+        serverLabel: server.displayName?.trim() || name,
         tools: connection.tools.filter(
           (tool) =>
             allowedTools.has(tool.name) &&
@@ -289,7 +290,7 @@ export async function connectMcpTools(
       tools.push({
         name,
         mcpToolName: tool.name,
-        label: tool.title ?? tool.name,
+        label: `${connection.serverLabel} · ${tool.title ?? tool.name}`,
         description: tool.description ?? tool.title ?? tool.name,
         parameters: tool.inputSchema,
         execute: async (_id, args, toolSignal) => {

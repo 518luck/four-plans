@@ -165,12 +165,17 @@ test("DSH records parallel calls once, streams before text and replays the same 
   assert.equal(detail.messages.length, 2);
   assert.deepEqual(
     assistantMessage.toolCalls,
-    rows.slice(3, 5).map(({ id, toolName, state }) => ({
+    rows.slice(3, 5).map(({ id, toolName, toolLabel, state }) => ({
       id,
       toolName,
+      label: toolLabel,
       state,
       replyOffset: 0,
     })),
+  );
+  assert.deepEqual(
+    assistantMessage.toolCalls.map((call) => call.label),
+    ["查看近期计划", "查看戒烟进度"],
   );
   assert.deepEqual(detail.messages[1], assistantMessage);
   assert.equal(detail.messages[0].toolCalls, undefined);

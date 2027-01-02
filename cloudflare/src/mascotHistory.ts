@@ -23,12 +23,13 @@ export function historyTool(
   plans: boolean,
   personal: boolean,
   budget: number,
+  label = "查找历史记录",
 ): AgentTool {
   const sources = historySources(plans, personal);
   const size = Math.min(4, Math.max(1, Math.floor(budget / 2400)));
   return {
     name: "read_history",
-    label: "查找历史记录",
+    label,
     description: [
       "按日期和关键词查已保存的多云日记（memory，长期记忆）",
       plans && "计划（plans，按计划开始日，含已过期和已完成）",

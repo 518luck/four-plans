@@ -16,6 +16,7 @@ import {
   trajectoryTimelineFocusIndexes,
 } from "../src/trajectory/timeline.ts";
 import { replyThinking } from "../../shared/trajectory.ts";
+import { toolCallSummary } from "../../shared/toolCallSummary.ts";
 import { createReplyPlayback } from "../src/chatStream.ts";
 import { createTraceStream } from "../src/trajectory/stream.ts";
 
@@ -275,14 +276,20 @@ test("思考单独起止，工具执行和后续正文不延长上一段耗时",
   assert.deepEqual(trace.thoughts(), [frozen, { ...next, durationMs: 0 }]);
 });
 
-test("工具摘要按记录 ID 更新，不重复统计同一次执行，也不带出参数和结果", () => {
+test("工具摘要按记录 ID 更新，不重复统计同一次执行，只带出参数摘要", () => {
   const stream = createTraceStream();
   stream.start("a", "查计划");
   const tool = { ...run.records[2], state: "running", replyOffset: 5 };
   const receive = (seq, record) => stream.receive({ runId: "a", seq, record });
   receive(1, tool);
   assert.deepEqual(stream.toolCalls(), [
-    { id: "a", state: "running", toolName: "read_plans", replyOffset: 5 },
+    {
+      id: "a",
+      state: "running",
+      toolName: "read_plans",
+      summary: "今天",
+      replyOffset: 5,
+    },
   ]);
   receive(2, { ...tool, text: "中间结果" });
   receive(3, { ...tool, state: "complete" });
@@ -302,6 +309,97 @@ test("工具摘要按记录 ID 更新，不重复统计同一次执行，也不�
   assert.equal(stream.toolCalls().at(-1).state, "interrupted");
   stream.start("next", "下一轮");
   assert.equal(stream.toolCalls(), undefined);
+});
+
+test("工具参数摘要按工具类型取首行，保留原始参数作为兜底", () => {
+  assert.equal(
+    toolCallSummary(
+      "run_skill",
+      JSON.stringify({
+        commands: [
+          ["node", "build.js"],
+          ["python3", "x.py"],
+        ],
+      }),
+    ),
+    "node build.js",
+  );
+  assert.equal(
+    toolCallSummary(
+      "run_skill",
+      JSON.stringify({ outputs: ["城市读书会执行单.docx"] }),
+    ),
+    "城市读书会执行单.docx",
+  );
+  assert.equal(
+    toolCallSummary(
+      "run_skill",
+      JSON.stringify({ webUrl: "https://example.com" }),
+    ),
+    "https://example.com",
+  );
+  assert.equal(
+    toolCallSummary("read", JSON.stringify({ path: "报告.pdf" })),
+    "报告.pdf",
+  );
+  assert.equal(
+    toolCallSummary("grep", JSON.stringify({ pattern: "预算" })),
+    "预算",
+  );
+  assert.equal(
+    toolCallSummary(
+      "read_history",
+      JSON.stringify({ keyword: "搬家\n第二行" }),
+    ),
+    "搬家",
+  );
+  assert.equal(
+    toolCallSummary(
+      "propose_reschedule",
+      JSON.stringify({
+        moves: [
+          { id: "1", date: "2027-01-17" },
+          { id: "2", date: "2027-01-17" },
+        ],
+      }),
+    ),
+    "2027-01-17",
+  );
+  assert.equal(
+    toolCallSummary(
+      "skill",
+      JSON.stringify({ name: "office-docx", path: "SKILL.md" }),
+    ),
+    undefined,
+  );
+  assert.equal(
+    toolCallSummary(
+      "skill",
+      JSON.stringify({ name: "office-docx", path: "references/a.md" }),
+    ),
+    "references/a.md",
+  );
+  assert.equal(
+    toolCallSummary(
+      "create_plan",
+      JSON.stringify({ title: "周报", date: "2027-01-16" }),
+    ),
+    "周报",
+  );
+  assert.equal(
+    toolCallSummary("mcp__github__search", JSON.stringify({ query: "读书会" })),
+    "读书会",
+  );
+  assert.equal(
+    toolCallSummary("unknown", JSON.stringify({ a: 1, b: "备选" })),
+    "备选",
+  );
+  assert.equal(toolCallSummary("unknown", "raw-line\nsecond"), "raw-line");
+  assert.equal(
+    toolCallSummary("read_plans", JSON.stringify({ query: "今天" })),
+    "今天",
+  );
+  assert.equal(toolCallSummary("ls", "{}"), undefined);
 });
 
 test("thinking bursts play progressively and reply text never restarts them", (t) => {

@@ -318,7 +318,7 @@ test("a check without outputs returns the command log and creates no download", 
   assert.doesNotMatch(assistantMessage.content, /artifacts/);
 });
 
-test("工具摘要只在显式传 name 时把 run_skill 记为技能调用", async (t) => {
+test("工具摘要记录显示名和参数摘要，只在显式传 name 时把 run_skill 记为技能调用", async (t) => {
   const { assistantMessage } = await setup(t, [
     activate,
     {
@@ -345,6 +345,15 @@ test("工具摘要只在显式传 name 时把 run_skill 记为技能调用", asy
       ["run_skill", "author"],
       ["run_skill", undefined],
       ["run_skill", undefined],
+    ],
+  );
+  assert.deepEqual(
+    assistantMessage.toolCalls.map((call) => [call.label, call.summary]),
+    [
+      ["加载技能", undefined],
+      ["运行沙盒命令", "python3 scripts/check.py 文章.md"],
+      ["运行沙盒命令", "python3 --version"],
+      ["运行沙盒命令", "python3 --version"],
     ],
   );
 });

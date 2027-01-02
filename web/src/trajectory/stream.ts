@@ -6,17 +6,6 @@ import {
   type TraceRecord,
 } from "../../../shared/trajectory.ts";
 
-const officeSkills = new Map([
-  ["office-docx", "Word 文档"],
-  ["office-pptx", "PPT 演示文稿"],
-  ["office-xlsx", "Excel 表格"],
-  ["office-pdf", "PDF 文档"],
-]);
-
-export function skillLabel(name: string) {
-  return officeSkills.get(name) ?? name;
-}
-
 // One store per open chat. The chat page itself never subscribes to token updates.
 export function createTraceStream() {
   let runs: TraceRun[] = [];

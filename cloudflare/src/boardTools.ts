@@ -213,6 +213,7 @@ export function prepareBoardTools(
   enabled: (name: string) => boolean,
   turn: BoardTurn,
   onDraft: (draft: BoardProposal) => void,
+  labelOf?: (name: string) => string | undefined,
 ) {
   const today = beijingDate(now);
   const seen = new Map<string, SeenTask>();
@@ -234,7 +235,7 @@ export function prepareBoardTools(
       continue;
     tools.push({
       name,
-      label,
+      label: labelOf?.(name) ?? label,
       description:
         description +
         (access === "task" || access === "cutoff" ? "。生成待确认草案。" : ""),

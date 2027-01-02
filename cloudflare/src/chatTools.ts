@@ -96,7 +96,7 @@ const selectableTools = {
 const fixedTools: AiChatTool[] = [
   {
     name: "skill",
-    label: "加载技能说明",
+    label: "加载技能",
     description: "加载技能完整说明，或读取包内参考文件，长文按需续读。",
     group: "fixed",
     mode: "on_demand",

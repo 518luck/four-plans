@@ -56,6 +56,7 @@ const trajectory = sourceFile("chatTrajectory.ts");
 const traceStream = sourceFile("trajectory/stream.ts", "web/src/");
 const reply = sourceFile("trajectory.ts", "shared/");
 const activity = sourceFile("ChatToolSummary.tsx", "web/src/");
+const presentation = sourceFile("chatToolPresentation.ts", "web/src/");
 const plans = sourceFile("planTools.ts");
 const parameters = sourceFile("chatToolParameters.ts", "shared/");
 const boardTools = sourceFile("boardTools.ts");
@@ -100,7 +101,7 @@ export const chatExtensionSource = {
     schedule(/^export async function runScheduledTasks/, /^}/),
     schedule(
       /^export async function runDiaryTask/,
-      /written = await writeMascotDiary/,
+      /writeMascotDiary\(/,
     ),
     sourceFile("mascotDiaryWriter.ts")(
       /^export async function writeMascotDiary/,
@@ -210,7 +211,7 @@ export const chatExtensionSource = {
     loop(/const full = contentText/, /completed \+= full/),
     trajectory(/record\.replyOffset =/),
     activity(/^function groupToolCalls/, /^}/),
-    activity(/^const actions =/, /^}/),
+    presentation(/^export function toolAction/, /^}/),
     activity(/^function summarize/, /^}/),
   ],
   toolSummaryHistory: [
@@ -247,7 +248,7 @@ export const chatExtensionSource = {
     skills(/let instructions = loaded\.instructions/, /^        }\);/),
     skills(/instructions = skillPage/, /^      };/),
     skills(/const tools: AgentTool\[\] = catalog/, /^    \);$/),
-    sandbox(/name: "run_skill"/, /label:/),
+    sandbox(/name: "run_skill"/, /^    label,$/),
     sandbox(/const pack = job\.name/),
   ],
   loopDecision: [
@@ -315,7 +316,7 @@ export const chatExtensionSource = {
   createPlanTool: [
     chat(/const allowCreate =/, /: includeContext;/),
     chat(/^    onCreatePlan:/, /: undefined,/),
-    extensions(/const enabled =/, /createPlanTool\(now/),
+    extensions(/const enabled =/, /labelOf\("create_plan"\)/),
     plans(/name: "create_plan"/, /parameters: createPlanParameters/),
     parameters(/^export const createPlanParameters/, /required: \["title"/),
   ],

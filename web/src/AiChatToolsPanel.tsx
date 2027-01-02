@@ -46,27 +46,14 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { Switch } from "@/components/ui/switch";
 import {
-  CalendarCheck,
-  CalendarPlus,
   ChevronDown,
   LayoutGrid,
   PanelsTopLeft,
   Paperclip,
   Pencil,
   History,
-  CalendarClock,
-  ShieldCheck,
-  ListTree,
-  Minimize2,
   CigaretteOff,
-  Files,
-  FileSearch,
-  BookOpen,
-  Settings,
   Sparkles,
-  Terminal,
-  TextCursorInput,
-  Wrench,
   type LucideIcon,
 } from "lucide-react";
 import { useId, useState, type ReactNode } from "react";
@@ -74,6 +61,7 @@ import type { AiChatTool, AiChatToolPatch } from "../../shared/contracts";
 import type { ActiveChatModel } from "./aiChatModels";
 
 import { matchesCatalog } from "./chatCatalog";
+import { toolIcon } from "./chatToolPresentation";
 import { boardTools, type BoardToolName } from "../../shared/boardTools";
 import { boardCatalog } from "./boardToolCatalog";
 import {
@@ -103,7 +91,7 @@ const toolPages = {
 export const toolDetails: Record<
   string,
   {
-    Icon: LucideIcon;
+    Icon?: LucideIcon;
     page?: keyof typeof toolPages;
     summary?: string;
     scope: string;
@@ -117,7 +105,6 @@ export const toolDetails: Record<
   read_plans: {
     page: "计划总览",
     summary: "查看今天和三天计划的任务进度",
-    Icon: CalendarCheck,
     scope:
       "按看板顺序先列今天、再列三天计划的标题和完成状态，合计最多 6 条。关闭后，历史检索将排除计划，总览查询、已有计划的修改和改期草案也会暂停。",
     condition: queryCondition,
@@ -126,7 +113,6 @@ export const toolDetails: Record<
   create_plan: {
     page: "计划总览",
     summary: "在聊天中直接新增并保存计划",
-    Icon: CalendarPlus,
     scope:
       "每条消息可新建一项普通计划，支持单日、三天、周和月计划，可填写备注、标签、星级和提醒。不会修改已有计划或新建持久计划。",
     condition:
@@ -136,7 +122,6 @@ export const toolDetails: Record<
   read_history: {
     page: "历史",
     summary: "按日期或关键词查找过往记录",
-    Icon: History,
     scope:
       "查已保存的多云日记，包括超出最近 30 篇或 4,000 字记忆范围的内容。开启「查看近期计划」还可查计划和备注。个人日记需在助手配置单独授权。",
     condition:
@@ -146,7 +131,6 @@ export const toolDetails: Record<
   propose_reschedule: {
     page: "计划总览",
     summary: "预览日期和提醒，确认后再改期",
-    Icon: CalendarClock,
     scope:
       "每次最多预览 6 项未完成的普通计划，排除已删除、已搁置和持久计划。确认后改为指定日期的单日计划，提醒一起移动。",
     condition:
@@ -154,7 +138,6 @@ export const toolDetails: Record<
     example: "把上周没做完的两项计划改到明天，先让我看看。",
   },
   tool_summary: {
-    Icon: ListTree,
     scope:
       "普通聊天里，助手每连续调用一批工具，回复中就会出现一行摘要。展开可查看每次调用的中文用途、工具原名和执行状态。",
     condition:
@@ -163,7 +146,6 @@ export const toolDetails: Record<
       "同一段里调用两次 read，会显示「读取附件 2 次」。即使读的是同一个文件，也按两次调用计数。",
   },
   watchdog: {
-    Icon: ShieldCheck,
     scope:
       "同一条消息可以多次调用工具，没有固定的总次数上限。只有工具名和参数都相同才算重复。换日期、关键词或页码都可以继续查。",
     condition:
@@ -174,7 +156,6 @@ export const toolDetails: Record<
   read_quit_summary: {
     page: "戒烟",
     summary: "查看无烟时长、少抽支数和节省金额",
-    Icon: CigaretteOff,
     scope:
       "根据本轮无烟时长和戒烟档案估算少抽的支数和节省的金额，并列出最常见的 3 个诱发场景及出现次数。",
     condition: queryCondition,
@@ -182,7 +163,6 @@ export const toolDetails: Record<
   },
   ls: {
     summary: "查看当前会话的文件清单",
-    Icon: Files,
     scope:
       "当前会话的图片、文档、表格和文本文件，仅列出名称、标识和大小等信息。",
     condition: "会话有附件且需要查找文件时按需调用。",
@@ -190,14 +170,12 @@ export const toolDetails: Record<
   },
   grep: {
     summary: "在文档和表格中查找关键词",
-    Icon: FileSearch,
     scope: "搜索当前会话的文本、代码、文档文字和表格内容，不区分英文大小写。",
     condition: "需要定位关键词时调用，可根据返回的行号继续读取。",
     example: "帮我找到会议记录里提到预算的地方。",
   },
   read: {
     summary: "查看图片、文档和表格内容",
-    Icon: BookOpen,
     scope:
       "读取当前会话的图片、PDF 页面、文字或代码行，也可按工作表和单元格范围读取数据。",
     condition:
@@ -206,7 +184,6 @@ export const toolDetails: Record<
   },
   skill: {
     summary: "加载技能完整说明和参考文件",
-    Icon: Settings,
     scope:
       "按名称加载技能完整说明，结果以 DSH 的 skill_content 格式包装；指定 path 可读取包内参考文件，长文按 offset 续读。只返回说明文字，不执行脚本，也不增加工具权限。",
     condition:
@@ -215,7 +192,6 @@ export const toolDetails: Record<
   },
   run_skill: {
     summary: "在沙盒中执行命令、抓取网页和生成文件",
-    Icon: Terminal,
     scope:
       "在一次性断网沙盒中执行 commands 并交付 outputs 列出的文件。可按 name 挂载本轮已读取的技能包，用 files 提交临时脚本，用 inputs 读取已有文件，或用 webUrl 抓取公开网页。单次共用 90 秒，结束后销毁。",
     condition:
@@ -223,7 +199,6 @@ export const toolDetails: Record<
     example: "查一下现在的美元兑人民币汇率，再算 16 美元是多少。",
   },
   compact_context: {
-    Icon: Minimize2,
     scope:
       "摘要模型会读取本会话的旧摘要和较早的消息。默认使用全局模型，未设置时沿用当前聊天模型。可在「个人设置 → 模型供应商 → 模型分配」中单独选择。每次生成摘要都会额外消耗 Token，聊天记录仍保留原文。",
     condition:
@@ -232,7 +207,6 @@ export const toolDetails: Record<
       "系统从最新消息往前选取要保留的原文。较早的消息会与上次的摘要合并，供后续对话使用。",
   },
   generate_title: {
-    Icon: TextCursorInput,
     scope:
       "开启后，系统会把已保存的标题提示词和首轮问答发给所选模型，额外消耗 Token。回答中引用的附件内容或个人记录也会一并发送。",
     condition:
@@ -771,7 +745,7 @@ export default function AiChatToolsPanel({
 
   function renderRow(tool: AiChatTool) {
     const { name, label, group, description } = tool;
-    const Icon = toolDetails[name]?.Icon ?? Wrench;
+    const Icon = toolIcon(name);
     const note = status(tool);
     const shownDescription =
       tool.customized &&
@@ -917,7 +891,7 @@ export default function AiChatToolsPanel({
       >
         {items.map((tool) => {
           const { name, label, description } = tool;
-          const Icon = toolDetails[name]?.Icon ?? Wrench;
+          const Icon = toolIcon(name);
           if (!tool.extension) return null;
           return (
             <ChatCatalogCard

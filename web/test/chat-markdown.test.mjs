@@ -166,15 +166,15 @@ test("同一正文位置按顺序穿插独立思考与工具，未播放到的�
       parseHtml(html).querySelectorAll(
         ".ai-chat-steps > *, .ai-chat-markdown",
       ),
-      (el) => el.querySelector("code")?.textContent ?? el.textContent,
+      (el) => el.textContent,
     );
   };
-  const first = ["段0", "read", "段1", "read", "段2", "段3"];
+  const first = ["段0", "读取附件", "段1", "读取附件", "段2", "段3"];
   assert.deepEqual(rows("开始"), [...first, "开始"]);
   assert.deepEqual(rows("开始。结果"), [
     ...first,
     "开始。",
-    "read",
+    "读取附件",
     "段4",
     "结果",
   ]);
@@ -217,6 +217,7 @@ test("运行技能只在传入技能名时显示运行技能，否则显示运�
           id: "c",
           toolName: "run_skill",
           skillName: "office-docx",
+          summary: "node build.js",
           state: "complete",
           replyOffset: 0,
         },
@@ -233,7 +234,67 @@ test("运行技能只在传入技能名时显示运行技能，否则显示运�
       document.querySelectorAll(".ai-chat-steps > *"),
       (row) => row.textContent,
     ),
-    ["运行沙盒命令", "运行沙盒命令", "运行技能 Word 文档"],
+    ["运行沙盒命令", "运行沙盒命令", "运行技能 Word 文档 · node build.js"],
+  );
+});
+
+test("工具摘要使用调用记录里的显示名、参数摘要与技能名，未知工具保留原名", () => {
+  const html = renderToStaticMarkup(
+    createElement(ReplyContent, {
+      text: "",
+      streaming: false,
+      thoughts: [{ id: "m", text: "整理", afterTools: 0 }],
+      calls: [
+        {
+          id: "a",
+          toolName: "read_history",
+          label: "查历史",
+          summary: "搬家",
+          state: "complete",
+          replyOffset: 0,
+        },
+        {
+          id: "b",
+          toolName: "skill",
+          label: "加载技能",
+          skillName: "four-plans",
+          summary: "references/plans.md",
+          state: "complete",
+          replyOffset: 0,
+        },
+        {
+          id: "c",
+          toolName: "mcp__github__search_issues",
+          label: "GitHub · 搜索议题",
+          summary: "城市读书会",
+          state: "complete",
+          replyOffset: 0,
+        },
+        {
+          id: "d",
+          toolName: "custom_tool",
+          state: "complete",
+          replyOffset: 0,
+        },
+      ],
+    }),
+  );
+  const document = parseHtml(html);
+  assert.equal(
+    document.querySelector("button").textContent,
+    "查历史 1 次 · 加载技能 1 次 · GitHub · 搜索议题 1 次 · 工具调用 · custom_tool 1 次",
+  );
+  assert.deepEqual(
+    Array.from(
+      document.querySelectorAll(".ai-chat-steps > *"),
+      (row) => row.textContent,
+    ),
+    [
+      "查历史 · 搬家",
+      "加载技能 四格计划 · references/plans.md",
+      "GitHub · 搜索议题 · 城市读书会",
+      "工具调用 · custom_tool",
+    ],
   );
 });
 

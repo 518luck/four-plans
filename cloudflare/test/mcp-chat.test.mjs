@@ -388,6 +388,7 @@ describe("DSH exposes authorized MCP tools and closes stateful sessions", () => 
     assert.equal(calls.length, 1);
     assert.deepEqual(unapprovedRequests, []);
     assert.deepEqual(terminated, ["weather-session", "weather-session"]);
+
   });
 
   test("mascot weather queries with no city ask for the required parameter", async () => {
@@ -478,6 +479,23 @@ describe("DSH exposes authorized MCP tools and closes stateful sessions", () => 
     assert.match(snapshot, /call_weather/);
   });
 
+  test("聊天摘要记录 MCP 工具的显示名和参数摘要", async () => {
+    const response = await send("上海今天天气怎么样？", {
+      Accept: "application/x-ndjson; trajectory=1",
+    });
+    assert.equal(response.status, 200, await response.clone().text());
+    const frames = (await response.text())
+      .trim()
+      .split("\n")
+      .map((line) => JSON.parse(line));
+    assert.equal(frames.at(-1).type, "done", JSON.stringify(frames.at(-1)));
+    const [call] = frames.at(-1).result.assistantMessage.toolCalls;
+    assert.deepEqual(
+      [call.toolName, call.label, call.summary],
+      [weatherTool, "天气预报 · weather.query_weather", "上海"],
+    );
+  });
+
   test(
     "a disabled server or empty allowlist turns off the preset weather tool",
     async () => {
@@ -496,4 +514,5 @@ describe("DSH exposes authorized MCP tools and closes stateful sessions", () => 
       }
     },
   );
+
 });

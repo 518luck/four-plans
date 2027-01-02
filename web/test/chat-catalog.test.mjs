@@ -119,7 +119,7 @@ test("内置工具、系统扩展和 MCP 的原理都能定位到相应的项目
   );
   assert.match(
     code(toolSummaryGroups),
-    /replyOffset[\s\S]*读取附件[\s\S]*counts\.set/,
+    /replyOffset[\s\S]*toolAction[\s\S]*工具调用 · [\s\S]*counts\.set/,
   );
   assert.match(
     code(toolSummaryHistory),
@@ -888,7 +888,7 @@ test("固定工具显示在工具表格中，开关保持开启且不能关闭",
     },
     {
       name: "skill",
-      label: "加载技能说明",
+      label: "加载技能",
       group: "fixed",
       description: "加载技能说明和参考文件",
       mode: "on_demand",
@@ -925,7 +925,7 @@ test("固定工具显示在工具表格中，开关保持开启且不能关闭",
       row.children[2].textContent,
     ]),
     [
-      ["加载技能说明", "skill", "固定工具"],
+      ["加载技能", "skill", "固定工具"],
       ["运行沙盒命令", "run_skill", "固定工具"],
     ],
   );

@@ -30,12 +30,13 @@ export function proposalTool(
   db: DB,
   now: Date,
   onDraft: (proposal: PlanProposal) => void,
+  label = "预览计划改期",
 ): AgentTool {
   const today = beijingDate(now);
   let drafting = false;
   return {
     name: "propose_reschedule",
-    label: "预览计划改期",
+    label,
     description:
       "用户要求改期时，先用 read_history 查询计划 ID。将所有改动一次提交为待确认草案。不支持已搁置的计划。只支持将未完成的非持久计划改为指定日期的单日计划，提醒随日期移动。补充要求后重新提交完整草案。不能直接执行。",
     parameters: rescheduleParameters,

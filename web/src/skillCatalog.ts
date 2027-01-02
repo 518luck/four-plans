@@ -1,14 +1,18 @@
-import { officeSkills, productSkillName } from "../../shared/systemSkills";
+import {
+  officeSkills,
+  productSkillName,
+  productSkillTitle,
+  skillTitle,
+} from "../../shared/systemSkills";
 import { matchesCatalog } from "./chatCatalog";
-import { skillLabel } from "./trajectory/stream";
 
 export const builtinSkills = [
   {
     name: productSkillName,
-    title: "四格计划",
+    title: productSkillTitle,
     description: "了解产品用法、助手能力和配置方法。",
   },
-  ...officeSkills.map((skill) => ({ ...skill, title: skillLabel(skill.name) })),
+  ...officeSkills.map((skill) => ({ ...skill, title: skillTitle(skill.name) })),
 ];
 
 export type BuiltinSkill = (typeof builtinSkills)[number];

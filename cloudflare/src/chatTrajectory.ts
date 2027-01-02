@@ -222,6 +222,7 @@ export function createTrajectory(
       }
   }
   function toolRecord(call: ToolCall): TraceRecord {
+    const label = toolDisplayLabel(call.name);
     return {
       id: id + "-call-" + step + "-" + calls.size,
       step,
@@ -230,14 +231,21 @@ export function createTrajectory(
       state: "running",
       callId: call.id,
       toolName: call.name,
+      ...(label && { toolLabel: label }),
       args: displayJson(call.arguments),
     };
+  }
+  function toolDisplayLabel(toolName: string) {
+    const label = catalog.find((item) => item.name === toolName)?.label.trim();
+    return label ? label.slice(0, 128) : undefined;
   }
   function toolStart(call: ToolCall, replyText: string) {
     if (!current) return;
     const { id: toolCallId, name: toolName, arguments: args } = call;
     const tool = catalog.find((item) => item.name === toolName);
     const record = calls.get(toolCallId) ?? toolRecord(call);
+    const label = toolDisplayLabel(toolName);
+    if (label) record.toolLabel = label;
     if (
       (toolName === "skill" ||
         toolName === "load_skill" ||

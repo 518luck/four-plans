@@ -336,6 +336,7 @@ export async function prepareChatSkills(
   includeProductSkill: boolean,
   execution?: SkillExecution,
   sessionId?: string,
+  labelOf?: (name: string) => string | undefined,
 ) {
   const guide =
     "以下是可用的 Agent Skills。根据名称和描述判断是否适用。先用 skill 加载技能完整说明，需要包内参考文件时再传 path；长文按返回的 offset 续读。技能声明不授予额外工具权限。" +
@@ -374,7 +375,7 @@ export async function prepareChatSkills(
   const active = new Map<string, Awaited<ReturnType<typeof activate>>>();
   const tool: AgentTool = {
     name: "skill",
-    label: "加载技能说明",
+    label: labelOf?.("skill") ?? "加载技能",
     description:
       "加载技能完整说明，或用 path 读取包内参考文件，长文按返回的 offset 续读或跳到指定章节。",
     parameters: skillParameters,
@@ -471,15 +472,21 @@ export async function prepareChatSkills(
   const tools: AgentTool[] = catalog.length ? [tool] : [];
   if (execution)
     tools.push(
-      runSkillTool(execution, db, sessionId, imageInput, async (name) => {
-        if (name === productSkillName)
-          throw new HttpError(400, "四格计划内置技能仅供查阅，不能执行");
-        const skill = active.get(name);
-        if (!skill)
-          throw new HttpError(400, "请先用 skill 加载此技能的指令");
-        if (!builtins.has(name)) await requireEnabled(db, name);
-        return skill.pack;
-      }),
+      runSkillTool(
+        execution,
+        db,
+        sessionId,
+        imageInput,
+        async (name) => {
+          if (name === productSkillName)
+            throw new HttpError(400, "四格计划内置技能仅供查阅，不能执行");
+          const skill = active.get(name);
+          if (!skill) throw new HttpError(400, "请先用 skill 加载此技能的指令");
+          if (!builtins.has(name)) await requireEnabled(db, name);
+          return skill.pack;
+        },
+        labelOf?.("run_skill") ?? "运行沙盒命令",
+      ),
     );
   const recent =
     execution && sessionId ? await recentArtifacts(db, sessionId) : [];

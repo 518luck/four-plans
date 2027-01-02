@@ -66,7 +66,7 @@ function ToolSummarySteps() {
       <Step
         step="toolSummaryGroups"
         title="3. 如何分组和命名？"
-        guide="replyOffset 表示调用前已有多少正文。groupToolCalls 按位置分组，按每段思考之前的工具数插入思考过程。toolAction 查出中文名称，summarize 在每组里按名称计数。"
+        guide="replyOffset 表示调用前已有多少正文。groupToolCalls 按位置分组，按每段思考之前的工具数插入思考过程。toolAction 取调用记录里的工具显示名和图标，summary 来自调用参数，summarize 在每组里按显示名计数。"
       >
         <p>
           试着展开下面两行。连续两次 <code>read</code>{" "}
@@ -83,18 +83,24 @@ function ToolSummarySteps() {
               {
                 id: "a",
                 toolName: "read",
+                label: "读取附件",
+                summary: "会议纪要.pdf",
                 state: "complete",
                 replyOffset: first.length,
               },
               {
                 id: "b",
                 toolName: "read",
+                label: "读取附件",
+                summary: "会议纪要.pdf",
                 state: "complete",
                 replyOffset: first.length,
               },
               {
                 id: "c",
                 toolName: "grep",
+                label: "搜索附件",
+                summary: "交付日期",
                 state: "complete",
                 replyOffset: first.length + second.length,
               },

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Clock3, Wrench } from "lucide-react";
+import { Clock3 } from "lucide-react";
 import type { AiChatSkillSummary, AiChatTool } from "../../shared/contracts";
 import {
   isActiveMcpServer,
@@ -21,6 +21,7 @@ import {
 } from "./AiChatToolsPanel";
 import { ApiError, jsonBody, request, setAiChatSkillEnabled } from "./api";
 import type { ActiveChatModel } from "./aiChatModels";
+import { toolIcon } from "./chatToolPresentation";
 import { searchMcpServers, type McpCatalogEntry } from "./chatCatalog";
 import { ChatCatalogCard } from "./ChatCatalogCard";
 import FeishuReminderExtension, {
@@ -324,7 +325,7 @@ export default function PerceptionScopeItems({
   }
 
   function renderTool(id: string, tool: AiChatTool) {
-    const Icon = toolDetails[tool.name]?.Icon ?? Wrench;
+    const Icon = toolIcon(tool.name);
     const note = toolStatus(tool, catalog.items);
     const category = tool.extension ? "扩展" : "工具";
     const kind = tool.extension ? extensionKinds[tool.extension.name] : "Tool";
