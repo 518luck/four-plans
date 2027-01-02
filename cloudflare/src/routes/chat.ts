@@ -37,7 +37,7 @@ chatRoutes.on(["POST", "GET"], "/dsh/api/*", async (c) => {
   return response.webSocket ? response : new Response(response.body, response);
 });
 
-chatRoutes.get("/runtime-plugins", (c) =>
+chatRoutes.on(["GET", "PATCH"], "/runtime-plugins", (c) =>
   forwardRun(c.env.CHAT_RUNS, c.req.raw),
 );
 

@@ -14,7 +14,7 @@ import { Receipts } from "./chatSessions/receipts";
 import { submit } from "./chatSessions/reply";
 import type { ReplyWriter } from "./chatSessions/business";
 import { changeQueue } from "./chatSessions/changeQueue";
-import { listRuntimePlugins } from "./runtimePlugins";
+import { listRuntimePlugins, setRuntimePluginEnabled } from "./runtimePlugins";
 import { HttpError } from "./domain";
 import { apiErrorResponse, type Env } from "./http";
 import type { ChatRun } from "../../shared/chatRuns";
@@ -209,7 +209,20 @@ chat.delete("/sessions/:id{[a-f0-9]{24}}", async (c) => {
 chat.post("/runs", async (c) => c.json(await submit(c.env, c.req.raw)));
 chat.get("/runtime-plugins", async (c) => {
   const host = await c.env.sessions();
-  return c.json(listRuntimePlugins(host.ctx));
+  return c.json(listRuntimePlugins(host.ctx, host.runtimePlugins));
+});
+chat.patch("/runtime-plugins", async (c) => {
+  const host = await c.env.sessions();
+  const body = await c.req.json().catch(() => null);
+  return c.json(
+    await setRuntimePluginEnabled(
+      host.ctx,
+      host.runtimePlugins,
+      c.env.db,
+      c.env.now.toISOString(),
+      body,
+    ),
+  );
 });
 chat.on(
   ["POST", "DELETE"],

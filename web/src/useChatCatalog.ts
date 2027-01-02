@@ -3,9 +3,16 @@ import { toast } from "@/components/ui/toast";
 import type {
   AiChatSkillSummary,
   AiChatToolPatch,
+  RuntimePluginPatch,
 } from "../../shared/contracts";
 import type { McpConfig } from "../../shared/mcpConfig.mts";
-import { ApiError, listChatTools, updateChatTool } from "./api";
+import {
+  ApiError,
+  listChatTools,
+  listRuntimePlugins,
+  updateChatTool,
+  updateRuntimePlugin,
+} from "./api";
 
 export function useChatCatalog<T>(
   visible: boolean,
@@ -54,6 +61,33 @@ export function useToolCatalog(visible: boolean, onUnauthorized: () => void) {
     setSaving(true);
     try {
       catalog.setItems(await updateChatTool(patch));
+      return true;
+    } catch (cause) {
+      if (cause instanceof ApiError && cause.status === 401) onUnauthorized();
+      else
+        toast.add({
+          type: "error",
+          title: (cause as Error).message,
+          timeout: 6500,
+        });
+      return false;
+    } finally {
+      setSaving(false);
+    }
+  }
+  return { ...catalog, saving, save };
+}
+
+export function useRuntimePluginsCatalog(
+  visible: boolean,
+  onUnauthorized: () => void,
+) {
+  const catalog = useChatCatalog(visible, listRuntimePlugins, onUnauthorized);
+  const [saving, setSaving] = useState(false);
+  async function save(patch: RuntimePluginPatch) {
+    setSaving(true);
+    try {
+      catalog.setItems(await updateRuntimePlugin(patch));
       return true;
     } catch (cause) {
       if (cause instanceof ApiError && cause.status === 401) onUnauthorized();

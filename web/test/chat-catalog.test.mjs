@@ -4,6 +4,7 @@ import { resolve } from "node:path";
 import { test } from "vitest";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
+import { fireEvent, render as renderDom, screen } from "@testing-library/react";
 import { chatExtensionSource } from "../scripts/chatExtensionSource.ts";
 import { matchesCatalog, searchMcpServers } from "../src/chatCatalog.ts";
 import ChatExtensionPrinciple from "../src/ChatExtensionPrinciple.tsx";
@@ -311,7 +312,8 @@ test("更多按所选页面展示分组和横向标签，Agent 循环无需搜�
   assert.ok(schedule.querySelector('input[aria-label="搜索定时任务"]'));
 });
 
-test("运行时插件面板只读展示插件名、包名和版本，支持搜索和失败重试", () => {
+test("运行时插件面板展示说明和开关，固定插件不可关闭，可选插件可切换", () => {
+  const calls = [];
   const catalog = {
     items: {
       cordis: "4.2.1",
@@ -320,16 +322,35 @@ test("运行时插件面板只读展示插件名、包名和版本，支持搜�
           name: "AgentLoop",
           package: "@deepseek-ai/dsh-agent-loop",
           version: "0.3.0-rc.4",
+          description: "驱动 Agent 循环：模型判断、调用工具、回填结果。",
+          fixed: true,
+          enabled: true,
+        },
+        {
+          name: "SkillRegistry",
+          package: "@deepseek-ai/dsh-skill",
+          version: "0.3.0-rc.4",
+          description: "收集、合并和解析可用技能，供技能列表和按需加载使用。",
+          fixed: false,
+          enabled: false,
         },
         {
           name: "llm-pi-ai",
           package: "@deepseek-ai/dsh-llm-pi-ai",
           version: "0.3.0-rc.4",
+          description: "Pi 供应商适配器。",
+          fixed: true,
+          enabled: true,
         },
       ],
     },
     loadError: "",
     retry() {},
+    saving: false,
+    save: async (patch) => {
+      calls.push(patch);
+      return true;
+    },
   };
   function render(search, extra = {}) {
     return parseHtml(
@@ -345,33 +366,90 @@ test("运行时插件面板只读展示插件名、包名和版本，支持搜�
   }
   function rows(page) {
     return Array.from(
-      page.querySelectorAll('table[aria-label="已挂载的运行时插件"] tbody tr'),
+      page.querySelectorAll('table[aria-label="运行时插件列表"] tbody tr'),
       (row) =>
         Array.from(row.querySelectorAll("td"), (cell) =>
           cell.textContent.trim(),
-        ),
+        ).slice(0, 4),
     );
   }
   const page = render("");
   assert.equal(page.querySelector("h1").textContent.trim(), "运行时插件");
   assert.match(
     page.querySelector("header").textContent,
-    /Cordis 4\.2\.1 · 已挂载 2 个/,
+    /Cordis 4\.2\.1 · 已启用 2 \/ 3 个/,
+  );
+  assert.deepEqual(
+    Array.from(
+      page.querySelectorAll('table[aria-label="运行时插件列表"] th'),
+      (cell) => cell.textContent.trim(),
+    ),
+    ["插件", "包名", "版本", "说明", "启用"],
   );
   assert.deepEqual(rows(page), [
-    ["AgentLoop", "@deepseek-ai/dsh-agent-loop", "0.3.0-rc.4"],
-    ["llm-pi-ai", "@deepseek-ai/dsh-llm-pi-ai", "0.3.0-rc.4"],
+    [
+      "AgentLoop",
+      "@deepseek-ai/dsh-agent-loop",
+      "0.3.0-rc.4",
+      "驱动 Agent 循环：模型判断、调用工具、回填结果。",
+    ],
+    [
+      "SkillRegistry",
+      "@deepseek-ai/dsh-skill",
+      "0.3.0-rc.4",
+      "收集、合并和解析可用技能，供技能列表和按需加载使用。",
+    ],
+    [
+      "llm-pi-ai",
+      "@deepseek-ai/dsh-llm-pi-ai",
+      "0.3.0-rc.4",
+      "Pi 供应商适配器。",
+    ],
   ]);
-  assert.equal(page.querySelector("input, button, textarea, select"), null);
+  const fixedSwitch = page.querySelector(
+    '[role="switch"][aria-label="AgentLoop（固定插件，不可关闭）"]',
+  );
+  assert.equal(fixedSwitch.getAttribute("aria-disabled"), "true");
+  assert.equal(fixedSwitch.getAttribute("aria-checked"), "true");
+  const optionalSwitch = page.querySelector(
+    '[role="switch"][aria-label="SkillRegistry"]',
+  );
+  assert.notEqual(optionalSwitch.getAttribute("aria-disabled"), "true");
+  assert.equal(optionalSwitch.getAttribute("aria-checked"), "false");
+  const saved = render("", { catalog: { ...catalog, saving: true } });
+  assert.equal(
+    saved
+      .querySelector('[role="switch"][aria-label="SkillRegistry"]')
+      .getAttribute("aria-disabled"),
+    "true",
+  );
+
+  assert.deepEqual(rows(render("按需加载")), [
+    [
+      "SkillRegistry",
+      "@deepseek-ai/dsh-skill",
+      "0.3.0-rc.4",
+      "收集、合并和解析可用技能，供技能列表和按需加载使用。",
+    ],
+  ]);
   assert.deepEqual(rows(render("dsh-llm-pi")), [
-    ["llm-pi-ai", "@deepseek-ai/dsh-llm-pi-ai", "0.3.0-rc.4"],
+    [
+      "llm-pi-ai",
+      "@deepseek-ai/dsh-llm-pi-ai",
+      "0.3.0-rc.4",
+      "Pi 供应商适配器。",
+    ],
   ]);
-  assert.equal(rows(render("0.3.0-rc.4")).length, 2);
+  assert.equal(rows(render("0.3.0-rc.4")).length, 3);
   assert.equal(rows(render("no-such-plugin")).length, 0);
   assert.match(render("no-such-plugin").body.textContent, /没有匹配的结果/);
 
   const failed = render("", {
-    catalog: { items: null, loadError: "运行时插件读取失败", retry() {} },
+    catalog: {
+      ...catalog,
+      items: null,
+      loadError: "运行时插件读取失败",
+    },
   });
   assert.match(failed.body.textContent, /运行时插件读取失败/);
   assert.equal(failed.querySelector("button").textContent.trim(), "重试");
@@ -385,6 +463,22 @@ test("运行时插件面板只读展示插件名、包名和版本，支持搜�
     ),
     "",
   );
+
+  renderDom(
+    createElement(RuntimePluginsPanel, {
+      visible: true,
+      search: "",
+      catalog,
+    }),
+  );
+  fireEvent.click(screen.getByRole("switch", { name: "SkillRegistry" }));
+  assert.deepEqual(calls, [{ name: "SkillRegistry", enabled: true }]);
+  const fixed = screen.getByRole("switch", {
+    name: "AgentLoop（固定插件，不可关闭）",
+  });
+  assert.equal(fixed.getAttribute("aria-disabled"), "true");
+  fireEvent.click(fixed);
+  assert.equal(calls.length, 1);
 });
 
 test("内置工具的原理分别展示对应的调用参数、启用条件和执行源码", async (t) => {

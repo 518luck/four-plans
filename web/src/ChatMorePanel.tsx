@@ -34,12 +34,12 @@ import {
   type ChatMoreTab,
   type MoreGroup,
 } from "./chatMoreTabs";
-import { useChatCatalog, useToolCatalog } from "./useChatCatalog";
 import {
-  listAiChatSkills,
-  listRuntimePlugins,
-  type ReminderSettings,
-} from "./api";
+  useChatCatalog,
+  useRuntimePluginsCatalog,
+  useToolCatalog,
+} from "./useChatCatalog";
+import { listAiChatSkills, type ReminderSettings } from "./api";
 import MascotContextPanel from "./MascotContextPanel";
 import MascotPersonalitiesPanel from "./MascotPersonalitiesPanel";
 import McpConfigPanel, { loadMcpConfig } from "./McpConfigPanel";
@@ -120,9 +120,8 @@ export default function ChatMorePanel({
         (point?.category === "extension" && point.stage !== "outside")),
     onUnauthorized,
   );
-  const runtimePluginsCatalog = useChatCatalog(
+  const runtimePluginsCatalog = useRuntimePluginsCatalog(
     visible && tab === "runtime-plugins",
-    listRuntimePlugins,
     onUnauthorized,
   );
   const [marketOpen, setMarketOpen] = useState(false);

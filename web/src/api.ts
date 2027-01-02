@@ -53,6 +53,7 @@ import type {
   SkillPage,
   AiChatTool,
   AiChatToolPatch,
+  RuntimePluginPatch,
   RuntimePlugins,
   AiChatSendInput,
   AiChatSendResponse,
@@ -452,6 +453,13 @@ const CHAT_RUNTIME_PLUGINS_PATH = "/api/chat/runtime-plugins";
 
 export function listRuntimePlugins(signal: AbortSignal) {
   return request<RuntimePlugins>(CHAT_RUNTIME_PLUGINS_PATH, { signal });
+}
+
+export function updateRuntimePlugin(patch: RuntimePluginPatch) {
+  return request<RuntimePlugins>(CHAT_RUNTIME_PLUGINS_PATH, {
+    method: "PATCH",
+    body: jsonBody(patch),
+  });
 }
 
 export async function listChatTools(signal: AbortSignal) {

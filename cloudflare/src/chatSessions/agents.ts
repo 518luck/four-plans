@@ -1,6 +1,5 @@
 import type { Context } from "@deepseek-ai/cordis";
 import AgentRegistry, { type AgentOptions } from "@deepseek-ai/dsh-agent";
-import * as Checkpoints from "@deepseek-ai/dsh-session-checkpoint-policy";
 import AgentDefaultModel from "@deepseek-ai/dsh-agent-default-model";
 import { installLoop } from "../agent/runtime";
 import { installLlm } from "./llm";
@@ -39,7 +38,6 @@ export async function installAgents(ctx: Context, db: D1Database) {
   await ctx.plugin(AgentRegistry);
   const refreshProviders = await installLlm(ctx, db);
   await installLoop(ctx);
-  await ctx.plugin(Checkpoints);
   return { refreshProviders, refreshDefaults: refresh };
 }
 

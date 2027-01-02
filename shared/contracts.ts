@@ -308,12 +308,22 @@ export interface RuntimePlugin {
   package: string;
   /** 已安装包的版本。 */
   version: string;
+  /** 插件用途说明。 */
+  description: string;
+  /** 固定开启的核心插件，开关不可关闭。 */
+  fixed: boolean;
+  /** 当前是否已启用。 */
+  enabled: boolean;
 }
 export interface RuntimePlugins {
   /** Cordis 框架版本。 */
   cordis: string;
   /** 当前聊天运行时已挂载的 DSH 插件。 */
   plugins: RuntimePlugin[];
+}
+export interface RuntimePluginPatch {
+  name: string;
+  enabled: boolean;
 }
 export interface AiChatSkillMetadata {
   name: string;

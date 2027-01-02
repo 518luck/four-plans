@@ -5,6 +5,7 @@ import { installBrowserEvents } from "./browser";
 import { installController } from "./controller";
 import { forgetWorkspaceSession, installWorkspaces } from "./workspace";
 import { installUploads } from "./uploads";
+import { installRuntimePlugins } from "../runtimePlugins";
 import { Context } from "@deepseek-ai/cordis";
 import { installAgents, agentOptions } from "./agents";
 import { SessionId, buildSessionHeader } from "@deepseek-ai/dsh-session";
@@ -32,6 +33,7 @@ export async function createSessionHost(
       ctx,
       database,
     );
+    const runtimePlugins = await installRuntimePlugins(ctx, database);
     const { path, workspaceForNewSession } = await installWorkspaces(
       ctx,
       storage,
@@ -152,6 +154,7 @@ export async function createSessionHost(
 
     return {
       ctx,
+      runtimePlugins,
       uploads,
       notify: browser.notify,
       openSession,
