@@ -3,7 +3,9 @@ import {
   lazy,
   useCallback,
   useEffect,
+  useLayoutEffect,
   useMemo,
+  useRef,
   useState,
   type MouseEvent,
 } from "react";
@@ -25,6 +27,12 @@ const viewers = {
   xlsx: lazy(() => import("./Excel")),
   pptx: lazy(() => import("./Slides")),
   pdf: lazy(() => import("./Pdf")),
+};
+
+type EditCommand = {
+  tabId: string;
+  save: () => void;
+  cancel: () => void;
 };
 
 export function useChatFiles(
@@ -55,6 +63,10 @@ export function useChatFiles(
     );
   }, []);
   const editing = !!editor;
+  const editCommand = useRef<EditCommand | null>(null);
+  const setEditCommand = useCallback((command: EditCommand | null) => {
+    editCommand.current = command;
+  }, []);
   const fileFor = (tab: TabRecord) =>
     artifacts.find((file) => file.url === tab.contentId) ??
     originals.find((file) => file.url === tab.contentId);
@@ -91,13 +103,27 @@ export function useChatFiles(
           editing={editor === tab.id}
           setEditing={(value) => setEditor(value ? tab.id : "")}
           onEditableChange={markEditable}
+          setEditCommand={setEditCommand}
           onUnauthorized={onUnauthorized}
         />
       </div>
     );
   }
   function renderActions(tab: TabRecord) {
-    if (editing) return null;
+    if (editing) {
+      if (editor !== tab.id) return null;
+      const command = (action: "save" | "cancel") => () => {
+        const current = editCommand.current;
+        if (current?.tabId === tab.id) current[action]();
+      };
+      return (
+        <FileEditActions
+          canSave={editableTabs[tab.id] === true}
+          save={command("save")}
+          cancel={command("cancel")}
+        />
+      );
+    }
     const active = fileFor(tab);
     if (!active) return null;
     return (
@@ -141,6 +167,27 @@ function FileActions({
   );
 }
 
+function FileEditActions({
+  canSave,
+  save,
+  cancel,
+}: {
+  canSave: boolean;
+  save: () => void;
+  cancel: () => void;
+}) {
+  return (
+    <>
+      <Button size="sm" disabled={!canSave} onClick={save}>
+        保存
+      </Button>
+      <Button size="sm" variant="outline" onClick={cancel}>
+        取消
+      </Button>
+    </>
+  );
+}
+
 function FileContent({
   useResource,
   saveArtifact,
@@ -150,6 +197,7 @@ function FileContent({
   locked,
   setEditing,
   onEditableChange,
+  setEditCommand,
   onUnauthorized,
 }: FileResources & {
   tabId: string;
@@ -158,6 +206,7 @@ function FileContent({
   locked: boolean;
   setEditing: (editing: boolean) => void;
   onEditableChange: (tabId: string, editable: boolean) => void;
+  setEditCommand: (command: EditCommand | null) => void;
   onUnauthorized: () => void;
 }) {
   const [version, reset] = useState(0);
@@ -166,9 +215,16 @@ function FileContent({
   const Viewer = viewers[artifact.format];
   const { url, name } = artifact;
   const address = artifactAddress(url);
+  const exporter = useRef<(() => Promise<ArrayBuffer>) | null>(null);
   const handleEditableChange = useCallback(
     (editable: boolean) => onEditableChange(tabId, editable),
     [onEditableChange, tabId],
+  );
+  const handleExporterChange = useCallback(
+    (exportBytes: (() => Promise<ArrayBuffer>) | undefined) => {
+      exporter.current = exportBytes ?? null;
+    },
+    [],
   );
   const { value: data, failure } = useResource<"chat-artifact">(address);
   useEffect(() => {
@@ -181,6 +237,7 @@ function FileContent({
     reset((n) => n + 1);
   }
   async function save(exportBytes: () => Promise<ArrayBuffer>) {
+    if (saving) return;
     setSaving(true);
     try {
       const bytes = await exportBytes();
@@ -206,6 +263,20 @@ function FileContent({
       setSaving(false);
     }
   }
+  useLayoutEffect(() => {
+    if (!editing) return;
+    setEditCommand({
+      tabId,
+      save: () => {
+        const exportBytes = exporter.current;
+        if (exportBytes) void save(exportBytes);
+      },
+      cancel: () => {
+        if (!saving) cancel();
+      },
+    });
+    return () => setEditCommand(null);
+  });
   return (
     <>
       {message && (
@@ -236,6 +307,7 @@ function FileContent({
               editing={editing}
               readOnly={locked}
               onEditableChange={handleEditableChange}
+              onExporterChange={handleExporterChange}
               edit={() => {
                 setSaved(false);
                 setEditing(true);

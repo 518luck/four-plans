@@ -10,6 +10,9 @@ export type ViewerProps = {
   cancel: () => void;
   save: (exportBytes: () => Promise<ArrayBuffer>) => void;
   onEditableChange?: (editable: boolean) => void;
+  onExporterChange?: (
+    exportBytes: (() => Promise<ArrayBuffer>) | undefined,
+  ) => void;
 };
 export const loading = <PageLoading>正在打开文件…</PageLoading>;
 export const failed = (

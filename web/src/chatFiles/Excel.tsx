@@ -21,7 +21,14 @@ const formats: Record<string, string> = {
 };
 
 export default function Excel(props: ViewerProps) {
-  const { data, name, editing, readOnly, onEditableChange } = props;
+  const {
+    data,
+    name,
+    editing,
+    readOnly,
+    onEditableChange,
+    onExporterChange,
+  } = props;
   const editor = useXlsxViewerController({
     file: data,
     fileName: name,
@@ -60,6 +67,10 @@ export default function Excel(props: ViewerProps) {
     if (!file) throw Error();
     return new Uint8Array(file).buffer;
   }
+  useEffect(() => {
+    onExporterChange?.(canEdit ? bytes : undefined);
+    return () => onExporterChange?.(undefined);
+  }, [canEdit, bytes, onExporterChange]);
   if (editor.error)
     return <ViewerFailure cancel={editing ? props.cancel : undefined} />;
   const value = selectedCellFormula
@@ -69,9 +80,8 @@ export default function Excel(props: ViewerProps) {
     <>
       {sheet && (
         <EditorBar
-          {...props}
+          editing={editing}
           editor={editor}
-          bytes={bytes}
           font={font}
           setFont={(name) => style({ font: { name } })}
           setSize={(size) => style({ font: { size } })}

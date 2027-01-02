@@ -10,7 +10,6 @@ import {
   Undo2,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import type { ViewerProps } from "./Viewer";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -46,9 +45,6 @@ function FormatMenu({
 
 export default function EditorBar({
   editing,
-  cancel,
-  save,
-  bytes,
   editor,
   bold,
   italic,
@@ -58,8 +54,8 @@ export default function EditorBar({
   setFont,
   setSize,
   setNumberFormat,
-}: ViewerProps & {
-  bytes: () => Promise<ArrayBuffer>;
+}: {
+  editing: boolean;
   editor: {
     undo: () => void;
     redo: () => void;
@@ -93,15 +89,6 @@ export default function EditorBar({
   if (!editing) return null;
   return (
     <div className="chat-file-tools flex-wrap">
-      <Button size="sm" onClick={() => save(bytes)}>
-        保存
-      </Button>
-      <Button size="sm" variant="outline" onClick={cancel}>
-        取消
-      </Button>
-      <span className="ml-2 text-xs text-muted-foreground">
-        保存将替换原文件
-      </span>
       <div className="chat-file-list">
         <FormatMenu
           label="字体"
