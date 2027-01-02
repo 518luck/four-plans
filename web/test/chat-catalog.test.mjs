@@ -896,7 +896,7 @@ test("固定工具显示在工具表格中，开关保持开启且不能关闭",
     },
     {
       name: "run_skill",
-      label: "运行沙盒任务",
+      label: "运行沙盒命令",
       group: "fixed",
       description: "在沙盒中生成文件",
       mode: "on_demand",
@@ -926,7 +926,7 @@ test("固定工具显示在工具表格中，开关保持开启且不能关闭",
     ]),
     [
       ["加载技能说明", "skill", "固定工具"],
-      ["运行沙盒任务", "run_skill", "固定工具"],
+      ["运行沙盒命令", "run_skill", "固定工具"],
     ],
   );
   rows.forEach((row) => {
@@ -945,7 +945,7 @@ test("固定工具显示在工具表格中，开关保持开启且不能关闭",
   );
   const filtered = render("run_skill");
   assert.match(filtered, /工具分类：全部，1 项/);
-  assert.match(filtered, /工具详情：运行沙盒任务/);
+  assert.match(filtered, /工具详情：运行沙盒命令/);
   assert.equal(
     parseHtml(filtered).querySelectorAll('tbody tr[data-group="fixed"]').length,
     1,

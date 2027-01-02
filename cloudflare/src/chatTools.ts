@@ -105,7 +105,7 @@ const fixedTools: AiChatTool[] = [
   },
   {
     name: "run_skill",
-    label: "运行沙盒任务",
+    label: "运行沙盒命令",
     description: "在一次性断网沙盒中执行命令、抓取网页和生成文件。",
     group: "fixed",
     mode: "on_demand",

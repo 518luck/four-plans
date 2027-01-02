@@ -171,7 +171,7 @@ test("built-in tools only read records on demand and disappear from the next tur
     tools.filter((tool) => tool.fixed).map(({ name, label }) => [name, label]),
     [
       ["skill", "加载技能说明"],
-      ["run_skill", "运行沙盒任务"],
+      ["run_skill", "运行沙盒命令"],
     ],
   );
   await set("read_plans", "context", 400);
