@@ -83,7 +83,7 @@ async function setup(
             send('data: {"choices":[{"delta":{"content":"前半段"}}]}\n\n');
             await gate.promise;
             send(
-              'data: {"choices":[{"delta":{"content":"后半段"}}]}\n\ndata: [DONE]\n\n',
+              'data: {"choices":[{"delta":{"content":"后半段"}}]}\n\ndata: {"choices":[{"delta":{},"finish_reason":"stop"}]}\n\ndata: [DONE]\n\n',
             );
             c.close();
           },
@@ -1323,6 +1323,108 @@ test("DSH 工具被拒绝后仍在原步骤重试，只记录一次用户输入�
     { type: "text", text: "回答" },
   ]);
   assert.equal(events.at(-1).data.reason.kind, "completed");
+});
+
+test("DSH 模型请求临时失败后在原步骤自动重试，保留已完成工具且不重复提问", async (t) => {
+  const requests = [];
+  const run = await recorded(t, {
+    respond(body, call) {
+      requests.push(body);
+      if (call === 1) return completion("", body, ["read_plans"]);
+      if (call === 2)
+        return new Response("temporarily unavailable", { status: 503 });
+      return completion("重试完成", body);
+    },
+  });
+  const { f } = run;
+  const { session } = await json(f, "POST", runs, {
+    ...start(a),
+    includeContext: true,
+  });
+  const job = await waitRun(f, a);
+  assert.equal(job.state, "complete");
+  assert.equal(requests.length, 3);
+  assert.equal(requests[1].messages.at(-1).role, "tool");
+  assert.deepEqual(
+    requests[2].messages.slice(-1),
+    requests[1].messages.slice(-1),
+  );
+  const events = run.events(session.id);
+  const select = (type) => events.filter((e) => e.type === type);
+  assert.equal(select("user/message").length, 1);
+  assert.equal(select("tool/call").length, 1);
+  assert.equal(select("tool/result").length, 1);
+  assert.deepEqual(
+    select("assistant/attempt").map((e) => e.data.step),
+    [2],
+  );
+  assert.equal(select("assistant/message").length, 2);
+  assert.equal(select("assistant/message").at(-1).data.step, 2);
+  assert.equal(
+    select("assistant/message").at(-1).data.message.content[0].text,
+    "重试完成",
+  );
+  assert.deepEqual(
+    select("llm/retry").map((e) => ({
+      step: e.data.step,
+      retry: e.data.retry,
+      mode: e.data.mode,
+      code: e.data.failure.code,
+    })),
+    [{ step: 2, retry: 1, mode: "normal", code: "SERVER" }],
+  );
+  assert.equal(select("llm/retry-started").length, 1);
+  assert.equal(events.at(-1).data.reason.kind, "completed");
+  assert.equal(
+    (await json(f, "GET", sessions + "/" + session.id)).messages.at(-1)
+      .content,
+    "重试完成",
+  );
+});
+
+test("DSH 后台对话在断流后重试已输出的步骤，只提交成功回复", async (t) => {
+  const run = await recorded(t, {
+    respond(body, call) {
+      if (call === 1)
+        return new Response(
+          'data: {"choices":[{"delta":{"content":"前半段"}}]}\n\ndata: {"error":{"message":"Network connection lost"}}\n\n',
+          { headers: { "Content-Type": "text/event-stream" } },
+        );
+      return completion("重试后的回复", {
+        stream: true,
+        model: body.model,
+      });
+    },
+  });
+  const { f } = run;
+  const { session } = await json(f, "POST", runs, start(a));
+  const job = await waitRun(f, a);
+  assert.equal(job.state, "complete");
+  assert.equal(run.calls(), 2);
+  const events = run.events(session.id);
+  const select = (type) => events.filter((e) => e.type === type);
+  assert.equal(select("user/message").length, 1);
+  assert.equal(select("assistant/attempt").length, 1);
+  assert.equal(select("assistant/message").length, 1);
+  assert.equal(
+    select("assistant/message")[0].data.message.content[0].text,
+    "重试后的回复",
+  );
+  assert.deepEqual(
+    select("llm/retry").map((e) => e.data.failure.code),
+    ["TRANSPORT"],
+  );
+  assert.equal(select("llm/retry-started").length, 1);
+  assert.deepEqual(
+    (await json(f, "GET", sessions + "/" + session.id)).messages.map((m) => [
+      m.role,
+      m.content,
+    ]),
+    [
+      ["user", "问题a"],
+      ["assistant", "重试后的回复"],
+    ],
+  );
 });
 
 test("DSH 主动停止只保留收到的前缀，标记中断且不重放迟到内容", async (t) => {

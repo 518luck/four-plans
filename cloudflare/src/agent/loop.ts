@@ -88,6 +88,9 @@ export type AgentRequest = {
     | undefined
   >;
   requestOptions?: Record<string, string | number | boolean>;
+  // Direct HTTP streams cannot take back deltas already sent to the client.
+  // Background chat lets DSH retry the step and reset its unfinished attempt.
+  retryAfterOutput?: boolean;
 };
 
 // Direct and scheduled sends use the same model hooks on an in-memory Agent.
@@ -142,6 +145,7 @@ export function installModel(
     userImages,
     controller,
     requestOptions,
+    retryAfterOutput = true,
     recover,
     withoutTools,
   }: AgentRequest,
@@ -286,6 +290,9 @@ export function installModel(
   ) {
     attempt.reply = undefined;
     attempt.overflow = false;
+    // Text deltas belong to one attempt. A retried step must not inherit the
+    // failed attempt's partial reply when it reports its own deltas.
+    streamed = "";
     const events =
       stream &&
       (await stream({ ...model, maxTokens }, context, {
@@ -330,41 +337,54 @@ export function installModel(
       options.sessionId === agent.id ? dispatch(options, next) : next(),
     { global: true },
   );
-  ctx.on("agent/request-error", async (event, next) => {
-    const { reply } = attempt;
-    if (
-      !reply ||
-      streamed ||
-      contentText(reply.content) ||
-      event.signal.aborted
-    )
+  ctx.on(
+    "agent/request-error",
+    async (event, next) => {
+      const { reply } = attempt;
+      // A direct HTTP stream has already delivered these deltas. Retrying the
+      // step would append the same visible text a second time, so fail now.
+      if (!retryAfterOutput && streamed) return;
+      if (
+        !reply ||
+        streamed ||
+        contentText(reply.content) ||
+        event.signal.aborted
+      )
+        return next();
+      try {
+        // Replace only the history prefix. DSH retries this step, preserving
+        // the completed tool batch and the turn's duplicate-call guard.
+        const reduced = await recover?.(
+          reply,
+          !!batch.tools.length,
+          attempt.overflow,
+        );
+        if (reduced) {
+          ({ history, system, transformContext } = reduced);
+          lastUsage = 0;
+          return { kind: "retry" as const };
+        }
+        const plain = batch.tools.length && !completed && withoutTools?.(reply);
+        if (plain) {
+          batch.disable();
+          ({ system, stream } = plain);
+          lastUsage = 0;
+          transformContext = undefined;
+          return { kind: "retry" as const, omitTools: true };
+        }
+      } catch (error) {
+        failed = error;
+        // Business recovery failed. Do not hand the stale request to the
+        // generic provider retry policy.
+        return;
+      }
       return next();
-    try {
-      // Replace only the history prefix. DSH retries this step, preserving
-      // the completed tool batch and the turn's duplicate-call guard.
-      const reduced = await recover?.(
-        reply,
-        !!batch.tools.length,
-        attempt.overflow,
-      );
-      if (reduced) {
-        ({ history, system, transformContext } = reduced);
-        lastUsage = 0;
-        return { kind: "retry" as const };
-      }
-      const plain = batch.tools.length && !completed && withoutTools?.(reply);
-      if (plain) {
-        batch.disable();
-        ({ system, stream } = plain);
-        lastUsage = 0;
-        transformContext = undefined;
-        return { kind: "retry" as const, omitTools: true };
-      }
-    } catch (error) {
-      failed = error;
-    }
-    return next();
-  });
+    },
+    // The provider retry executor is mounted on the host. Run four-plans'
+    // overflow and tool-refusal recovery first; it falls through to that
+    // executor only when it does not decide to retry itself.
+    { prepend: true },
+  );
   ctx.on("agent/error", (event) => {
     loopError = event.error;
   });

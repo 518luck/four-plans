@@ -667,6 +667,39 @@ test(
   },
 );
 
+test("直接流式输出后遇到可重试断流不自动重试，已展示的增量只出现一次", async (t) => {
+  let calls = 0;
+  const f = await fixture(t, {
+    outboundService: async (request) => {
+      calls++;
+      const body = await request.json();
+      if (calls > 1)
+        return completion("重试成功", { stream: true, model: body.model });
+      return new Response(
+        'data: {"choices":[{"delta":{"content":"已显示的"}}]}\n\ndata: {"error":{"message":"Network connection lost"}}\n\n',
+        { headers: { "Content-Type": "text/event-stream" } },
+      );
+    },
+  });
+  await f.setup();
+  await addProvider(f);
+  await disableChatTitles(f);
+  const response = await f.send(
+    "POST",
+    sendPath,
+    { ...binding, content: "继续", includeContext: false },
+    { Accept: "application/x-ndjson" },
+  );
+  const events = await Array.fromAsync(chatEvents(response));
+  assert.equal(calls, 1);
+  assert.deepEqual(
+    events.filter((event) => event.type === "delta").map((event) => event.text),
+    ["已显示的"],
+  );
+  assert.equal(events.at(-1).type, "error");
+  assert.deepEqual((await json(f, "GET", chatHistory)).sessions, []);
+});
+
 test("chat endpoints require login and validate session settings and sends", async (t) => {
   const f = await fixture(t);
   for (const [method, path, body] of [
@@ -2060,7 +2093,7 @@ test("Anthropic gets the real opener and failed first replies leave no chat behi
     outboundService: async (request) => {
       calls.push(await request.json());
       return calls.length === 1
-        ? new Response("unavailable", { status: 503 })
+        ? new Response("unavailable", { status: 400 })
         : Response.json({
             content: [{ type: "text", text: "先写第一句吧。" }],
           });

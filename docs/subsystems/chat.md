@@ -151,6 +151,8 @@
 
 官方 DSH AgentLoop 负责生成。普通聊天由[业务插件](../../cloudflare/src/chatSessions/business.ts)将[模型监听器](../../cloudflare/src/agent/loop.ts)装到持久 Agent 的作用域，首次入队后由 AgentLoop 驱动整段对话。直接发送、多云和定时聊天通过[同一插件装配](../../cloudflare/src/agent/runtime.ts)创建内存会话，结束后释放，不额外写入 DSH 会话列表。两者均由上游调度模型、工具、取消与重试。旧发送接口和定时任务也进入 [聊天宿主](../../cloudflare/src/chatHost.ts)，与后台发送共享请求 ID 和已有会话的排他检查。多云对话和看板开场按北京时间当天的实际会话互斥，包括未指定会话或传入昨日会话的请求。同步流持锁到生成结束，提前返回首个增量时不释放。消息、工具、计量和摘要使用 DSH。业务代码和测试没有直接依赖 Pi 包。官方 `dsh-llm-pi-ai` 适配器仍通过 Pi 访问多供应商模型。
 
+DSH 的 [llm-retry 插件](../../cloudflare/src/agent/runtime.ts)固定挂载在所有 AgentLoop 实例上，执行各供应商路由的 `retryPolicy`。四格计划没有单独配置路由策略，使用适配器的普通模式：对 `RATE_LIMIT`、`SERVER`、`TIMEOUT`、`TRANSPORT`、`EMPTY_RESPONSE`、`INVALID_TOOL_ARGUMENTS` 最多重试 5 次，按 500 毫秒到 10 秒的指数退避并加入 10% 抖动；供应商返回有效 `Retry-After` 时按其等待。每次重试先向会话写入 `llm/retry`，等待后再写入 `llm/retry-started`，然后在原步骤重发模型请求，不重复用户消息、已完成的工具调用和工具结果；失败尝试的用量仍计入本轮消耗。四格计划的[模型监听器](../../cloudflare/src/agent/loop.ts)优先处理上下文超限的应急压缩重试和供应商拒绝工具后的降级重试，其他失败才交给通用重试；业务恢复失败或直接 HTTP 流已经展示过正文时不再重试，避免重复增量。普通聊天由 DSH 的尝试事件保留失败步骤并重置片段，成功回复照常提交到 D1。见[后台生成重试测试](../../cloudflare/test/chat-runs.test.mjs)与[直接流式的重试边界测试](../../cloudflare/test/ai-chat.test.mjs)。
+
 四格计划每次发送时分三步接入业务。
 
 1. [prepareAiChatMessage](../../cloudflare/src/aiChat.ts) 校验会话和[主动开场](../../cloudflare/src/chatOpening.ts)，选择角色与模型，提供准备请求、提交结果和记录失败的函数。普通聊天由插件调用这些函数。直接发送和定时任务用同一套准备与提交逻辑，通过 `sendAiChatMessage` 等待临时 Agent 返回。
@@ -234,7 +236,7 @@
 
 ### DSH 会话存储与投影
 
-[聊天宿主](../../cloudflare/src/chatHost.ts) 按账号在 Durable Object 内按需创建一个 [Cordis 宿主](../../cloudflare/src/chatSessions/host.ts)。宿主挂载 SessionPersistence、持久化 SessionData、SessionStore、SessionProjections、SessionQuery、AgentDefaultModel、AgentRegistry、AgentLoop、Session Controller 和官方 session-checkpoint-policy。普通聊天中，同一会话连续生成的多轮回复共用一个 Agent 和独占写入句柄。官方插件在步骤准备、模型请求和顶层工具执行前刷新事件。
+[聊天宿主](../../cloudflare/src/chatHost.ts) 按账号在 Durable Object 内按需创建一个 [Cordis 宿主](../../cloudflare/src/chatSessions/host.ts)。宿主挂载 SessionPersistence、持久化 SessionData、SessionStore、SessionProjections、SessionQuery、AgentDefaultModel、AgentRegistry、AgentLoop、llm-retry、Session Controller 和官方 session-checkpoint-policy。普通聊天中，同一会话连续生成的多轮回复共用一个 Agent 和独占写入句柄。官方插件在步骤准备、模型请求和顶层工具执行前刷新事件。
 
 [SQLite 存储](../../cloudflare/src/chatSessions/persistence.ts) 实现 SessionPersistence 接口，复用官方 JSONL 包的 JsonlBackendTracker、JsonlSessionHandle 和会话头校验。Durable Object 负责实例隔离，SQLite 事务代替文件追加和残尾修复。`dsh_sessions` 保存会话头、分支继承长度和下一事件序号，`dsh_events` 按会话 ID 和序号保存事件。同一批事件和序号一并提交。打开写句柄时校验已有日志，SessionData 负责修复未结束的 DSH 轮次。只读打开时修复结果保留在内存。
 
@@ -244,7 +246,7 @@
 
 [回复处理](../../cloudflare/src/chatSessions/reply.ts)在首次派发前准备附件和[用户消息](../../cloudflare/src/chatSessions/turn.ts)，普通聊天和侧聊的纯文字首发都通过官方 `session/prompt` 入队。带附件的首发用 `agent.followup` 传入已绑定的文件引用。后续消息由 AgentLoop 从收件箱依次领取。宿主仅在整段生成结束时等待 `whenIdle`。所有轮次、步骤、尝试、工具结果和终止事件由上游写入。旧会话继续从 D1 读取完整历史，无需回填 DSH 事件。普通聊天要求打开持久会话。宿主初始化或恢复失败时拒绝受理，保留原队列，避免绕开事件日志重新生成。
 
-- 每个后台请求对应一个 DSH 轮次。官方 `turnBoundary` 投影恢复轮次编号，Controller 入队的 `source.rpcId` 对应后台请求 ID，其余使用用户消息 ID。每次成功的模型调用及其工具批次占一个步骤。模型拒绝工具后去掉工具重试、上下文超限重试都在原步骤保留 `assistant/attempt`，不会重复写入用户消息。
+- 每个后台请求对应一个 DSH 轮次。官方 `turnBoundary` 投影恢复轮次编号，Controller 入队的 `source.rpcId` 对应后台请求 ID，其余使用用户消息 ID。每次成功的模型调用及其工具批次占一个步骤。模型拒绝工具后去掉工具重试、上下文超限重试和供应商请求失败后的原地重试都在原步骤保留 `assistant/attempt` 或 `llm/retry`、`llm/retry-started`，不会重复写入用户消息。
 - [业务插件](../../cloudflare/src/chatSessions/business.ts)在首次入队前通过 Cordis 挂到 `agent.ctx`，连续多轮共享订阅。DSH 按 Agent 作用域分发请求、错误和轮次事件。`session/event` 按会话过滤，在 `user/message` 时确认附件绑定。每轮的[模型监听器](../../cloudflare/src/agent/loop.ts)、工具和 MCP 连接随该轮的 Cordis 插件释放。
 - `agent/turn-stopping` 等待 [D1 事务](../../cloudflare/src/aiChat.ts)提交消息、用量、上下文、轨迹和业务变更。写入失败会中止当前循环，保留队列。提交成功后等已在上传的消息入队，再按队首准备最新历史、模型和工具。DSH 在 `agent/pre-step` 之前固定选型和工具，必须提前准备。四格计划不取出消息，也不自行启动下一轮。
 - `agent/pre-step` 核对 DSH 领取的输入和业务请求 ID，随后才登记排队消息、通知浏览器接续。准备失败会在 `step/start` 前抛错，由 DSH 退还领取的消息，上一轮的成功记录保持不变。取消或模型错误可能跳过收尾事件。此时在 `whenIdle()` 后按模型错误和停止信号记录失败或中断，不提交正式回复。
@@ -254,7 +256,7 @@
 
 [依赖](../../cloudflare/package.json)固定使用官方 Cordis 4.2.1 和 DSH 0.3.0-rc.4。[Wrangler](../../cloudflare/wrangler.jsonc) 将 rrule 指向同版本的默认导出入口。[pnpm 配置](../../pnpm-workspace.yaml)禁用 Worker 不使用的 koffi 原生构建，并应用十一处 DSH 版本补丁。dsh-llm 从静态 JSON 导入版本，JSONL 句柄通过 release 方法声明写锁类型，避免引入 POSIX 依赖。查询、附件、默认模型、Agent 循环、Pi 供应商适配器、工作区、SQLite 存储和 API Gateway 的补丁见下文。升级时复核随包源码入口、补丁和构建产物。
 
-[会话测试](../../cloudflare/test/chat-sessions.test.mjs)覆盖重启回放、模型去重、分支继承、互斥写入、中断修复、损坏日志、服务级刷新和批量回滚。[后台生成测试](../../cloudflare/test/chat-runs.test.mjs)通过真实 Worker 接口发起模拟供应商请求，检查隔离的 Durable Object 数据库、跨轮恢复、DSH 订阅和重连、重复工具 ID、重试、取消、脱敏、失败恢复和会话删除结果。
+[会话测试](../../cloudflare/test/chat-sessions.test.mjs)覆盖重启回放、模型去重、分支继承、互斥写入、中断修复、损坏日志、服务级刷新和批量回滚。[后台生成测试](../../cloudflare/test/chat-runs.test.mjs)通过真实 Worker 接口发起模拟供应商请求，检查隔离的 Durable Object 数据库、跨轮恢复、DSH 订阅和重连、重复工具 ID、各类重试、取消、脱敏、失败恢复和会话删除结果。
 
 #### DSH 会话查询
 
@@ -454,7 +456,7 @@ OpenAI 兼容接口使用 `openai-completions`，Anthropic 使用 `anthropic-mes
   - 应用在准备上下文、执行前、展示结果和回复后分别处理压缩与多云记忆、重复检查、调用摘要和首轮标题。[循环外扩展](../../web/src/OutsideExtensions.tsx)在示例和真实回放中均可打开。打开时暂停主图，关闭后保留原步骤。弹窗复用[播放控件](../../web/src/LoopPlayback.tsx)，切换线路重置进度。实线按顺序展示主流程，虚线标出分支。弹窗不请求配置或个人数据，不将流程示意计入聊天轨迹。
   - [八条线路](../../web/src/outsideRoutes.ts)分别展示[主动关心](../../cloudflare/src/mascotSmallTalk.ts)、[两种日记摘录](diary.md#登录问候)、[写便签](scheduled-tasks.md#写便签)、[计划提醒和戒烟回访](reminders.md)及[清醒提醒和救急建议](quit.md)。主动关心先按权限取个人记录，再按开关取多云日记，按预算合入同一次请求。[定时入口](../../cloudflare/src/scheduledTasks.ts)并行检查飞书提醒、写便签和定时聊天。飞书两路并行，发送失败时计划提醒可释放领取后重试，戒烟回访保留领取标记。每条线路均可展开[实现片段](../../web/scripts/chatExtensionSource.ts)。
   - 「查阅技能」沿用[手册分章测试](../../cloudflare/test/ai-chat-skills.test.mjs)，先提供名称和描述，再分两次调用 `skill` 读取说明与计划章节。「查询计划」用模拟记录展示 `read_plans` 的声明、调用与结果。「直接回答」跳过工具分支。页面用[构建时截取的源码](../../web/scripts/chatExtensionSource.ts)说明上下文、技能、工具调度和停止条件。通用原理参见 [OpenAI 的循环说明](https://openai.com/index/unrolling-the-codex-agent-loop/)、[Agent Skills 规范](https://agentskills.io/specification#progressive-disclosure)、[DeepSeek 工具调用](https://api-docs.deepseek.com/zh-cn/guides/tool_calls/)和 [MCP 工具规范](https://modelcontextprotocol.io/specification/2025-06-18/server/tools)。
-- [更多 → 能力 → 运行时插件](../../web/src/RuntimePluginsPanel.tsx)列出聊天 Worker 的 [Cordis 宿主](../../cloudflare/src/chatSessions/host.ts)中的 DSH 插件，表格显示 [Cordis 运行时名](../../cloudflare/src/runtimePlugins.ts)、用途说明和启用开关。可开关的插件排在「可开关」分组，核心固定的插件排在下方「核心固定」分组。顶部搜索框左侧可按「全部」「可开关」「核心固定」筛选，按钮计数和筛选项随搜索变化，无匹配项的筛选项隐藏；选中块的浅色底横向滑动到新选项，开启「减少动态效果」时立即切换；窄屏下筛选与搜索在标签下方纵向排列。点击插件行打开详情弹窗，显示用途、Cordis 运行时名、npm 包名、包清单版本、控制方式、当前状态和开关；核心固定的插件开关保持开启且不可关闭。[目录](../../cloudflare/src/runtimePlugins.ts)只收录四格计划通过 `ctx.plugin(...)` 挂载的插件。`GET /api/chat/runtime-plugins` 返回目录中的插件及当前开关：固定插件按注册表确认已挂载；可选插件由 [RuntimePluginSwitches](../../cloudflare/src/runtimePlugins.ts) 管理挂载与卸载。可选的会话检查点、技能注册表和会话标题三个插件没有其他插件注入其服务，关闭时立即 dispose 对应 fiber，重新开启时按原配置重新挂载。开关保存在 `settings.runtime_plugin_modes`，下次重建宿主时按保存值跳过已关闭的插件。固定插件由系统管理，`PATCH /api/chat/runtime-plugins` 只接受 `{ name, enabled }` 并拒绝修改固定插件；成功返回更新后的列表，关闭的可选插件仍留在列表里以便再次开启。页面标识为 `runtime-plugins`，搜索匹配插件名、包名、版本和说明，请求失败时显示错误和重试，无匹配时显示空结果。感知范围的「更多」组也列出这个页面。见[运行时插件接口测试](../../cloudflare/test/runtime-plugins.test.mjs)与[面板测试](../../web/test/chat-catalog.test.mjs)。
+- [更多 → 能力 → 运行时插件](../../web/src/RuntimePluginsPanel.tsx)列出聊天 Worker 的 [Cordis 宿主](../../cloudflare/src/chatSessions/host.ts)中的 DSH 插件，表格显示 [Cordis 运行时名](../../cloudflare/src/runtimePlugins.ts)、用途说明和启用开关。可开关的插件排在「可开关」分组，核心固定的插件排在下方「核心固定」分组。顶部搜索框左侧可按「全部」「可开关」「核心固定」筛选，按钮计数和筛选项随搜索变化，无匹配项的筛选项隐藏；选中块的浅色底横向滑动到新选项，开启「减少动态效果」时立即切换；窄屏下筛选与搜索在标签下方纵向排列。点击插件行打开详情弹窗，显示用途、Cordis 运行时名、npm 包名、包清单版本、控制方式、当前状态和开关；核心固定的插件开关保持开启且不可关闭。[目录](../../cloudflare/src/runtimePlugins.ts)只收录四格计划通过 `ctx.plugin(...)` 挂载的插件，模型请求重试 `llm-retry` 与 AgentLoop 等核心插件一样固定启用。`GET /api/chat/runtime-plugins` 返回目录中的插件及当前开关：固定插件按注册表确认已挂载；可选插件由 [RuntimePluginSwitches](../../cloudflare/src/runtimePlugins.ts) 管理挂载与卸载。可选的会话检查点、技能注册表和会话标题三个插件没有其他插件注入其服务，关闭时立即 dispose 对应 fiber，重新开启时按原配置重新挂载。开关保存在 `settings.runtime_plugin_modes`，下次重建宿主时按保存值跳过已关闭的插件。固定插件由系统管理，`PATCH /api/chat/runtime-plugins` 只接受 `{ name, enabled }` 并拒绝修改固定插件；成功返回更新后的列表，关闭的可选插件仍留在列表里以便再次开启。页面标识为 `runtime-plugins`，搜索匹配插件名、包名、版本和说明，请求失败时显示错误和重试，无匹配时显示空结果。感知范围的「更多」组也列出这个页面。见[运行时插件接口测试](../../cloudflare/test/runtime-plugins.test.mjs)与[面板测试](../../web/test/chat-catalog.test.mjs)。
 - 「更多 → 插件 → 扩展」依次显示「用户扩展」和「系统扩展」，共用搜索框。两类功能都不注册为模型可选工具。
   - [扩展卡片](../../web/src/AiChatToolsPanel.tsx)在各自分组内等宽等高，随可用宽度排成三列、两列或单列。末行未排满或搜索后只剩一项时，卡片仍占一列。
   - 「用户扩展」下的[飞书机器人提醒](../../web/src/FeishuReminderExtension.tsx)卡片显示 `Webhook` 标签和配置状态。点击打开同名的[设置弹窗](reminders.md)。

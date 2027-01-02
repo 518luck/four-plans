@@ -23,10 +23,11 @@ test("运行时插件接口返回说明和固定开关，可选插件可开关�
 
   const body = await json(f, "GET");
   assert.equal(body.cordis, "4.2.1");
-  assert.equal(body.plugins.length, 25);
+  assert.equal(body.plugins.length, 26);
   const names = body.plugins.map((plugin) => plugin.name);
   for (const name of [
     "AgentLoop",
+    "llm-retry",
     "llm-pi-ai",
     "SessionController",
     "TypertGatewayService",
@@ -51,6 +52,10 @@ test("运行时插件接口返回说明和固定开关，可选插件可开关�
   const loop = body.plugins.find((plugin) => plugin.name === "AgentLoop");
   assert.equal(loop.fixed, true);
   assert.match(loop.description, /Agent 循环/);
+  const retry = body.plugins.find((plugin) => plugin.name === "llm-retry");
+  assert.equal(retry.fixed, true);
+  assert.equal(retry.package, "@deepseek-ai/dsh-llm-retry");
+  assert.match(retry.description, /重试/);
 
   // 固定插件不能关闭，参数或插件名无效时拒绝请求。
   const fixed = await f.send("PATCH", path, {
@@ -73,7 +78,7 @@ test("运行时插件接口返回说明和固定开关，可选插件可开关�
   // 可选插件关闭后仍留在列表里，刷新后状态保持一致。
   for (const name of optional) {
     const off = await json(f, "PATCH", { name, enabled: false });
-    assert.equal(off.plugins.length, 25);
+    assert.equal(off.plugins.length, 26);
     assert.equal(
       off.plugins.find((plugin) => plugin.name === name).enabled,
       false,
@@ -134,14 +139,14 @@ test("宿主启动时按已保存的开关跳过可选插件，聊天仍可完�
     .run();
 
   const body = await json(f, "GET");
-  assert.equal(body.plugins.length, 25);
+  assert.equal(body.plugins.length, 26);
   for (const name of optional)
     assert.equal(
       body.plugins.find((plugin) => plugin.name === name).enabled,
       false,
       name,
     );
-  assert.equal(body.plugins.filter((plugin) => plugin.fixed).length, 22);
+  assert.equal(body.plugins.filter((plugin) => plugin.fixed).length, 23);
   for (const plugin of body.plugins.filter((entry) => entry.fixed))
     assert.equal(plugin.enabled, true, plugin.name);
 

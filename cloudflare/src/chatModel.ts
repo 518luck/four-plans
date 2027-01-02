@@ -96,6 +96,7 @@ type ChatRequest = {
   transformContext: TransformContext | undefined;
   signal?: AbortSignal;
   onDelta?: (text: string) => void;
+  retryAfterOutput?: boolean;
 };
 
 export function createChatModel(
@@ -196,6 +197,7 @@ export function createChatModel(
     transformContext,
     signal,
     onDelta,
+    retryAfterOutput,
   }: ChatRequest) {
     const canRunSkills = tools.some((t) => t.name === "run_skill");
     const streams = createChatStreams(
@@ -217,6 +219,7 @@ export function createChatModel(
       images,
       history,
       onDelta,
+      retryAfterOutput,
       trajectory,
       controller: turn?.controller,
       userImages: turn?.userImages,

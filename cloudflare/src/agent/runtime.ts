@@ -2,6 +2,7 @@ import { Context } from "@deepseek-ai/cordis";
 import AgentRegistry from "@deepseek-ai/dsh-agent";
 import AgentLoop from "@deepseek-ai/dsh-agent-loop";
 import LlmRuntime from "@deepseek-ai/dsh-llm";
+import * as LlmRetry from "@deepseek-ai/dsh-llm-retry";
 import { SessionId } from "@deepseek-ai/dsh-session";
 import SessionData from "@deepseek-ai/dsh-session-data-persisted";
 import SessionProjections from "@deepseek-ai/dsh-session-projection";
@@ -15,6 +16,9 @@ export async function installLoop(ctx: Context) {
   await ctx.plugin(ToolsService);
   await ctx.plugin(NativeRegistry, {});
   await ctx.plugin(AgentLoop, {});
+  // Provider routes own the retry policy. This executor retries a failed
+  // model step inside the same turn and keeps completed tool batches.
+  await ctx.plugin(LlmRetry, {});
 }
 
 // Without a persistence service the official SessionData plugin uses its

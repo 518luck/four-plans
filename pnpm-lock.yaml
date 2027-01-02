@@ -202,6 +202,9 @@ importers:
       '@deepseek-ai/dsh-llm-pi-ai':
         specifier: 0.3.0-rc.4
         version: 0.3.0-rc.4(patch_hash=97f3e424b64e75320d58f8e564f10602f7e959c2d882073b92947ccf3fdddc78)(80813f48b91091fb8ee66f6f79ae05da)
+      '@deepseek-ai/dsh-llm-retry':
+        specifier: 0.3.0-rc.4
+        version: 0.3.0-rc.4(23ac216afb8d194483e026beec84d308)
       '@deepseek-ai/dsh-scope':
         specifier: 0.3.0-rc.4
         version: 0.3.0-rc.4(@deepseek-ai/cordis@4.2.1)

@@ -252,6 +252,7 @@ export async function getAiChatSession(
             'state', item.value ->> '$.state', 'thinking', item.value ->> '$.thinking',
             'thinkingDurationMs', item.value ->> '$.thinkingDurationMs',
             'skillName', item.value ->> '$.skillName', 'toolName', item.value ->> '$.toolName',
+            'toolLabel', item.value ->> '$.toolLabel', 'args', item.value ->> '$.args',
             'replyOffset', item.value ->> '$.replyOffset') ORDER BY item.key)
          FROM ai_chat_trajectories AS t, json_each(t.records_json) AS item
          WHERE t.assistant_message_id = message.id
@@ -743,6 +744,10 @@ export async function prepareAiChatMessage(
           onDelta(text);
         }
       : undefined;
+    // Background chat passes a checkpoint callback as onDelta. Only a direct
+    // HTTP stream has already delivered its visible deltas to a consumer.
+    const retryAfterOutput =
+      !publishText || ("sessionToken" in source && source.background === true);
     const prepared = await prepareChatAgent({
       turn,
       model: chatModel,
@@ -751,6 +756,7 @@ export async function prepareAiChatMessage(
       requireAttachmentTools: files.length > images.length,
       signal,
       onDelta: publishText,
+      retryAfterOutput,
       extensions,
       history: opening ? [{ role: "assistant", content: opening.text }] : [],
       loadContext: current

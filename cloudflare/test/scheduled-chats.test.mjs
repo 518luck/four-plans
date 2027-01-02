@@ -442,7 +442,7 @@ test("failed runs do not create chat messages, block other schedules, or retry e
   const { f, setup, create, tick, calls, history, notices, json } =
     await scheduler(t, (body) =>
       body.messages.at(-1).content === "失败的任务"
-        ? new Response("provider-secret", { status: 503 })
+        ? new Response("provider-secret", { status: 400 })
         : "成功",
     );
   await setup();

@@ -23,6 +23,7 @@ export async function prepareChatAgent({
   loadContext,
   signal,
   onDelta,
+  retryAfterOutput,
 }: {
   model: ChatModel;
   turn?: ChatTurn;
@@ -38,6 +39,7 @@ export async function prepareChatAgent({
   ) => Promise<ChatContext>;
   signal?: AbortSignal;
   onDelta?: (text: string) => void;
+  retryAfterOutput?: boolean;
 }) {
   const imageTokens = estimateImages(images);
   const inputBudget = model.inputTokens - imageTokens;
@@ -90,6 +92,7 @@ export async function prepareChatAgent({
       },
       images,
       onDelta,
+      retryAfterOutput,
       requireAttachmentTools,
     });
     return {

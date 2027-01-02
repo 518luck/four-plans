@@ -27,6 +27,8 @@ import LlmRuntime from "@deepseek-ai/dsh-llm";
 import llmPackage from "@deepseek-ai/dsh-llm/package.json" with { type: "json" };
 import * as PiAi from "@deepseek-ai/dsh-llm-pi-ai";
 import piAiPackage from "@deepseek-ai/dsh-llm-pi-ai/package.json" with { type: "json" };
+import * as LlmRetry from "@deepseek-ai/dsh-llm-retry";
+import llmRetryPackage from "@deepseek-ai/dsh-llm-retry/package.json" with { type: "json" };
 import * as Checkpoints from "@deepseek-ai/dsh-session-checkpoint-policy";
 import checkpointsPackage from "@deepseek-ai/dsh-session-checkpoint-policy/package.json" with { type: "json" };
 import PersistedSessionData from "@deepseek-ai/dsh-session-data-persisted";
@@ -145,6 +147,14 @@ const catalog: CatalogEntry[] = [
     version: agentLoopPackage.version,
     description:
       "驱动 Agent 循环：模型判断、调用工具、回填结果，直到生成最终回复。",
+  },
+  {
+    name: "llm-retry",
+    plugin: LlmRetry,
+    package: "@deepseek-ai/dsh-llm-retry",
+    version: llmRetryPackage.version,
+    description:
+      "模型请求失败时按供应商策略退避重试同一环节，保留本轮提问和已完成的工具结果。",
   },
   {
     name: "session-checkpoint-policy",
