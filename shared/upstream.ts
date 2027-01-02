@@ -1,5 +1,25 @@
 import { redactLogText } from "./logger.ts";
 
+// Workers Logs has a per-request budget and Logpush truncates long lines.
+// Redact the full response first so a secret at the boundary cannot leak,
+// then keep a bounded diagnostic body with an explicit marker.
+export const UPSTREAM_BODY_LIMIT = 4096;
+
+function boundedUpstreamBody(
+  raw: string | undefined,
+  secrets: readonly string[] | undefined,
+) {
+  if (!raw) return {};
+  const redacted = redactLogText(raw, secrets);
+  if (redacted.length <= UPSTREAM_BODY_LIMIT) return { upstreamBody: redacted };
+  return {
+    upstreamBody:
+      redacted.slice(0, UPSTREAM_BODY_LIMIT) +
+      `\n...[truncated ${redacted.length - UPSTREAM_BODY_LIMIT} chars]`,
+    upstreamBodyTruncated: true,
+  };
+}
+
 // Only pass failed responses here. Never attach request or response headers.
 export function upstreamDetails(
   response: Response,
@@ -17,7 +37,7 @@ export function upstreamDetails(
   return {
     upstreamStatus: response.status,
     ...(id && { upstreamRequestId: redactLogText(id, secrets) }),
-    ...(text && { upstreamBody: redactLogText(text, secrets) }),
+    ...boundedUpstreamBody(text, secrets),
   };
 }
 

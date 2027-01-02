@@ -23,6 +23,7 @@ import {
 import { Menu } from "@deepseek-ai/dsh-client-ui-primitives/src/client/Menu.tsx";
 import type { MenuEntry } from "@deepseek-ai/dsh-client-ui-primitives/src/client/Menu.tsx";
 import css from "@deepseek-ai/dsh-client-ui-primitives/src/client/JsonTree.module.css";
+import { errorFields, logger } from "../../../shared/logger.ts";
 
 const OBJECT_PREVIEW_LIMIT = 4;
 const ARRAY_PREVIEW_LIMIT = 5;
@@ -885,10 +886,16 @@ export function JsonTree({
       };
       copyStore.set(snapshot);
       let state: CopySnapshot["state"];
+      let text = "";
       try {
-        await navigator.clipboard.writeText(copyText(target, mode));
+        text = copyText(target, mode);
+        await navigator.clipboard.writeText(text);
         state = "copied";
-      } catch {
+      } catch (error) {
+        logger.warn({
+          event: "clipboard.copy_failed",
+          ...errorFields(error, [text]),
+        });
         state = "failed";
       }
       const current = copyStore.get();

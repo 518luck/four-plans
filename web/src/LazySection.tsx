@@ -1,5 +1,11 @@
-import { errorFields, logger } from "../../shared/logger.ts";
-import { Component, Suspense, useDeferredValue, type ReactNode } from "react";
+import { errorFields, logger, redactLogText } from "../../shared/logger.ts";
+import {
+  Component,
+  Suspense,
+  useDeferredValue,
+  type ErrorInfo,
+  type ReactNode,
+} from "react";
 import { RotateCw } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Empty, EmptyDescription, EmptyHeader } from "@/components/ui/empty";
@@ -9,6 +15,8 @@ type Props = {
   children: ReactNode;
   fallback: ReactNode;
   failure?: ReactNode;
+  name?: string;
+  secrets?: readonly string[];
 };
 
 export function LoadFailure({ compact = false }: { compact?: boolean }) {
@@ -57,8 +65,19 @@ export default class LazySection extends Component<Props> {
     return { failed: true };
   }
 
-  componentDidCatch(error: unknown) {
-    logger.error({ event: "ui.section_failed", ...errorFields(error) });
+  componentDidCatch(error: unknown, info: ErrorInfo) {
+    const secrets = this.props.secrets ?? [];
+    logger.error({
+      event: "ui.section_failed",
+      ...(this.props.name && { boundary: this.props.name }),
+      ...(info.componentStack && {
+        componentStack: redactLogText(
+          info.componentStack.slice(0, 8_000),
+          secrets,
+        ),
+      }),
+      ...errorFields(error, secrets),
+    });
   }
 
   render() {
@@ -69,10 +88,21 @@ export default class LazySection extends Component<Props> {
 }
 
 // 先显示加载提示，脚本就绪后立即展示内容。仅首次挂载时推迟渲染。
-export function DeferredSection({ children, fallback, failure }: Props) {
+export function DeferredSection({
+  children,
+  fallback,
+  failure,
+  name,
+  secrets,
+}: Props) {
   const ready = useDeferredValue(true, false);
   return (
-    <LazySection fallback={fallback} failure={failure}>
+    <LazySection
+      fallback={fallback}
+      failure={failure}
+      name={name}
+      secrets={secrets}
+    >
       {ready ? children : fallback}
     </LazySection>
   );

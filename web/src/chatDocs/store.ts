@@ -1,8 +1,22 @@
 import * as Y from "yjs";
 import { createSnapshotStore } from "@deepseek-ai/dsh-client-store";
 import type { ChatDoc } from "../../../shared/chatDocs";
+import { errorFields, logger } from "../../../shared/logger.ts";
 import { request, ApiError } from "../api";
 import { prepareMarkdown } from "./markdown";
+
+export class DocOpenError extends Error {
+  stage: "wasm_init_failed" | "decode_failed";
+  constructor(
+    stage: DocOpenError["stage"],
+    message: string,
+    options?: ErrorOptions,
+  ) {
+    super(message, options);
+    this.name = "DocOpenError";
+    this.stage = stage;
+  }
+}
 
 export function snapshot(ydoc: Y.Doc) {
   const bytes = Y.encodeStateAsUpdate(ydoc);
@@ -43,9 +57,22 @@ type Status = {
 // Both views share one live Y.Doc, revision and outstanding write.
 const opened = new Map<string, ReturnType<typeof openDoc>>();
 function openDoc(url: string) {
-  return Promise.all([request<ChatDoc>(url), prepareMarkdown()]).then(([doc]) =>
-    documentStore(url, doc),
-  );
+  return Promise.all([
+    request<ChatDoc>(url),
+    prepareMarkdown().catch((error) => {
+      throw new DocOpenError("wasm_init_failed", "文档编辑器初始化失败", {
+        cause: error,
+      });
+    }),
+  ]).then(([doc]) => {
+    try {
+      return documentStore(url, doc);
+    } catch (error) {
+      throw new DocOpenError("decode_failed", "文档数据解析失败", {
+        cause: error,
+      });
+    }
+  });
 }
 
 export function acquire(url: string) {
@@ -120,6 +147,11 @@ export function documentStore(url: string, doc: ChatDoc) {
           saving: false,
         });
       } catch (error) {
+        if (!(error instanceof ApiError))
+          logger.warn({
+            event: "chat.doc_save_failed",
+            ...errorFields(error, [get().ydoc.getText("title").toString()]),
+          });
         dirty = true;
         clearTimeout(timer);
         set({

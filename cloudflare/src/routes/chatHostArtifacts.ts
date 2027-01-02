@@ -12,6 +12,7 @@ import {
 } from "../openArtifactsAuth";
 import { currentUserIdentity } from "./account";
 import { upstreamDetails, upstreamError } from "../upstream";
+import { errorFields, logger } from "../../../shared/logger";
 import {
   CHAT_HOST_ARTIFACT_DEFAULT_TITLES,
   CHAT_HOST_ARTIFACT_ID,
@@ -224,10 +225,34 @@ openArtifactsRoutes.get("/open-artifacts", async (c) => {
       if (stored) sso.cookie = stored;
       setCookies = cookies.filter((value) => /^(?:__Host-)?oa_/.test(value));
     }
-    if (!response.ok) return;
-    const me = (await response.json().catch(() => null)) as {
+    if (!response.ok) {
+      logger.warn({
+        event: "open_artifacts.status_failed",
+        configured: true,
+        ...(user && { userId: user.id }),
+        reason: "http_error",
+        ...upstreamDetails(response, undefined),
+      });
+      return;
+    }
+    let me: {
       principal?: { kind?: unknown; name?: unknown };
     } | null;
+    try {
+      me = await response.json();
+    } catch (cause) {
+      logger.warn({
+        event: "open_artifacts.status_invalid_json",
+        configured: true,
+        ...(user && { userId: user.id }),
+        ...upstreamDetails(response, undefined),
+        ...errorFields(cause),
+      });
+      status.available = true;
+      status.signedIn = false;
+      status.user = null;
+      return;
+    }
     status.available = true;
     status.signedIn = me?.principal?.kind === "user";
     status.user =
@@ -237,8 +262,15 @@ openArtifactsRoutes.get("/open-artifacts", async (c) => {
   }
   try {
     await readMe();
-  } catch {
+  } catch (error) {
     // A stopped Host is reported to the entry as unavailable, not as signed out.
+    logger.error({
+      event: "open_artifacts.status_failed",
+      configured: true,
+      ...(user && { userId: user.id }),
+      reason: "request_failed",
+      ...errorFields(error),
+    });
   }
   const answer = c.json(status);
   for (const cookie of setCookies) answer.headers.append("Set-Cookie", cookie);

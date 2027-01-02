@@ -1,5 +1,6 @@
 import { sweepFiles } from "./chatFiles";
 import { Hono } from "hono";
+import { requestId } from "hono/request-id";
 import {
   cancelAiChatSend,
   deleteAiChatSession,
@@ -16,8 +17,9 @@ import type { ReplyWriter } from "./chatSessions/business";
 import { changeQueue } from "./chatSessions/changeQueue";
 import { listRuntimePlugins, setRuntimePluginEnabled } from "./runtimePlugins";
 import { HttpError } from "./domain";
-import { apiErrorResponse, type Env } from "./http";
+import { apiErrorResponse, httpErrorFields, type Env } from "./http";
 import type { ChatRun } from "../../shared/chatRuns";
+import { logger } from "../../shared/logger";
 
 // One account owns the DSH registry and the authenticated browser peers.
 // Reservations include work before agent creation and after the D1 commit.
@@ -92,9 +94,23 @@ export class ChatHost {
   }
 }
 
-const routes = new Hono<{ Bindings: ChatHost }>();
+type ChatHostVariables = {
+  failureContext?: {
+    taskId?: string;
+    requestId?: string;
+    stage?: string;
+  };
+};
+const routes = new Hono<{ Bindings: ChatHost; Variables: ChatHostVariables }>();
 const empty = () => new Response(null, { status: 204 });
 const missing = () => new HttpError(404, "生成任务不存在", "not_found");
+
+routes.use("*", requestId());
+routes.use("*", async (c, next) => {
+  await next();
+  if (c.res.webSocket) return;
+  c.header("X-Request-Id", c.get("requestId"));
+});
 
 routes.onError(apiErrorResponse);
 routes.notFound(() => {
@@ -105,7 +121,25 @@ routes.post("/maintain-files", async (c) => {
   await host.uploads.io.maintain();
   return empty();
 });
-routes.post("/scheduled-send", (c) => directResponse(c.env, c.req.raw, true));
+routes.post("/scheduled-send", async (c) => {
+  const request = c.req.raw;
+  const meta = (await request
+    .clone()
+    .json()
+    .catch(() => null)) as {
+    taskId?: unknown;
+    stage?: unknown;
+    body?: { requestId?: unknown };
+  } | null;
+  c.set("failureContext", {
+    ...(typeof meta?.taskId === "string" && { taskId: meta.taskId }),
+    ...(typeof meta?.body?.requestId === "string" && {
+      requestId: meta.body.requestId,
+    }),
+    ...(typeof meta?.stage === "string" && { stage: meta.stage }),
+  });
+  return directResponse(c.env, request, true, c.get("requestId"));
+});
 routes.post("/revoke", async (c) => {
   const { tokenHash, keepCurrent } = await c.req.json<{
     tokenHash: string;
@@ -118,10 +152,18 @@ routes.post("/revoke", async (c) => {
 });
 
 const chat = routes.basePath("/api/chat");
-chat.post("/send", (c) => directResponse(c.env, c.req.raw, false));
+chat.post("/send", (c) =>
+  directResponse(c.env, c.req.raw, false, c.get("requestId")),
+);
 chat.all("/dsh/api/*", async (c) => {
   const host = await c.env.sessions();
-  return browserSession(host.ctx, c.req.raw, c.env.env, c.env.browsers);
+  return browserSession(
+    host.ctx,
+    c.req.raw,
+    c.env.env,
+    c.env.browsers,
+    c.get("requestId"),
+  );
 });
 chat.get("/sessions", async (c) =>
   c.json(
@@ -198,7 +240,13 @@ chat.delete("/sessions/:id{[a-f0-9]{24}}", async (c) => {
       Promise.all([
         host.uploads.io.sweep(),
         sweepFiles(c.env.db, c.env.env.FILES),
-      ]),
+      ]).catch((error) => {
+        logger.warn({
+          event: "chat.files_sweep_failed",
+          sessionId: session,
+          ...httpErrorFields(error),
+        });
+      }),
     );
     return empty();
   } finally {
@@ -206,7 +254,9 @@ chat.delete("/sessions/:id{[a-f0-9]{24}}", async (c) => {
   }
 });
 
-chat.post("/runs", async (c) => c.json(await submit(c.env, c.req.raw)));
+chat.post("/runs", async (c) =>
+  c.json(await submit(c.env, c.req.raw, c.get("requestId"))),
+);
 chat.get("/runtime-plugins", async (c) => {
   const host = await c.env.sessions();
   return c.json(listRuntimePlugins(host.ctx, host.runtimePlugins));

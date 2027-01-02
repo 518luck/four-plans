@@ -11,7 +11,9 @@ import { loadMascotSettings } from "./assistant";
 import { randomToken } from "./auth";
 import type { AiChatSendResponse } from "../../shared/contracts";
 import { bad, HttpError } from "./domain";
-import { errorFields, logger } from "../../shared/logger";
+import { logger } from "../../shared/logger";
+import { ERROR_LOGGED_HEADER, httpErrorFields } from "./http";
+import { upstreamDetails } from "./upstream";
 
 type DB = Pick<D1Database, "prepare" | "batch">;
 type TaskRow = Pick<
@@ -148,6 +150,7 @@ export async function runScheduledChat(
 
   const notify = Boolean(due && config.notification !== "off");
   let stage = "request";
+  let hostLogged = false;
   try {
     // An empty binding would let chat reuse the previous session's model.
     if (!providerId || !model)
@@ -156,8 +159,14 @@ export async function runScheduledChat(
       .getByName("user:1")
       .fetch("https://chat.internal/scheduled-send", {
         method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "X-Request-Id": id,
+        },
         body: JSON.stringify({
           scheduledTask: config.name,
+          taskId: task.id,
+          stage,
           body: {
             requestId: id,
             sessionId: config.newChat
@@ -171,13 +180,61 @@ export async function runScheduledChat(
         }),
       });
     stage = "read_response";
-    if (!response.ok)
+    if (!response.ok) {
+      hostLogged = response.headers.get(ERROR_LOGGED_HEADER) === "1";
+      const text = await response.text();
+      let parsed: unknown;
+      try {
+        parsed = JSON.parse(text);
+      } catch (cause) {
+        throw new HttpError(
+          response.status,
+          "运行中断，请稍后重试",
+          "scheduled_send_failed",
+          {
+            ...upstreamDetails(response, text),
+            reason: "invalid_json",
+            cause,
+          },
+        );
+      }
+      const error =
+        parsed && typeof parsed === "object" && "error" in parsed
+          ? (parsed as { error?: unknown }).error
+          : undefined;
+      const code =
+        parsed && typeof parsed === "object" && "code" in parsed
+          ? (parsed as { code?: unknown }).code
+          : undefined;
       throw new HttpError(
         response.status,
-        (await response.json<{ error: string }>()).error,
+        typeof error === "string" ? error : "运行中断，请稍后重试",
+        typeof code === "string" ? code : "invalid",
+        {
+          ...upstreamDetails(response, text),
+          ...(typeof error !== "string" && {
+            reason: "invalid_error_response",
+          }),
+        },
       );
-    const { session, assistantMessage } =
-      await response.json<AiChatSendResponse>();
+    }
+    const text = await response.text();
+    let result: AiChatSendResponse;
+    try {
+      result = JSON.parse(text) as AiChatSendResponse;
+    } catch (cause) {
+      throw new HttpError(
+        502,
+        "运行中断，请稍后重试",
+        "scheduled_send_failed",
+        {
+          ...upstreamDetails(response, text),
+          reason: "invalid_json",
+          cause,
+        },
+      );
+    }
+    const { session, assistantMessage } = result;
     stage = "save_result";
     const importantOnly = config.notification === "important";
     await db.batch([
@@ -205,14 +262,15 @@ export async function runScheduledChat(
         ),
     ]);
   } catch (cause) {
-    // The chat host already logs failed model requests at its API boundary.
-    if (!(cause instanceof HttpError))
+    // The chat host marks failures it already logged, including model/upstream
+    // errors and their task/run context. Only log what the host did not.
+    if (!hostLogged)
       logger.error({
         event: "chat.scheduled_run_failed",
         taskId: task.id,
         requestId: id,
         stage,
-        ...errorFields(cause),
+        ...httpErrorFields(cause),
       });
     const message =
       cause instanceof HttpError ? cause.message : "运行中断，请稍后重试";

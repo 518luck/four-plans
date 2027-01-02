@@ -56,13 +56,19 @@ export async function sweepFiles(db: DB, bucket: R2Bucket) {
 
 // Import small batches, never removing the source until a round-trip succeeds.
 // Compare the source again at commit in case an edit raced the R2 write.
-export async function maintainFiles({ DB: db, FILES: bucket, CHAT_RUNS }: Env) {
+export async function maintainFiles(
+  { DB: db, FILES: bucket, CHAT_RUNS }: Env,
+  onStage?: (stage: "sweep" | "host_migrate" | "table_migrate") => void,
+) {
+  onStage?.("sweep");
   await sweepFiles(db, bucket);
+  onStage?.("host_migrate");
   const response = await CHAT_RUNS.getByName("user:1").fetch(
     "https://internal/maintain-files",
     { method: "POST" },
   );
   if (!response.ok) throw new Error("迁移附件原件失败");
+  onStage?.("table_migrate");
   for (const table of [
     "attachments",
     "attachment_images",

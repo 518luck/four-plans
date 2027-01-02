@@ -24,6 +24,7 @@ import {
   type PersonalDiaryNote,
 } from "../../shared/contracts";
 import { ApiError, jsonBody, request } from "./api";
+import { errorFields, logger } from "../../shared/logger.ts";
 import type { Theme } from "./useThemePreferences";
 import DatePicker from "./DatePicker";
 import DiaryGallery, { DiaryPreview } from "./DiaryGallery";
@@ -122,11 +123,18 @@ function useDiaryNote(path: string | null, onUnauthorized: () => void) {
         if (
           saved.content !== submitted.content ||
           saved.date !== submitted.date
-        )
-          throw new ApiError(
+        ) {
+          const error = new ApiError(
             "这篇日记已在别处修改，请打开已保存的日记核对",
             409,
           );
+          logger.warn({
+            event: "diary.save_conflict_local",
+            date,
+            ...errorFields(error, [draft, submitted.content]),
+          });
+          throw error;
+        }
         url = `/api/diary/${saved.id}`;
         version = saved.version;
       }

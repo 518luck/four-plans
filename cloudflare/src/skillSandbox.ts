@@ -68,6 +68,7 @@ async function runRemote(
   job: SkillJob,
   inputs: { name: string; base64: string }[],
   signal?: AbortSignal,
+  logContext?: SkillLogContext,
 ) {
   const response = await sandbox.fetch("https://skills.internal/run", {
     method: "POST",
@@ -116,6 +117,8 @@ async function runRemote(
     // runner's diagnostic and correlation ID in application logs.
     logger.warn({
       event: "skill.sandbox_failed",
+      ...(logContext?.sessionId && { sessionId: logContext.sessionId }),
+      ...(logContext?.requestId && { requestId: logContext.requestId }),
       reason: "execution_failed",
       ...upstreamDetails(response, { error: result.error }, secrets),
     });
@@ -141,6 +144,8 @@ async function runRemote(
   return { log: result.log, output };
 }
 
+export type SkillLogContext = { sessionId?: string; requestId?: string };
+
 export function runSkillTool(
   execution: SkillExecution,
   db: DB,
@@ -148,6 +153,7 @@ export function runSkillTool(
   imageInput: boolean,
   getActivePackage: (name: string) => Promise<SkillPackage>,
   label = "运行沙盒命令",
+  logContext?: SkillLogContext,
 ): AgentTool<SkillJob> {
   let scratch = new Map<string, Artifact>();
   return {
@@ -204,6 +210,7 @@ export function runSkillTool(
         { ...job, outputs },
         inputs,
         signal,
+        logContext,
       ).catch((cause) => {
         signal?.throwIfAborted();
         const error =
@@ -220,7 +227,8 @@ export function runSkillTool(
               );
         logger.warn({
           event: "skill.sandbox_failed",
-          sessionId,
+          sessionId: logContext?.sessionId ?? sessionId,
+          ...(logContext?.requestId && { requestId: logContext.requestId }),
           ...httpErrorFields(error),
         });
         return { error: error.message };

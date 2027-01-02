@@ -64,9 +64,11 @@ import {
 import { Spinner } from "@/components/ui/spinner";
 import { toast } from "@/components/ui/toast";
 import { CHAT_DOC_MAX_INSTRUCTION } from "../../../shared/chatDocs";
+import { errorFields, logger } from "../../../shared/logger.ts";
 import { imageTypes } from "../../../shared/chatAttachments.mts";
 import ChatMarkdown from "../ChatMarkdown";
 import { useChatDictation } from "../useChatDictation";
+import { ApiError } from "../api";
 import type { Mode } from "./ModeSwitcher";
 import { markdownContent } from "./markdown";
 import { canSuggestChange, suggestChange } from "./reviewSuggestions";
@@ -128,8 +130,9 @@ function AskBox({
     const controller = new AbortController();
     pending.current = controller;
     setBusy(true);
+    let text = "";
     try {
-      const text = await askDoc(url, anchor, instruction, controller.signal);
+      text = await askDoc(url, anchor, instruction, controller.signal);
       if (controller.signal.aborted || !valid()) return;
       const doc = editor.schema.nodeFromJSON(markdownContent(text));
       if (isBlankPage(doc)) {
@@ -148,13 +151,23 @@ function AskBox({
         setPreview({ text: proposal, doc });
       } else setPreview({ text, doc });
     } catch (error) {
-      if (!controller.signal.aborted)
+      if (!controller.signal.aborted) {
+        const inputIssue =
+          error instanceof Error &&
+          (error.message === "请选中文字，或取消选择后修改全文。" ||
+            error.message === "内容过长，请选中较短的文字再试。");
+        if (!inputIssue && !(error instanceof ApiError))
+          logger.warn({
+            event: "chat.doc_edit_failed",
+            ...errorFields(error, [text, instruction]),
+          });
         toast.add({
           type: "error",
           title:
             error instanceof Error ? error.message : "未能生成修改，请重试。",
           timeout: 6500,
         });
+      }
     } finally {
       pending.current = null;
       setBusy(false);

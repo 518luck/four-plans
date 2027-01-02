@@ -29,12 +29,13 @@ import {
   PopoverTitle,
 } from "@/components/ui/popover";
 import { ApiError, request } from "../api";
+import { errorFields, logger } from "../../../shared/logger.ts";
 import { importChatFile } from "../chatFileImport";
 import type { ChatDock } from "../chatDock/dock";
 import { markdownContent } from "./markdown";
-import { acquire, decodeDoc, type DocumentStore } from "./store";
+import { acquire, decodeDoc, DocOpenError, type DocumentStore } from "./store";
 import ModeSwitcher, { type Mode } from "./ModeSwitcher";
-import Share, { pages } from "./Share";
+import Share, { documentSecrets, pages } from "./Share";
 import BottomBar from "./BottomBar";
 import Review from "./Review";
 import { owner } from "./reviewSuggestions";
@@ -60,7 +61,16 @@ export default function Document(props: Props) {
         setStore(s);
       },
       (e) => {
-        if (active) fail(e instanceof ApiError ? e.message : "无法打开文档");
+        if (!active) return;
+        if (!(e instanceof ApiError)) {
+          const stage = e instanceof DocOpenError ? e.stage : undefined;
+          logger.warn({
+            event: "chat.doc_open_failed",
+            ...(stage && { reason: stage, stage }),
+            ...errorFields(e),
+          });
+        }
+        fail(e instanceof ApiError ? e.message : "无法打开文档");
       },
     );
     return () => {
@@ -120,11 +130,21 @@ function Workspace({
     return () => clearTimeout(timer);
   }, [message]);
   useEffect(() => () => preview?.ydoc.destroy(), [preview]);
-  async function run(action: () => Promise<void>) {
+  async function run(
+    action: () => Promise<void>,
+    event:
+      | "chat.doc_edit_failed"
+      | "chat.doc_version_failed" = "chat.doc_edit_failed",
+  ) {
     lock(true);
     try {
       await action();
     } catch (e) {
+      if (!(e instanceof ApiError))
+        logger.warn({
+          event,
+          ...errorFields(e, documentSecrets(live.ydoc)),
+        });
       toast.add({
         type: "error",
         title: e instanceof Error ? e.message : "操作失败，请重试",
@@ -223,7 +243,7 @@ function Workspace({
               url + "/versions/" + revision,
             );
             show({ version, ydoc: decodeDoc(version.data) });
-          })
+          }, "chat.doc_version_failed")
         }
       />
     </div>

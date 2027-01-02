@@ -86,7 +86,8 @@ test("MCP discovery lists every page without prior approval, executing tools or 
       ]);
       if (host === "broken.test")
         return new Response("Missing account for private-header", {
-          status: 503, headers: { "x-request-id": "mcp-error-503" },
+          status: 503,
+          headers: { "x-request-id": "mcp-error-503" },
         });
       if (method === "initialize")
         return Response.json(
@@ -141,7 +142,10 @@ test("MCP discovery lists every page without prior approval, executing tools or 
         headers: { "X-Token": "private-header" },
       },
       empty: { type: "streamable-http", url: "https://empty.test/mcp" },
-      broken: { url: "https://broken.test/mcp", headers: { "X-Token": "private-header" } },
+      broken: {
+        url: "https://broken.test/mcp",
+        headers: { "X-Token": "private-header" },
+      },
       off: { url: "https://off.test/mcp", enabled: false },
       events: { type: "sse", url: "https://events.test/sse" },
       local: { command: "example" },
@@ -183,8 +187,12 @@ test("MCP discovery lists every page without prior approval, executing tools or 
   assert.match(warnings[0], /upstreamStatus\W+503\b/);
   assert.match(warnings[0], /Missing account/);
   assert.match(warnings[0], /mcp-error-503/);
+  assert.match(warnings[0], /server\W+broken\b/);
   assert.doesNotMatch(warnings[0], /private|broken\.test/);
-  assert.doesNotMatch(JSON.stringify(catalog), /Missing account|private|inputSchema/);
+  assert.doesNotMatch(
+    JSON.stringify(catalog),
+    /Missing account|private|inputSchema/,
+  );
   assert.deepEqual(
     requests.filter(
       ([host, method]) => host === "docs.test" && method === "tools/list",
@@ -217,22 +225,39 @@ test("MCP 协议协商失败保留原始 JSON-RPC、请求编号及 SDK 错误�
     },
     outboundService: async (request) => {
       const { id } = await request.json();
-      return Response.json({
-        jsonrpc: "2.0", id,
-        error: { code: -32602, message: "Unsupported tool input, received private-header", data: { apiKey: "private-token" } },
-      }, { status: 400, headers: { "x-request-id": "mcp-rpc-bad-input" } });
+      return Response.json(
+        {
+          jsonrpc: "2.0",
+          id,
+          error: {
+            code: -32602,
+            message: "Unsupported tool input, received private-header",
+            data: { apiKey: "private-token" },
+          },
+        },
+        { status: 400, headers: { "x-request-id": "mcp-rpc-bad-input" } },
+      );
     },
   });
   await f.setup();
   const result = await f.send("POST", "/api/settings/mcp/discover", {
-    mcpServers: { sample: { url: "https://mcp.test/tools", headers: { "X-Auth": "private-header" } } },
+    mcpServers: {
+      sample: {
+        url: "https://mcp.test/tools",
+        headers: { "X-Auth": "private-header" },
+      },
+    },
   });
   assert.equal(result.status, 200);
   assert.doesNotMatch(await result.text(), /Unsupported tool input|private-/);
   assert.equal(warnings.length, 1);
   assert.match(warnings[0], /upstreamStatus\W+400/);
-  assert.match(warnings[0], /upstreamBody.*jsonrpc.*-32602.*Unsupported tool input/);
+  assert.match(
+    warnings[0],
+    /upstreamBody.*jsonrpc.*-32602.*Unsupported tool input/,
+  );
   assert.match(warnings[0], /mcp-rpc-bad-input/);
   assert.match(warnings[0], /causeType/);
+  assert.match(warnings[0], /server\W+sample\b/);
   assert.doesNotMatch(warnings[0], /private-header|private-token/);
 });

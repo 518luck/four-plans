@@ -1,6 +1,7 @@
 import { upstreamError } from "../upstream";
 import { Hono } from "hono";
-import type { ApiEnv, DB } from "../http";
+import { httpErrorFields, type ApiEnv, type DB } from "../http";
+import { logger } from "../../../shared/logger";
 import { HttpError, bad, text, type Row } from "../domain";
 import {
   randomToken,
@@ -199,8 +200,19 @@ accountRoutes.put("/account/password", async (c) => {
       .prepare("DELETE FROM sessions WHERE user_id=1 AND token_hash<>?")
       .bind(currentTokenHash),
   ]);
+  const httpRequestId = c.get("requestId");
   c.executionCtx.waitUntil(
-    revokeChatConnections(c.env.CHAT_RUNS, currentTokenHash, true),
+    revokeChatConnections(c.env.CHAT_RUNS, currentTokenHash, true).catch(
+      (error) => {
+        logger.error({
+          event: "account.chat_revoke_failed",
+          operation: "password",
+          keepCurrent: true,
+          ...(httpRequestId && { httpRequestId }),
+          ...httpErrorFields(error),
+        });
+      },
+    ),
   );
   return c.json({ status: "ok" });
 });
@@ -212,8 +224,17 @@ accountRoutes.post("/logout", async (c) => {
     .prepare("DELETE FROM sessions WHERE token_hash=?")
     .bind(tokenHash)
     .run();
+  const httpRequestId = c.get("requestId");
   c.executionCtx.waitUntil(
-    revokeChatConnections(c.env.CHAT_RUNS, tokenHash, false),
+    revokeChatConnections(c.env.CHAT_RUNS, tokenHash, false).catch((error) => {
+      logger.error({
+        event: "account.chat_revoke_failed",
+        operation: "logout",
+        keepCurrent: false,
+        ...(httpRequestId && { httpRequestId }),
+        ...httpErrorFields(error),
+      });
+    }),
   );
   return new Response(null, {
     status: 204,

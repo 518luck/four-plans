@@ -1326,8 +1326,16 @@ export default function AiChatPage({
           onReloadBoard();
         const loaded = await getAiChatSession(sid);
         if (sendRequest.current !== request) return;
-        if (!loaded.messages.some((item) => item.id === job.id))
-          throw new ApiError("未找到这轮回复，请重新打开对话查看", 404);
+        if (!loaded.messages.some((item) => item.id === job.id)) {
+          const error = new ApiError("未找到这轮回复，请重新打开对话查看", 404);
+          logger.warn({
+            event: "chat.reply_missing",
+            requestId: job.id,
+            sessionId: sid,
+            ...errorFields(error, [content]),
+          });
+          throw error;
+        }
         stream.finish(job.id, "complete");
         patchConversation({ detail: chatHistory.load(loaded) }, "chat");
         if (!document.hidden && visibleChat.current) void jobs.seen(job.id);

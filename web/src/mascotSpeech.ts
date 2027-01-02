@@ -18,6 +18,11 @@ export function speakMascot(
   const controller = new AbortController();
   const { signal } = controller;
   const audio = new Audio();
+  const speech = {
+    providerId: preview?.providerId,
+    model: preview?.model ?? model,
+    voice: preview?.voice,
+  };
   let url: string | undefined;
   // Limit each request to the speech endpoint's input length.
   const limit = speechCharacterLimit(preview?.model ?? model);
@@ -66,7 +71,12 @@ export function speakMascot(
       if (signal.aborted) return;
       received = true;
       if (!blob.size) {
-        logger.warn({ event: "speech.empty_audio" });
+        logger.warn({
+          event: "speech.empty_audio",
+          ...speech,
+          chunk: index,
+          chunks: chunks.length,
+        });
         return fail("语音供应商返回了空音频");
       }
       if (url) URL.revokeObjectURL(url);
@@ -77,6 +87,7 @@ export function speakMascot(
       if (received && !signal.aborted)
         logger.warn({
           event: "speech.playback_failed",
+          ...speech,
           ...errorFields(error, [text, ...chunks]),
         });
       fail(
@@ -99,7 +110,10 @@ export function speakMascot(
     if (signal.aborted) return;
     logger.warn({
       event: "speech.playback_failed",
+      errorType: "MediaError",
+      ...speech,
       mediaCode: audio.error?.code,
+      hasSource: !!audio.src,
       message:
         audio.error?.message &&
         redactLogText(audio.error.message, [text, ...chunks]),

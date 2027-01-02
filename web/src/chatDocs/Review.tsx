@@ -32,6 +32,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { toast } from "@/components/ui/toast";
+import { errorFields, logger } from "../../../shared/logger.ts";
 import { ApiError } from "../api";
 import { askDoc, askRange } from "./ask";
 import type { Mode } from "./ModeSwitcher";
@@ -249,8 +250,15 @@ export default function Review({
             title: e.message,
             timeout: 6500,
           });
-        else
+        else {
+          logger.warn({
+            event: "chat.doc_edit_failed",
+            stage: "review",
+            field,
+            ...errorFields(e, [mention.body]),
+          });
           setError(e instanceof Error ? e.message : "未能生成修改，请重试。");
+        }
       })
       .finally(() => {
         if (!controller.signal.aborted)

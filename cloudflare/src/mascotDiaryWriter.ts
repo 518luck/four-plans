@@ -48,19 +48,32 @@ async function chatRhythm(
 
 type Rhythm = Awaited<ReturnType<typeof chatRhythm>>;
 
+export type DiaryReason =
+  | "missing_model"
+  | "input_too_large"
+  | "empty_output"
+  | "reply_too_long"
+  | "duplicate"
+  | "user_saved";
+
+export type DiaryWriteResult =
+  { written: true } | { written: false; reason: DiaryReason };
+
 async function composeDiary(
   db: DB,
   task: MascotDiarySchedule,
   end: string,
   rhythm: Rhythm,
-) {
+): Promise<
+  { content: string } | { reason: Exclude<DiaryReason, "user_saved"> }
+> {
   const { date } = task;
   const settings = await loadMascotSettings(db);
   const { personality, personalityOverrides } = settings;
   const { providerId, model } = task.providerId
     ? task
     : featureModel(settings, "diary");
-  if (!providerId || !model) return;
+  if (!providerId || !model) return { reason: "missing_model" };
   const provider = await requireLlmProvider(db, { providerId, model });
   const limits = chatModelLimits(provider, model);
   const { label, voice } = personalityTuning(personality, personalityOverrides);
@@ -109,7 +122,7 @@ async function composeDiary(
   while (chatTextTokens(system, user) > limits.inputTokens) {
     if (promptNotes.length) promptNotes.pop();
     else if (turns.length > 1) turns.pop();
-    else return;
+    else return { reason: "input_too_large" };
     user = prompt();
   }
   const note = (
@@ -131,20 +144,23 @@ async function composeDiary(
   )
     .replace(/\s+/g, " ")
     .trim();
-  if (
-    note &&
-    note.length <= 100 &&
-    !previous.some(({ content }) => content === note)
-  )
-    return note;
+  if (!note) return { reason: "empty_output" };
+  if (note.length > 100) return { reason: "reply_too_long" };
+  if (previous.some(({ content }) => content === note))
+    return { reason: "duplicate" };
+  return { content: note };
 }
 
-export async function writeMascotDiary(db: DB, task: MascotDiarySchedule) {
+export async function writeMascotDiary(
+  db: DB,
+  task: MascotDiarySchedule,
+): Promise<DiaryWriteResult> {
   const { date } = task;
   const end = new Date(`${addDays(date, 1)}T00:00:00+08:00`).toISOString();
   const rhythm = await chatRhythm(db, date, end, task.todayOnly);
-  const content = await composeDiary(db, task, end, rhythm);
-  if (!content) return false;
+  const composed = await composeDiary(db, task, end, rhythm);
+  if ("reason" in composed) return { written: false, reason: composed.reason };
+  const { content } = composed;
   // A user may have saved or cleared the day while the model was writing.
   const written = await db
     .prepare(
@@ -157,5 +173,5 @@ export async function writeMascotDiary(db: DB, task: MascotDiarySchedule) {
     )
     .bind(date, content, Number(rhythm.quietDays !== 0))
     .first();
-  return !!written;
+  return written ? { written: true } : { written: false, reason: "user_saved" };
 }

@@ -487,7 +487,8 @@ test("the private service receives only the active package and job, and returns 
 test("standalone remote failures and incomplete or oversized replies never publish files", async (t) => {
   const responses = [
     new Response("Runner offline. token=private-token", {
-      status: 502, headers: { "x-request-id": "runner-502" },
+      status: 502,
+      headers: { "x-request-id": "runner-502" },
     }),
     Response.json({ log: ["第一步成功"], error: "命令退出码 1" }),
     Response.json({ log: [], files: ["YQ=="] }),
@@ -500,7 +501,7 @@ test("standalone remote failures and incomplete or oversized replies never publi
   ];
   const jobs = [];
   const warnings = [];
-  const { requests, assistantMessage } = await setup(
+  const { requests, assistantMessage, session } = await setup(
     t,
     responses.map((_, i) => ({
       name: "run_skill",
@@ -531,7 +532,17 @@ test("standalone remote failures and incomplete or oversized replies never publi
   assert.match(warnings[4], /reason\W+invalid_base64/);
   assert.match(warnings[4], /causeType\W+SyntaxError/);
   assert.match(warnings[5], /reason\W+file_too_large/);
-  assert.doesNotMatch(warnings.join("\n"), /private|第一步成功|YQ==|python3|a\.txt/);
+  assert.ok(
+    warnings.every(
+      (warning) =>
+        warning.includes(session.id) && warning.includes(assistantMessage.id),
+    ),
+    "sandbox failures should retain the session and reply request ids",
+  );
+  assert.doesNotMatch(
+    warnings.join("\n"),
+    /private|第一步成功|YQ==|python3|a\.txt/,
+  );
   assert.ok(jobs.every((job) => !("pack" in job)));
   assert.match(requests[1].messages.at(-1).content, /暂时不可用/);
   assert.doesNotMatch(
@@ -553,7 +564,9 @@ test("Word、Excel 编辑保存后单文件及 ZIP 读取新版，拒绝格式�
   assert.equal(await (await f.send("GET", doc)).text(), "原件");
   const bucket = await f.mf.getR2Bucket("FILES");
   const stored = await f.db
-    .prepare("SELECT object_key,length(data) AS len,byte_size FROM ai_chat_artifacts WHERE message_id=? AND name=?")
+    .prepare(
+      "SELECT object_key,length(data) AS len,byte_size FROM ai_chat_artifacts WHERE message_id=? AND name=?",
+    )
     .bind(assistantMessage.id, "执行单.docx")
     .first();
   assert.equal(stored.len, 0);
@@ -642,7 +655,9 @@ test("替换交付文件按同一条回复的新总量限制 6 MB，超限保留
   });
   for (let i = 0; i < 6; i++) {
     await f.db
-      .prepare("INSERT INTO ai_chat_artifacts(message_id,name,data) VALUES(?,?,zeroblob(?))")
+      .prepare(
+        "INSERT INTO ai_chat_artifacts(message_id,name,data) VALUES(?,?,zeroblob(?))",
+      )
       .bind(id, i + ".png", 1048576 - (i ? 0 : bytes.length - 1))
       .run();
   }
@@ -820,8 +835,9 @@ test("8K 连续翻阅 PPT 技能时可保留最新页与工具配对", async (t)
       .map((r) => r.inputContext.foldedSkills),
     requests.map(
       ({ messages }) =>
-        messages.filter((m) => m.role === "tool" && m.content.includes("已收起"))
-          .length,
+        messages.filter(
+          (m) => m.role === "tool" && m.content.includes("已收起"),
+        ).length,
     ),
   );
 });

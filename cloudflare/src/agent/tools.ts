@@ -265,8 +265,17 @@ export function installTools(
                   const inputs = Object.values(args).filter(
                     (value): value is string => typeof value === "string",
                   );
+                  const sessionId = agent.session?.id;
                   logger.warn({
                     event: "chat.tool_failed",
+                    tool: tool.name,
+                    toolCallId: call.id,
+                    ...(typeof sessionId === "string" && {
+                      sessionId: String(sessionId),
+                    }),
+                    ...(trajectory?.run?.id && {
+                      requestId: trajectory.run.id,
+                    }),
                     ...httpErrorFields(error, inputs),
                   });
                   result = errorResult("工具调用失败");

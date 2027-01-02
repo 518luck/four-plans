@@ -1,6 +1,7 @@
 import { toast } from "@/components/ui/toast";
 import { useEffect, useRef } from "react";
 import { LoaderCircle } from "lucide-react";
+import { errorFields, logger } from "../../../shared/logger.ts";
 import type { ChatDock } from "../chatDock/dock";
 import {
   CHAT_HOST_ARTIFACT_DEFAULT_TITLES,
@@ -14,6 +15,17 @@ import {
   useOpenArtifactsStatus,
 } from "./status";
 import "./hostArtifact.css";
+
+const logWindowMs = 10_000;
+const logged = new Map<string, number>();
+
+function rateLimitedLog(key: string, entry: Parameters<typeof logger.warn>[0]) {
+  const now = Date.now();
+  const previous = logged.get(key);
+  if (previous !== undefined && now - previous < logWindowMs) return;
+  logged.set(key, now);
+  logger.warn(entry);
+}
 
 /**
  * The editable Host page in a DockKit tab. The Host's Shell owns the editor
@@ -33,6 +45,9 @@ export function HostArtifactFrame({
 }) {
   const status = useOpenArtifactsStatus();
   const frame = useRef<HTMLIFrameElement>(null);
+  const loaded = useRef(false);
+  const greeted = useRef(false);
+  const failed = useRef(false);
   useEffect(() => {
     function onMessage(event: MessageEvent) {
       if (event.origin !== window.location.origin) return;
@@ -43,14 +58,27 @@ export function HostArtifactFrame({
         title?: unknown;
         type?: unknown;
       } | null;
+      if (!data || data.openArtifacts !== "shell_hello") return;
       if (
-        !data ||
-        data.openArtifacts !== "shell_hello" ||
         data.id !== artifactId ||
         data.type !== type ||
         typeof data.title !== "string"
-      )
+      ) {
+        rateLimitedLog(`handshake:${artifactId}`, {
+          event: "artifacts.handshake_failed",
+          artifactId,
+          type,
+          reason:
+            data.id !== artifactId
+              ? "id_mismatch"
+              : data.type !== type
+                ? "type_mismatch"
+                : "invalid_title",
+          ...errorFields(new Error("作品握手校验失败")),
+        });
         return;
+      }
+      greeted.current = true;
       const title =
         data.title.trim().slice(0, CHAT_HOST_ARTIFACT_TITLE_MAX) ||
         CHAT_HOST_ARTIFACT_DEFAULT_TITLES[type];
@@ -84,6 +112,62 @@ export function HostArtifactFrame({
     window.addEventListener("message", onMessage);
     return () => window.removeEventListener("message", onMessage);
   }, [artifactId, sessionId, type, dock]);
+
+  const frameReady =
+    !!status?.configured && status.available && status.signedIn;
+  useEffect(() => {
+    if (!frameReady) return;
+    loaded.current = false;
+    greeted.current = false;
+    failed.current = false;
+    const timer = window.setTimeout(() => {
+      if (greeted.current || failed.current) return;
+      if (loaded.current) {
+        rateLimitedLog(`handshake:${artifactId}`, {
+          event: "artifacts.handshake_failed",
+          artifactId,
+          type,
+          reason: "timeout",
+          ...errorFields(new Error("作品握手超时")),
+        });
+      } else {
+        rateLimitedLog(`frame:${artifactId}`, {
+          event: "artifacts.frame_failed",
+          artifactId,
+          type,
+          route: "/a/:id",
+          reason: "timeout",
+          ...errorFields(new Error("作品编辑器加载超时")),
+        });
+      }
+    }, 15_000);
+    return () => window.clearTimeout(timer);
+  }, [frameReady, artifactId, type]);
+
+  useEffect(() => {
+    const node = frame.current;
+    if (!frameReady || !node) return;
+    const onLoad = () => {
+      loaded.current = true;
+    };
+    const onError = () => {
+      failed.current = true;
+      rateLimitedLog(`frame:${artifactId}`, {
+        event: "artifacts.frame_failed",
+        artifactId,
+        type,
+        route: "/a/:id",
+        reason: "load_error",
+        ...errorFields(new Error("作品编辑器加载失败")),
+      });
+    };
+    node.addEventListener("load", onLoad);
+    node.addEventListener("error", onError);
+    return () => {
+      node.removeEventListener("load", onLoad);
+      node.removeEventListener("error", onError);
+    };
+  }, [frameReady, artifactId, type]);
 
   if (status === null)
     return (

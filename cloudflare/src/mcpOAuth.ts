@@ -10,7 +10,7 @@ import {
   type StoredOAuthClientInformation,
   type StoredOAuthTokens,
 } from "@modelcontextprotocol/client";
-import { errorFields, logger } from "../../shared/logger";
+import { errorFields, logger, redactLogText } from "../../shared/logger";
 import type {
   McpConfig,
   McpOAuthServerStatus,
@@ -1207,7 +1207,7 @@ export async function completeMcpOAuth(options: {
     logger.warn({
       event: "mcp.oauth_callback_denied",
       server: row.server_name,
-      reason: query.error ?? "missing_code",
+      reason: redactLogText(query.error ?? "missing_code", secrets),
     });
     return {
       returnTo: appendOAuthOutcome(fallback, "failed"),

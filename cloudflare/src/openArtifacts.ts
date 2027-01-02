@@ -107,24 +107,27 @@ export async function proxyOpenArtifacts(
   if (!isOpenArtifactsPath(url.pathname)) return null;
   const origin = openArtifactsOrigin(env);
   if (!origin) return null;
-  const db = env.DB.withSession("first-primary");
-  const now = new Date(env.TEST_NOW || Date.now()).toISOString();
-  const user = await currentUserIdentity(db, request, now);
-  if (!user)
-    return Response.json(
-      { error: "请先登录", code: "unauthorized" },
-      { status: 401 },
-    );
-  // With SSO configured the Host never trusts the browser's Host cookie:
-  // every request carries this portal user's own session and signed identity.
-  const sso =
-    env.OPEN_ARTIFACTS_PUBLIC_ORIGIN && env.OPEN_ARTIFACTS_SSO_SECRET
-      ? {
-          headers: hostIdentityHeaders(user, env.OPEN_ARTIFACTS_SSO_SECRET),
-          cookie: await loadHostSession(db, user.id),
-        }
-      : undefined;
+  let stage = "authenticate";
   try {
+    const db = env.DB.withSession("first-primary");
+    const now = new Date(env.TEST_NOW || Date.now()).toISOString();
+    const user = await currentUserIdentity(db, request, now);
+    if (!user)
+      return Response.json(
+        { error: "请先登录", code: "unauthorized" },
+        { status: 401 },
+      );
+    // With SSO configured the Host never trusts the browser's Host cookie:
+    // every request carries this portal user's own session and signed identity.
+    stage = "session";
+    const sso =
+      env.OPEN_ARTIFACTS_PUBLIC_ORIGIN && env.OPEN_ARTIFACTS_SSO_SECRET
+        ? {
+            headers: hostIdentityHeaders(user, env.OPEN_ARTIFACTS_SSO_SECRET),
+            cookie: await loadHostSession(db, user.id),
+          }
+        : undefined;
+    stage = "forward";
     const response = await fetchOpenArtifacts(
       request,
       env,
@@ -142,8 +145,10 @@ export async function proxyOpenArtifacts(
     headers.delete("set-cookie");
     for (const cookie of cookies)
       if (/^(?:__Host-)?oa_/.test(cookie)) headers.append("set-cookie", cookie);
-    if (sso && cookies.length)
+    if (sso && cookies.length) {
+      stage = "save_session";
       await rememberHostCookies(db, user.id, cookies, now);
+    }
     return new Response(response.body, {
       status: response.status,
       statusText: response.statusText,
@@ -153,6 +158,8 @@ export async function proxyOpenArtifacts(
     logger.error({
       event: "open_artifacts.proxy_failed",
       path: url.pathname,
+      method: request.method,
+      stage,
       ...errorFields(error),
     });
     return Response.json(

@@ -75,13 +75,25 @@ export async function followSession(
   notify: (event: RunNotice) => void,
   release: () => Promise<void>,
   model?: Awaited<ReturnType<typeof attach>>,
+  httpRequestId?: string,
 ) {
   const { agent } = first.turn;
   let current = first;
   let saved: Notice | undefined;
+  function logBackgroundFailure(stage: string, error: unknown) {
+    logger.error({
+      event: "chat.background_run_failed",
+      sessionId: current.info.session.id,
+      requestId: current.info.id,
+      ...(httpRequestId && { httpRequestId }),
+      stage,
+      ...httpErrorFields(error),
+    });
+  }
   async function close() {
-    await model?.close();
+    const activeModel = model;
     model = undefined;
+    await activeModel?.close();
     current.turn.finish();
     await Promise.allSettled(current.writer.queueWrites);
   }
@@ -89,6 +101,7 @@ export async function followSession(
     const error = apiError(await current.plan.failure(cause), {
       sessionId: current.info.session.id,
       requestId: current.info.id,
+      ...(httpRequestId && { httpRequestId }),
     });
     const job: ChatRun = {
       ...current.info,
@@ -190,10 +203,38 @@ export async function followSession(
       throw new Error("生成未完成");
     }
   } catch (error) {
-    if (!saved) await fail(error);
+    if (!saved) {
+      try {
+        await fail(error);
+      } catch (failure) {
+        logBackgroundFailure("fail", failure);
+      }
+    } else {
+      logBackgroundFailure("run", error);
+    }
   } finally {
-    if (model) await close();
-    await plugin.dispose().finally(release);
-    if (saved) notify(saved);
+    try {
+      if (model) await close();
+    } catch (error) {
+      logBackgroundFailure("close", error);
+    }
+    try {
+      await plugin.dispose();
+    } catch (error) {
+      logBackgroundFailure("dispose", error);
+    } finally {
+      try {
+        await release();
+      } catch (error) {
+        logBackgroundFailure("release", error);
+      }
+    }
+    if (saved) {
+      try {
+        notify(saved);
+      } catch (error) {
+        logBackgroundFailure("notify", error);
+      }
+    }
   }
 }

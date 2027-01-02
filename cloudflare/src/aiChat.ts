@@ -714,6 +714,7 @@ export async function prepareAiChatMessage(
         : undefined,
     ...identity,
     sessionId: current?.id,
+    skillLog: { sessionId: current?.id ?? id, requestId: replyId },
     settings,
     space,
     opening,

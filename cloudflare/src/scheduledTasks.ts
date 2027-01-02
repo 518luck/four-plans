@@ -121,12 +121,21 @@ export async function runDiaryTask(
 
   let written = false;
   try {
-    written = await writeMascotDiary(db, schedule);
+    const result = await writeMascotDiary(db, schedule);
+    written = result.written;
+    if (!result.written)
+      logger.warn({
+        event: "diary.generation_failed",
+        date: schedule.date,
+        trigger,
+        reason: result.reason,
+      });
   } catch (error) {
     if (!(error instanceof HttpError)) throw error;
     logger.warn({
       event: "diary.generation_failed",
       date: schedule.date,
+      trigger,
       ...httpErrorFields(error),
     });
   } finally {
@@ -173,9 +182,30 @@ export async function runScheduledTasks(
   now: Date,
   runs: DurableObjectNamespace,
 ) {
+  function stage(name: string, promise: Promise<unknown>) {
+    return promise.catch((error) => {
+      if (error && typeof error === "object") {
+        try {
+          Object.defineProperty(error, "scheduledStage", {
+            value: name,
+            configurable: true,
+          });
+        } catch {
+          // Non-extensible failure values use the wrapper below.
+        }
+        if ("scheduledStage" in error) throw error;
+      }
+      const wrapped = new Error(
+        error instanceof Error ? error.message : String(error),
+        { cause: error },
+      );
+      Object.defineProperty(wrapped, "scheduledStage", { value: name });
+      throw wrapped;
+    });
+  }
   await Promise.all([
-    sendScheduledReminders(db, now),
-    runDiaryTask(db, now, "scheduled"),
-    runDueChats(db, now, runs),
+    stage("reminders", sendScheduledReminders(db, now)),
+    stage("diary", runDiaryTask(db, now, "scheduled")),
+    stage("scheduled_chats", runDueChats(db, now, runs)),
   ]);
 }

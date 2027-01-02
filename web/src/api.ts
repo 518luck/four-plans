@@ -1,5 +1,6 @@
 import { errorFields, logger } from "../../shared/logger.ts";
 import { upstreamDetails } from "../../shared/upstream.ts";
+import { routeTemplate } from "./requestRoute.ts";
 import type { ApplyTextModelInput } from "../../shared/modelDefaults.mts";
 import type { TraceFrame, TracePage } from "../../shared/trajectory";
 export type {
@@ -127,12 +128,22 @@ export async function request<T>(
   let response: Response | undefined;
   let failureBody: string | undefined;
   const timeout = AbortSignal.timeout(timeoutMs);
+  const httpRequestId = crypto.randomUUID();
+  const headers: Record<string, string> =
+    options.headers instanceof Headers
+      ? Object.fromEntries(options.headers.entries())
+      : { ...(options.headers as Record<string, string> | undefined) };
+  if (!headers["Content-Type"] && !headers["content-type"])
+    headers["Content-Type"] = "application/json";
+  for (const key of Object.keys(headers))
+    if (key.toLowerCase() === "x-request-id") delete headers[key];
+  headers["X-Request-Id"] = httpRequestId;
   try {
     response = await fetch(url, {
       credentials: "same-origin",
       ...options,
       signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
-      headers: { "Content-Type": "application/json", ...options.headers },
+      headers,
     });
     if (response.status === 204) return undefined as T;
     if (response.ok && readSuccess) return await readSuccess(response);
@@ -171,8 +182,10 @@ export async function request<T>(
       logger.warn({
         event: "client.request_failed",
         method: options.method ?? "GET",
+        route: routeTemplate(url),
+        httpRequestId,
         module: url.match(
-          /^\/api\/(account|assistant|blog|board|chat|diary|export|health-reading|health-records|life-map|login|logout|quit|quote|recurring|resources|savings|scheduled-tasks|session|settings|setup|statistics|tags|tasks|trash)(?:[/?]|$)/,
+          /^\/api\/(account|assistant|blog|board|chat|diary|export|health-reading|health-records|life-map|login|logout|open-artifacts|quit|quote|recurring|resources|savings|scheduled-tasks|session|settings|setup|statistics|tags|tasks|trash)(?:[/?]|$)/,
         )?.[1],
         status,
         reason,

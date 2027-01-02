@@ -1,6 +1,9 @@
-import { errorFields, logger } from "../../shared/logger";
+import { errorFields, logger, redactLogText } from "../../shared/logger";
 import { parseOpenArtifactsOrigin } from "../../shared/chatHostArtifacts";
 import { sealHostCredential, unsealHostCredential } from "./mcpOAuth";
+import { HttpError } from "./domain";
+import { httpErrorFields } from "./http";
+import { upstreamDetails, upstreamError } from "./upstream";
 
 /**
  * Per-portal-user authentication against the Open Artifacts Host.
@@ -227,14 +230,19 @@ async function hostUserFetch(
   return response;
 }
 
+type HostSessionResult =
+  | { cookie: string }
+  | { reason: "unconfigured" | "missing_cookie" }
+  | { reason: "http_error"; response: Response };
+
 async function ensureHostSessionCookie(
   db: Pick<D1Database, "prepare">,
   env: OpenArtifactsAuthEnv,
   user: PortalArtifactsUser,
   now: string,
-): Promise<string | null> {
+): Promise<HostSessionResult> {
   const existing = await loadHostSession(db, user.id);
-  if (existing) return existing;
+  if (existing) return { cookie: existing };
   const me = await hostUserFetch(
     db,
     env,
@@ -243,8 +251,10 @@ async function ensureHostSessionCookie(
     {},
     now,
   );
-  if (!me?.ok) return null;
-  return loadHostSession(db, user.id);
+  if (!me) return { reason: "unconfigured" };
+  if (!me.ok) return { reason: "http_error", response: me };
+  const cookie = await loadHostSession(db, user.id);
+  return cookie ? { cookie } : { reason: "missing_cookie" };
 }
 
 function base64url(bytes: Uint8Array) {
@@ -264,11 +274,7 @@ async function tokenRequest(
   origin: URL,
   publicOrigin: URL,
   body: Record<string, string>,
-): Promise<{
-  accessToken: string;
-  refreshToken?: string;
-  expiresAt: number;
-} | null> {
+): Promise<StoredTokens> {
   const response = await fetch(new URL("/oauth/token", origin), {
     method: "POST",
     headers: {
@@ -279,13 +285,69 @@ async function tokenRequest(
     body: new URLSearchParams(body).toString(),
     redirect: "manual",
   });
-  if (!response.ok) return null;
-  const tokens = (await response.json().catch(() => null)) as {
+  const secrets = Object.values(body);
+  if (!response.ok)
+    throw new HttpError(
+      502,
+      "作品服务授权失败，请稍后重试",
+      "token_request_failed",
+      {
+        ...(await upstreamError(response, secrets)),
+        reason: "http_error",
+        secrets,
+      },
+    );
+  let text: string;
+  try {
+    text = await response.text();
+  } catch (cause) {
+    throw new HttpError(
+      502,
+      "作品服务授权失败，请稍后重试",
+      "token_request_failed",
+      {
+        ...upstreamDetails(response, undefined, secrets),
+        reason: "read_failed",
+        cause,
+        secrets,
+      },
+    );
+  }
+  let tokens: {
     access_token?: unknown;
     refresh_token?: unknown;
     expires_in?: unknown;
   } | null;
-  if (typeof tokens?.access_token !== "string") return null;
+  try {
+    tokens = JSON.parse(text);
+  } catch (cause) {
+    throw new HttpError(
+      502,
+      "作品服务授权失败，请稍后重试",
+      "token_request_failed",
+      {
+        ...upstreamDetails(response, text, secrets),
+        reason: "invalid_json",
+        cause,
+        secrets,
+      },
+    );
+  }
+  const tokenSecrets = [tokens?.access_token, tokens?.refresh_token].filter(
+    (value): value is string => typeof value === "string",
+  );
+  const allSecrets = [...secrets, ...tokenSecrets];
+  if (typeof tokens?.access_token !== "string")
+    throw new HttpError(
+      502,
+      "作品服务授权失败，请稍后重试",
+      "token_request_failed",
+      {
+        ...upstreamDetails(response, text, allSecrets),
+        reason: "missing_token",
+        secrets: allSecrets,
+      },
+    );
   const seconds = Number(tokens.expires_in);
   return {
     accessToken: tokens.access_token,
@@ -309,14 +371,34 @@ async function authorizeHostMcp(
     return null;
   }
   const { origin, publicOrigin } = settings;
-  const cookie = await ensureHostSessionCookie(db, env, user, now);
-  if (!cookie) {
+  let session: HostSessionResult;
+  try {
+    session = await ensureHostSessionCookie(db, env, user, now);
+  } catch (error) {
     logger.warn({
       event: "open_artifacts.host_session_missing",
       userId: user.id,
+      reason: "fetch_failed",
+      ...httpErrorFields(error),
     });
     return null;
   }
+  if (!("cookie" in session)) {
+    const upstream =
+      session.reason === "http_error"
+        ? await upstreamError(session.response)
+        : undefined;
+    const { cause, ...details } = upstream ?? {};
+    logger.warn({
+      event: "open_artifacts.host_session_missing",
+      userId: user.id,
+      reason: session.reason,
+      ...details,
+      ...(cause !== undefined && errorFields(cause)),
+    });
+    return null;
+  }
+  const { cookie } = session;
   const redirectUri = publicOrigin.origin + HOST_OAUTH_REDIRECT_PATH;
   const resource = publicOrigin.origin + "/mcp";
   const verifier = randomValue();
@@ -350,42 +432,62 @@ async function authorizeHostMcp(
     now,
   );
   if (!approved || approved.status < 300 || approved.status >= 400) {
+    const location = approved?.headers.get("location");
     logger.warn({
       event: "open_artifacts.authorize_failed",
       userId: user.id,
       status: approved?.status,
-      location: approved?.headers.get("location"),
+      reason: approved ? "unexpected_status" : "missing_response",
+      ...(location && { location: redactLogText(location) }),
     });
     return null;
   }
   const location = approved.headers.get("location");
-  if (!location) return null;
+  if (!location) {
+    logger.warn({
+      event: "open_artifacts.authorize_failed",
+      userId: user.id,
+      status: approved.status,
+      reason: "missing_location",
+    });
+    return null;
+  }
   let code: string | null = null;
   try {
     code = new URL(location).searchParams.get("code");
-  } catch {
+  } catch (cause) {
+    logger.warn({
+      event: "open_artifacts.authorize_failed",
+      userId: user.id,
+      status: approved.status,
+      reason: "invalid_location",
+      ...errorFields(cause),
+    });
     return null;
   }
   if (!code) {
     logger.warn({
       event: "open_artifacts.authorize_no_code",
       userId: user.id,
-      location,
+      location: redactLogText(location),
     });
     return null;
   }
-  const tokens = await tokenRequest(origin, publicOrigin, {
-    grant_type: "authorization_code",
-    code,
-    redirect_uri: redirectUri,
-    client_id: HOST_OAUTH_CLIENT_ID,
-    code_verifier: verifier,
-    resource,
-  });
-  if (!tokens) {
+  let tokens: StoredTokens;
+  try {
+    tokens = await tokenRequest(origin, publicOrigin, {
+      grant_type: "authorization_code",
+      code,
+      redirect_uri: redirectUri,
+      client_id: HOST_OAUTH_CLIENT_ID,
+      code_verifier: verifier,
+      resource,
+    });
+  } catch (error) {
     logger.warn({
       event: "open_artifacts.token_exchange_failed",
       userId: user.id,
+      ...httpErrorFields(error),
     });
     return null;
   }
@@ -409,7 +511,6 @@ async function refreshHostMcp(
     client_id: HOST_OAUTH_CLIENT_ID,
     resource: publicOrigin.origin + "/mcp",
   });
-  if (!tokens) return null;
   const next = {
     ...tokens,
     refreshToken: tokens.refreshToken ?? current.refreshToken,
@@ -428,7 +529,13 @@ export async function ensureHostMcpToken(
   user: PortalArtifactsUser,
   now = new Date().toISOString(),
 ): Promise<string | null> {
-  if (!settingsOf(env)) return null;
+  if (!settingsOf(env)) {
+    logger.warn({
+      event: "open_artifacts.auth_unconfigured",
+      userId: user.id,
+    });
+    return null;
+  }
   const current = await readTokens(db, user.id);
   if (current && current.expiresAt > Date.now() + 60_000)
     return current.accessToken;
@@ -438,7 +545,7 @@ export async function ensureHostMcpToken(
         logger.warn({
           event: "open_artifacts.token_refresh_failed",
           userId: user.id,
-          ...errorFields(error),
+          ...httpErrorFields(error),
         });
         return null;
       },
@@ -452,7 +559,7 @@ export async function ensureHostMcpToken(
     logger.warn({
       event: "open_artifacts.token_authorize_failed",
       userId: user.id,
-      ...errorFields(error),
+      ...httpErrorFields(error),
     });
     return null;
   }

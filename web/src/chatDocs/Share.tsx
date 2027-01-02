@@ -4,6 +4,7 @@ import { yXmlFragmentToProseMirrorRootNode } from "y-prosemirror";
 import type { JSONContent } from "@tiptap/core";
 import type * as Y from "yjs";
 import { Copy, Download, Printer, Share2, Upload } from "lucide-react";
+import { errorFields, logger } from "../../../shared/logger.ts";
 import {
   DropdownMenu,
   DropdownMenuTrigger,
@@ -13,7 +14,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { toast } from "@/components/ui/toast";
 import { toMarkdown } from "./markdown";
-import { request } from "../api";
+import { ApiError, request } from "../api";
 
 export function pages(doc: Y.Doc) {
   return [
@@ -50,6 +51,25 @@ export function exportContent(doc: Y.Doc) {
   return JSON.parse(
     original(JSON.stringify({ type: "doc", content })),
   ) as JSONContent;
+}
+
+export function documentSecrets(doc: Y.Doc) {
+  const title = doc.getText("title").toString();
+  try {
+    const schema = getOadSchema();
+    return [
+      title,
+      ...pages(doc).flatMap(([field]) => {
+        const body = yXmlFragmentToProseMirrorRootNode(
+          doc.getXmlFragment(field),
+          schema,
+        );
+        return body.textBetween(0, body.content.size, "\n").split("\n");
+      }),
+    ].filter(Boolean);
+  } catch {
+    return title ? [title] : [];
+  }
 }
 
 // Embed uploaded images only. Do not send credentials to external media hosts.
@@ -186,7 +206,13 @@ export default function Share({
     try {
       if (ext === "pdf") print(await exportFile(ydoc, "html"));
       else download(await exportFile(ydoc, ext));
-    } catch {
+    } catch (error) {
+      if (!(error instanceof ApiError))
+        logger.warn({
+          event: "chat.doc_export_failed",
+          format: ext,
+          ...errorFields(error, documentSecrets(ydoc)),
+        });
       toast.add({
         type: "error",
         title: "导出未完成，请确认图片可以加载后重试",
@@ -195,11 +221,24 @@ export default function Share({
     }
   }
   async function copy() {
+    let file: File | undefined;
+    let text = "";
     try {
-      const file = await exportFile(ydoc, "md");
-      await navigator.clipboard.writeText(await file.text());
+      file = await exportFile(ydoc, "md");
+      text = await file.text();
+      await navigator.clipboard.writeText(text);
       notify("已复制为 Markdown");
-    } catch {
+    } catch (error) {
+      if (!(error instanceof ApiError))
+        logger.warn({
+          event: file ? "clipboard.copy_failed" : "chat.doc_export_failed",
+          ...(file ? {} : { format: "md" }),
+          ...errorFields(error, [
+            text,
+            ...documentSecrets(ydoc),
+            ...text.split("\n"),
+          ]),
+        });
       toast.add({
         type: "error",
         title: "无法写入剪贴板，请下载文档",
@@ -208,17 +247,36 @@ export default function Share({
     }
   }
   async function share() {
+    let exported = false;
+    let text = "";
     try {
       const data = { files: [await exportFile(ydoc, "md")] };
+      exported = true;
       if (navigator.canShare?.(data)) await navigator.share(data);
-      else await navigator.share({ text: await data.files[0].text() });
+      else {
+        text = await data.files[0].text();
+        await navigator.share({ text });
+      }
     } catch (e) {
-      if (!(e instanceof DOMException && e.name === "AbortError"))
+      if (!(e instanceof DOMException && e.name === "AbortError")) {
+        if (!(e instanceof ApiError))
+          logger.warn({
+            event: exported
+              ? "chat.doc_share_failed"
+              : "chat.doc_export_failed",
+            ...(exported ? {} : { format: "md" }),
+            ...errorFields(e, [
+              text,
+              ...documentSecrets(ydoc),
+              ...text.split("\n"),
+            ]),
+          });
         toast.add({
           type: "error",
           title: "分享失败，请下载文档后分享",
           timeout: 6500,
         });
+      }
     }
   }
   return (

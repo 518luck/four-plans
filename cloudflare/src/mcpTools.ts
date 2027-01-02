@@ -33,15 +33,18 @@ function mcpSecrets(server: RemoteMcpServer) {
   ];
 }
 
-function mcpWarning(
+export function mcpWarning(
   event: `mcp.${string}`,
   error: unknown,
   secrets: readonly string[],
+  context?: { server?: string; tool?: string },
 ) {
   const source = error instanceof HttpError ? error.cause : error;
   const fields = httpErrorFields(error, secrets);
   logger.warn({
     event,
+    ...(context?.server && { server: context.server }),
+    ...(context?.tool && { tool: context.tool }),
     ...fields,
     ...(source instanceof ProtocolError && {
       upstreamCode: source.code,
@@ -160,7 +163,9 @@ async function openMcpServer(
   const close = () =>
     transport
       .terminateSession()
-      .catch((error) => mcpWarning("mcp.terminate_failed", error, secrets))
+      .catch((error) =>
+        mcpWarning("mcp.terminate_failed", error, secrets, { server: name }),
+      )
       .finally(() => client.close());
   const discoverySignal = AbortSignal.any([
     AbortSignal.timeout(discoveryTimeout),
@@ -184,7 +189,7 @@ async function openMcpServer(
     };
   } catch (cause) {
     await close().catch((error) =>
-      mcpWarning("mcp.close_failed", error, secrets),
+      mcpWarning("mcp.close_failed", error, secrets, { server: name }),
     );
     if (cause instanceof McpOAuthError) throw cause;
     if (!discovery) throw cause;
@@ -221,7 +226,9 @@ export async function discoverMcpTools(
         }
       } catch (error) {
         if (!signal?.aborted)
-          mcpWarning("mcp.discovery_failed", error, mcpSecrets(server));
+          mcpWarning("mcp.discovery_failed", error, mcpSecrets(server), {
+            server: name,
+          });
         return [
           name,
           {
@@ -251,7 +258,9 @@ export async function connectMcpTools(
       const connection = await openMcpServer(server, name, signal, oauth).catch(
         (error) => {
           if (!signal?.aborted)
-            mcpWarning("mcp.connection_failed", error, mcpSecrets(server));
+            mcpWarning("mcp.connection_failed", error, mcpSecrets(server), {
+              server: name,
+            });
         },
       );
       if (!connection) return;
@@ -308,6 +317,8 @@ export async function connectMcpTools(
             if (result.isError) {
               logger.warn({
                 event: "mcp.call_failed",
+                server: connection.name,
+                tool: tool.name,
                 reason: "tool_error",
                 upstreamBody: redactLogText(
                   JSON.stringify({
@@ -362,7 +373,10 @@ export async function connectMcpTools(
             };
           } catch (cause) {
             if (!toolSignal.aborted)
-              mcpWarning("mcp.call_failed", cause, secrets);
+              mcpWarning("mcp.call_failed", cause, secrets, {
+                server: connection.name,
+                tool: tool.name,
+              });
             return {
               isError: true,
               content: [
@@ -391,6 +405,7 @@ export async function connectMcpTools(
             "mcp.close_failed",
             result.reason,
             connections[index]?.secrets ?? [],
+            { server: connections[index]?.name },
           );
     },
   };

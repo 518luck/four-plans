@@ -110,6 +110,24 @@ const streams = new Set([
   "session/follow",
 ]);
 
+// DSH stream payloads carry the session/run identity inside args.request.
+// Keep only stable string identifiers so stream failures can be correlated.
+function streamIdentity(payload: unknown) {
+  const record = (value: unknown): Record<string, unknown> | undefined =>
+    value && typeof value === "object" && !Array.isArray(value)
+      ? (value as Record<string, unknown>)
+      : undefined;
+  const root = record(payload);
+  const args = record(root?.args) ?? root;
+  const request = record(args?.request) ?? args;
+  const sessionId = request?.sessionId;
+  const requestId = request?.requestId;
+  return {
+    ...(typeof sessionId === "string" && sessionId && { sessionId }),
+    ...(typeof requestId === "string" && requestId && { requestId }),
+  };
+}
+
 // The outer Hono router has authenticated the single account before passing
 // its request to this account's Durable Object. Never proxy arbitrary RPC.
 export async function browserSession(
@@ -117,6 +135,7 @@ export async function browserSession(
   request: Request,
   env: Env,
   browsers: Map<WebSocket, string>,
+  httpRequestId?: string,
 ) {
   const url = new URL(request.url);
   const endpoint = url.pathname.slice("/api/chat/dsh/api/".length);
@@ -188,16 +207,54 @@ export async function browserSession(
         )
           args.request.activate = false;
       }
-      return wire.open(endpoint, payload, uplink, peer, control.signal);
+      const failed = (error: unknown) => {
+        // Cancellation, expiry and a disconnected browser are expected silence.
+        if (control.signal.aborted || expired()) return;
+        if (server.readyState !== WebSocket.OPEN) return;
+        logger.warn({
+          event: "chat.session_stream_failed",
+          endpoint,
+          ...(httpRequestId && { httpRequestId }),
+          ...streamIdentity(payload),
+          ...httpErrorFields(error),
+        });
+      };
+      try {
+        const source = await wire.open(
+          endpoint,
+          payload,
+          uplink,
+          peer,
+          control.signal,
+        );
+        // The mux delivers iteration/open failures as an error frame and
+        // resolves normally, so log them at the stream boundary.
+        return (async function* () {
+          try {
+            yield* source;
+          } catch (error) {
+            failed(error);
+            throw error;
+          }
+        })();
+      } catch (error) {
+        failed(error);
+        throw error;
+      }
     },
     wire.failure,
   )
     .catch((error) => {
-      if (!expired() && server.readyState === WebSocket.OPEN)
+      if (!expired() && server.readyState === WebSocket.OPEN) {
+        const endpoint =
+          error instanceof TypertGatewayError ? error.endpoint : undefined;
         logger.warn({
           event: "chat.session_stream_failed",
+          ...(endpoint && { endpoint }),
+          ...(httpRequestId && { httpRequestId }),
           ...httpErrorFields(error),
         });
+      }
       server.close(1011, "Session stream failed");
     })
     .finally(() => peer.dispose());

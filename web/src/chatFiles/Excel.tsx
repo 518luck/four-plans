@@ -1,3 +1,4 @@
+import { useEffect, useRef } from "react";
 import {
   useXlsxViewerController,
   XlsxViewer,
@@ -6,6 +7,7 @@ import {
 } from "@extend-ai/react-xlsx";
 import wasm from "@extend-ai/react-xlsx/duke_sheets_wasm_bg.wasm?url";
 import { Input } from "@/components/ui/input";
+import { errorFields, logger } from "../../../shared/logger.ts";
 import EditorBar from "./EditorBar";
 import { ViewerFailure, type ViewerProps } from "./Viewer";
 
@@ -32,6 +34,16 @@ export default function Excel(props: ViewerProps) {
     selectedCellFormula,
     selectedValue,
   } = editor;
+  const loggedError = useRef<unknown>(undefined);
+  useEffect(() => {
+    if (!editor.error || loggedError.current === editor.error) return;
+    loggedError.current = editor.error;
+    logger.warn({
+      event: "chat.xlsx_open_failed",
+      format: "xlsx",
+      ...errorFields(editor.error, [name]),
+    });
+  }, [editor.error, name]);
   const id = address && sheet?.cellStyleIds?.[address];
   const font = typeof id === "number" ? sheet?.styleById[id]?.font : undefined;
   function style(patch: XlsxCellStyleInput) {

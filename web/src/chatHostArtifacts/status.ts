@@ -1,7 +1,8 @@
 import { useEffect, useSyncExternalStore } from "react";
 import { createSnapshotStore } from "@deepseek-ai/dsh-client-store";
 import type { OpenArtifactsStatus } from "../../../shared/chatHostArtifacts";
-import { request } from "../api";
+import { errorFields, logger } from "../../../shared/logger.ts";
+import { ApiError, request } from "../api";
 
 const unavailable: OpenArtifactsStatus = {
   configured: false,
@@ -37,7 +38,18 @@ export function loadOpenArtifactsStatus(): Promise<void> {
     deferFailureLog: true,
   })
     .then((value) => store.set(statusOf(value)))
-    .catch(() => store.set(unavailable))
+    .catch((error) => {
+      logger.warn({
+        event: "artifacts.status_failed",
+        ...(error instanceof ApiError && {
+          status: error.status,
+          reason: error.reason,
+          ...error.upstream,
+        }),
+        ...errorFields(error),
+      });
+      store.set(unavailable);
+    })
     .finally(() => {
       pending = null;
     });

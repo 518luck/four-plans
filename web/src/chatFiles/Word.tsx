@@ -1,10 +1,11 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   DocxEditorViewer,
   setWasmSource,
   useDocxEditor,
 } from "@extend-ai/react-docx";
 import wasm from "@extend-ai/react-docx/docx_wasm_bg.wasm?url";
+import { errorFields, logger } from "../../../shared/logger.ts";
 import EditorBar from "./EditorBar";
 import { ViewerFailure, type ViewerProps } from "./Viewer";
 
@@ -14,11 +15,42 @@ export default function Word(props: ViewerProps) {
   const { data, name, editing } = props;
   const editor = useDocxEditor({ useWorker: true });
   const [ready, setReady] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const importLogged = useRef(false);
   const { importDocxFile } = editor;
   useEffect(() => {
-    void importDocxFile(new File([data], name)).then(() => setReady(true));
+    let active = true;
+    void importDocxFile(new File([data], name)).then(
+      () => {
+        if (active) setReady(true);
+      },
+      (error) => {
+        if (!active || importLogged.current) return;
+        importLogged.current = true;
+        logger.warn({
+          event: "chat.word_open_failed",
+          format: "docx",
+          stage: "import",
+          ...errorFields(error, [name]),
+        });
+        setFailed(true);
+      },
+    );
+    return () => {
+      active = false;
+    };
   }, [data, name, importDocxFile]);
-  if (editor.importError)
+  useEffect(() => {
+    if (!editor.importError || importLogged.current) return;
+    importLogged.current = true;
+    logger.warn({
+      event: "chat.word_open_failed",
+      format: "docx",
+      stage: "import",
+      ...errorFields(editor.importError, [name]),
+    });
+  }, [editor.importError, name]);
+  if (failed || editor.importError)
     return <ViewerFailure cancel={editing ? props.cancel : undefined} />;
   return (
     <>

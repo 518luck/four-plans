@@ -3,6 +3,7 @@ import { lazy, useState, useSyncExternalStore } from "react";
 import { Ellipsis, File, PanelRightClose, PanelRightOpen } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { toast } from "@/components/ui/toast";
+import { errorFields, logger } from "../../../shared/logger.ts";
 import LazySection from "../LazySection";
 import type { ChatDock } from "../chatDock/dock";
 import type { ChatSlotProps, TabProps } from "../chatPlugins/host";
@@ -90,6 +91,11 @@ export function CreateDocument({
       const doc = await createDoc(docsUrl(sessionId));
       dock.openDoc(doc, library);
     } catch (e) {
+      if (!(e instanceof ApiError))
+        logger.warn({
+          event: "chat.doc_create_failed",
+          ...errorFields(e, [sessionId]),
+        });
       toast.add({
         type: "error",
         title: e instanceof ApiError ? e.message : "创建文档失败，请重试",

@@ -4,6 +4,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import type { AiChatTool, AiChatToolPatch } from "../../shared/contracts";
+import { errorFields, logger } from "../../shared/logger.ts";
 import { boardTools } from "../../shared/boardTools";
 import {
   TOOL_DESCRIPTION_LIMIT,
@@ -184,13 +185,25 @@ export default function ChatToolDefinition({
     draftParameters === defaultsParameters;
   function copy() {
     const clipboard = navigator.clipboard;
-    if (!clipboard?.writeText) return;
+    if (!clipboard?.writeText) {
+      logger.warn({
+        event: "clipboard.copy_failed",
+        reason: "unsupported",
+        ...errorFields(new Error("浏览器不支持写入剪贴板")),
+      });
+      return;
+    }
     void clipboard.writeText(definition).then(
       () => {
         setCopied(true);
         window.setTimeout(() => setCopied(false), 1500);
       },
-      () => undefined,
+      (error) => {
+        logger.warn({
+          event: "clipboard.copy_failed",
+          ...errorFields(error, [definition]),
+        });
+      },
     );
   }
   function cancelEdit() {

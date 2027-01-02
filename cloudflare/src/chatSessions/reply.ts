@@ -13,7 +13,11 @@ import { chatUpload, type ChatUpload } from "./originals";
 import type { OpenSession } from "./host";
 
 type Input = Record<string, unknown> & { queued?: InboxItem };
-export async function submit(account: ChatHost, request: Request) {
+export async function submit(
+  account: ChatHost,
+  request: Request,
+  httpRequestId?: string,
+) {
   const upload = await chatUpload(request, [
     "sessionId",
     "space",
@@ -22,7 +26,13 @@ export async function submit(account: ChatHost, request: Request) {
     "model",
     "includeContext",
   ]);
-  return admit(account, upload.body, cookieToken(request), upload);
+  return admit(
+    account,
+    upload.body,
+    cookieToken(request),
+    upload,
+    httpRequestId,
+  );
 }
 
 // Coalesce retries even before the first request has a session or an Agent.
@@ -32,6 +42,7 @@ export async function admit(
   body: Input,
   sessionToken: string,
   upload?: ChatUpload,
+  httpRequestId?: string,
 ): Promise<ChatRun> {
   const id = body.requestId;
   if (
@@ -44,7 +55,14 @@ export async function admit(
   if (pending === null)
     throw new HttpError(409, "此请求正在生成", "run_active");
   if (pending) return pending;
-  const accepting = accept(account, body, id, sessionToken, upload);
+  const accepting = accept(
+    account,
+    body,
+    id,
+    sessionToken,
+    upload,
+    httpRequestId,
+  );
   account.admissions.set(id, accepting);
   try {
     return await accepting;
@@ -59,6 +77,7 @@ async function accept(
   id: string,
   sessionToken: string,
   upload?: ChatUpload,
+  httpRequestId?: string,
 ) {
   const existing = await account.receipts.read(id);
   if (existing) return existing;
@@ -80,6 +99,7 @@ async function accept(
         event: "chat.session_flush_failed",
         requestId: id,
         sessionId: session,
+        ...(httpRequestId && { httpRequestId }),
         ...httpErrorFields(error),
       });
     } finally {
@@ -218,7 +238,17 @@ async function accept(
       : undefined;
     first.accept();
     if (account.env.LOCAL_CHAT_KEEPALIVE)
-      account.ctx.waitUntil(account.alarm());
+      account.ctx.waitUntil(
+        account.alarm().catch((error) => {
+          logger.warn({
+            event: "chat.keepalive_failed",
+            sessionId: first.info.session.id,
+            requestId: first.info.id,
+            ...(httpRequestId && { httpRequestId }),
+            ...httpErrorFields(error),
+          });
+        }),
+      );
     account.ctx.waitUntil(
       followSession(
         first,
@@ -228,7 +258,17 @@ async function accept(
         host.notify,
         release,
         model,
-      ),
+        httpRequestId,
+      ).catch((error) => {
+        logger.error({
+          event: "chat.background_run_failed",
+          sessionId: first.info.session.id,
+          requestId: first.info.id,
+          ...(httpRequestId && { httpRequestId }),
+          stage: "run",
+          ...httpErrorFields(error),
+        });
+      }),
     );
     return first.info;
   } catch (error) {

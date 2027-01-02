@@ -52,7 +52,7 @@ export function renderDiaryMermaidPreview(
           ...errorFields(error),
         });
       else
-        logger.debug({
+        logger.warn({
           event: "diary.diagram_render_failed",
           ...errorFields(error, [source]),
         });

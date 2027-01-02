@@ -117,6 +117,7 @@ export function chatExtensions(
     role,
     filterQuitHistory,
     sessionId,
+    skillLog,
     skillExecution,
     includeProductSkill,
     settings,
@@ -142,6 +143,7 @@ export function chatExtensions(
     role: AiChatRole | null;
     filterQuitHistory: boolean;
     sessionId?: string;
+    skillLog?: { sessionId?: string; requestId?: string };
     skillExecution?: SkillExecution;
     includeProductSkill: boolean;
     settings: MascotChatSettings;
@@ -205,6 +207,7 @@ export function chatExtensions(
       skillExecution,
       sessionId,
       labelOf,
+      skillLog,
     ),
   );
   if (includeContext) sources.push(() => prepareBuiltInTools(db, now, tools));

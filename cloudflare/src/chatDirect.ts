@@ -53,6 +53,7 @@ export function streamAiChatSend(
   includeTrace: boolean,
   release: () => void,
   ctx: Pick<ExecutionContext, "waitUntil">,
+  httpRequestId?: string,
 ): Promise<Response> {
   const disconnect = new AbortController();
   const signal = AbortSignal.any([request.signal, disconnect.signal]);
@@ -99,6 +100,13 @@ export function streamAiChatSend(
         } = apiError(cause, {
           method: request.method,
           route: "/api/chat/send",
+          ...(httpRequestId && { httpRequestId }),
+          ...(typeof body.sessionId === "string" && {
+            sessionId: body.sessionId,
+          }),
+          ...(typeof body.requestId === "string" && {
+            requestId: body.requestId,
+          }),
         });
         emit({ type: "error", status, error, code });
       })
@@ -114,6 +122,7 @@ export async function directResponse(
   account: ChatHost,
   request: Request,
   scheduled: boolean,
+  httpRequestId?: string,
 ) {
   const db = account.db;
   const now = account.now;
@@ -170,6 +179,7 @@ export async function directResponse(
       format === "trajectory",
       release,
       account.ctx,
+      httpRequestId,
     );
   try {
     return Response.json(

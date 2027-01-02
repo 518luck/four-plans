@@ -1,6 +1,7 @@
 import { maintainFiles } from "./chatFiles";
-import { logger } from "../../shared/logger";
+import { errorFields, logger } from "../../shared/logger";
 import { Hono } from "hono";
+import { requestId } from "hono/request-id";
 import { syncAlmanac } from "./almanac";
 import { HttpError } from "./domain";
 import { syncHealthNews } from "./healthNews";
@@ -48,6 +49,15 @@ const api = new Hono<ApiEnv>({
 
 api.onError(apiErrorResponse);
 api.notFound((c) => c.json({ error: "接口不存在", code: "not_found" }, 404));
+
+api.use("*", requestId());
+api.use("*", async (c, next) => {
+  await next();
+  if (c.res.webSocket) return;
+  // Hono keeps middleware headers in prepared headers; direct Response
+  // returns (204/streams) bypass them, so copy the id onto the final response.
+  c.header("X-Request-Id", c.get("requestId"));
+});
 
 api.use("*", async (c, next) => {
   const request = c.req.raw;
@@ -138,12 +148,34 @@ export default {
         await syncHealthNews(env.DB, now);
         return;
       }
-      if (new Date(controller.scheduledTime).getUTCMinutes() % 5 === 0)
-        ctx.waitUntil(maintainFiles(env));
+      if (new Date(controller.scheduledTime).getUTCMinutes() % 5 === 0) {
+        let filesStage = "sweep";
+        ctx.waitUntil(
+          maintainFiles(env, (stage) => {
+            filesStage = stage;
+          }).catch((error) => {
+            logger.error({
+              event: "scheduled.files_maintenance_failed",
+              cron,
+              stage: filesStage,
+              ...errorFields(error),
+            });
+          }),
+        );
+      }
       await runScheduledTasks(env.DB, now, env.CHAT_RUNS);
     } catch (error) {
       const fields = httpErrorFields(error);
-      logger.error({ event: "scheduled.run_failed", cron, ...fields });
+      const stage =
+        error && typeof error === "object" && "scheduledStage" in error
+          ? (error as { scheduledStage?: string }).scheduledStage
+          : undefined;
+      logger.error({
+        event: "scheduled.run_failed",
+        cron,
+        ...(stage && { stage }),
+        ...fields,
+      });
       // Preserve the failed trigger without exposing the raw exception in platform logs.
       throw new Error(fields.message);
     }

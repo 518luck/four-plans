@@ -33,8 +33,34 @@ export type ApiEnv = {
     stamp: string;
     username: string;
     failureEvent?: `${string}.${string}`;
+    failureContext?: {
+      taskId?: string;
+      requestId?: string;
+      stage?: string;
+    };
   };
 };
+
+/** Internal marker telling scheduled runs the DO already logged this failure. */
+export const ERROR_LOGGED_HEADER = "X-Four-Plans-Error-Logged";
+
+export type ApiErrorContext =
+  | {
+      method: string;
+      route: string;
+      httpRequestId?: string;
+      taskId?: string;
+      stage?: string;
+      sessionId?: string;
+      requestId?: string;
+    }
+  | {
+      sessionId: string;
+      requestId: string;
+      httpRequestId?: string;
+      taskId?: string;
+      stage?: string;
+    };
 
 export function requestMediaType(request: Request) {
   return request.headers
@@ -88,6 +114,9 @@ export function httpErrorFields(
     ...(upstreamCode !== undefined && { upstreamCode }),
     ...(upstreamBody && {
       upstreamBody: redactLogText(upstreamBody, sensitive),
+      ...(upstreamBody.includes("\n...[truncated ") && {
+        upstreamBodyTruncated: true,
+      }),
     }),
     ...(upstreamRequestId && {
       upstreamRequestId: redactLogText(upstreamRequestId, sensitive),
@@ -97,26 +126,24 @@ export function httpErrorFields(
   };
 }
 
-export function apiError(
+function reportError(
   error: unknown,
-  context:
-    | { method: string; route: string }
-    | { sessionId: string; requestId: string },
+  context: ApiErrorContext,
   failureEvent?: ApiEnv["Variables"]["failureEvent"],
-): HttpError {
+): { failure: HttpError; logged: boolean } {
   if (error instanceof HttpError) {
     const cancelled =
       error.status === 499 ||
       error.code === "cancelled" ||
       error.reason === "client_aborted";
-    if (
+    const logged =
       !cancelled &&
       (error.status >= 500 ||
         error.upstreamStatus !== undefined ||
         error.upstreamCode !== undefined ||
-        error.reason ||
-        error.cause !== undefined)
-    ) {
+        error.reason !== undefined ||
+        error.cause !== undefined);
+    if (logged) {
       logger.error({
         event: failureEvent ?? "api.request_failed",
         ...context,
@@ -124,29 +151,46 @@ export function apiError(
         ...httpErrorFields(error),
       });
     }
-    return error;
+    return { failure: error, logged };
   }
   logger.error({
     event: failureEvent ?? "api.unexpected_error",
     ...context,
     ...httpErrorFields(error),
   });
-  return new HttpError(500, "暂时无法保存，请稍后重试", "internal", {
-    cause: error,
-  });
+  return {
+    failure: new HttpError(500, "暂时无法保存，请稍后重试", "internal", {
+      cause: error,
+    }),
+    logged: true,
+  };
+}
+
+export function apiError(
+  error: unknown,
+  context: ApiErrorContext,
+  failureEvent?: ApiEnv["Variables"]["failureEvent"],
+): HttpError {
+  return reportError(error, context, failureEvent).failure;
 }
 
 export function apiErrorResponse(error: unknown, context: Context) {
-  const failure = apiError(
+  const httpRequestId = context.get("requestId") as string | undefined;
+  const { failure, logged } = reportError(
     error,
     {
       method: context.req.method,
       route: routePath(context),
+      ...(httpRequestId && { httpRequestId }),
+      ...context.var.failureContext,
     },
     context.var.failureEvent,
   );
-  return Response.json(
+  const response = Response.json(
     { error: failure.message, code: failure.code },
     { status: failure.status },
   );
+  if (httpRequestId) response.headers.set("X-Request-Id", httpRequestId);
+  if (logged) response.headers.set(ERROR_LOGGED_HEADER, "1");
+  return response;
 }

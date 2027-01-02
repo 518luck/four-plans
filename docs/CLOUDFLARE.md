@@ -26,6 +26,7 @@ Worker 测试使用[临时 D1](../cloudflare/test/fixture.mjs)，避免写入日
 - `pnpm dev` 和 `pnpm start` 由[本地启动脚本](../scripts/wrangler.mjs)保留终端输出，只把 Worker 的 Pino 日志写入 `.logs/worker.log`。单独运行 Wrangler 时没有这一步。
 - `pnpm dev` 或 `pnpm --dir web dev` 下，[Vite 插件](../web/scripts/browserLogs.ts)通过热更新连接接收浏览器的 Pino 日志，首次收到时打开 `.logs/browser.log`。浏览器仍保留控制台输出。`pnpm start` 使用构建产物，和线上一样没有浏览器日志回传。
 - [文件写入](../scripts/localLogs.mjs)使用 `rotating-file-stream`。两份日志各自在本地午夜或写满 10 MiB 时轮转，重启后重新打开文件也检查是否跨日。单条日志完整写入，可能略超阈值。每次轮转结束后，各自最多保留 7 份归档，归档总量各不超过 50 MiB，超限自动删除最早的归档。当前文件另计。
+- 本地 `.logs/worker.log` 中的堆栈保留 Wrangler 打包后的脚本位置。部署配置开启 `upload_source_maps`，Cloudflare Workers Logs 中的堆栈可映射回源文件。
 
 Git 忽略整个 `.logs/` 目录，[Vite](../web/vite.config.ts) 禁止直接读取其中的文件。验证见[浏览器日志测试](../web/test/browser-logs.test.mjs)和[本地日志测试](../cloudflare/test/local-logs.test.mjs)。
 

@@ -8,6 +8,7 @@ import type {
 } from "@deepseek-ai/dsh-client-ui-dockkit/client";
 import { useMemo, useSyncExternalStore } from "react";
 import { createSnapshotStore } from "@deepseek-ai/dsh-client-store";
+import { errorFields, logger } from "../../../shared/logger.ts";
 import type { ChatDocSummary } from "../../../shared/chatDocs";
 import {
   CHAT_HOST_ARTIFACT_DEFAULT_TITLES,
@@ -33,7 +34,13 @@ function resetLegacyDockLayouts() {
         localStorage.removeItem(key);
     }
     localStorage.setItem(dockLayoutVersion, "1");
-  } catch {
+  } catch (error) {
+    logger.warn({
+      event: "storage.write_failed",
+      area: "localStorage",
+      operation: "migrate-dock-layout",
+      ...errorFields(error),
+    });
     // Storage may be unavailable; the in-memory layout still works.
   }
 }

@@ -93,6 +93,8 @@ export function useChatDictation(
       if (event.error !== "aborted" && event.error !== "no-speech")
         logger.warn({
           event: "speech.recognition_failed",
+          errorType: "SpeechRecognitionError",
+          lang,
           reason: redactLogText(event.error),
           message: event.message && redactLogText(event.message),
         });
@@ -105,7 +107,11 @@ export function useChatDictation(
     try {
       recognition.start();
     } catch (cause) {
-      logger.warn({ event: "speech.start_failed", ...errorFields(cause) });
+      logger.warn({
+        event: "speech.start_failed",
+        lang,
+        ...errorFields(cause),
+      });
       finish(
         cause instanceof DOMException && cause.name === "NotAllowedError"
           ? denied

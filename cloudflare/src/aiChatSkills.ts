@@ -16,7 +16,11 @@ import {
   productSkill,
 } from "./productSkill";
 import { recentArtifacts } from "./chatArtifacts";
-import { runSkillTool, type SkillExecution } from "./skillSandbox";
+import {
+  runSkillTool,
+  type SkillExecution,
+  type SkillLogContext,
+} from "./skillSandbox";
 import { stringify } from "yaml";
 import { parseSkillMarkdown, validateFiles } from "./skillPackage";
 import {
@@ -337,6 +341,7 @@ export async function prepareChatSkills(
   execution?: SkillExecution,
   sessionId?: string,
   labelOf?: (name: string) => string | undefined,
+  log?: SkillLogContext,
 ) {
   const guide =
     "以下是可用的 Agent Skills。根据名称和描述判断是否适用。先用 skill 加载技能完整说明，需要包内参考文件时再传 path；长文按返回的 offset 续读。技能声明不授予额外工具权限。" +
@@ -486,6 +491,7 @@ export async function prepareChatSkills(
           return skill.pack;
         },
         labelOf?.("run_skill") ?? "运行沙盒命令",
+        log,
       ),
     );
   const recent =

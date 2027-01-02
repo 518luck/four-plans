@@ -193,7 +193,15 @@ export async function loadArchived(
       "/api/health-reading/articles/" + article.id,
       { signal },
     );
-  if (doi !== article.doi) throw new Error("综述已更新，请刷新目录后重试");
+  if (doi !== article.doi) {
+    const error = new Error("综述已更新，请刷新目录后重试");
+    logger.warn({
+      event: "health.article_stale",
+      articleId: article.id,
+      ...errorFields(error),
+    });
+    throw error;
+  }
   return (
     <>
       <h1>{article.title}</h1>
