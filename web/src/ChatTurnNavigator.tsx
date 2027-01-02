@@ -15,6 +15,7 @@ import {
   chatQuestions,
   questionPreview,
 } from "./chatQuestions";
+import { splitReplyDelivery } from "./chatFiles/artifacts";
 import type { ChatReply } from "./chatStream";
 
 function ReplyPreview({ reply }: { reply: ChatReply }) {
@@ -24,7 +25,9 @@ function ReplyPreview({ reply }: { reply: ChatReply }) {
       return reply.subscribe((text) => setLive(questionPreview(text)));
   }, [reply]);
   const saved = typeof reply === "string";
-  const excerpt = saved ? questionPreview(reply) : live;
+  const excerpt = saved
+    ? questionPreview(splitReplyDelivery(reply).body)
+    : live;
   return (
     <p className="line-clamp-3" data-empty={!excerpt || undefined}>
       {excerpt || (saved ? "暂无助手正文" : "助手仍在工作")}

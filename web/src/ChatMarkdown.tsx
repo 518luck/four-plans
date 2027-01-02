@@ -5,6 +5,8 @@ import remend from "remend";
 import { parseMarkdownIntoBlocks } from "../vendor/streamdown/parse-blocks";
 import ChatCodeTokens from "./ChatCodeTokens";
 import { fadeDuration, type ReplyFrame } from "./chatStream";
+import ReplyFiles from "./chatFiles/ReplyFiles";
+import { splitReplyDelivery } from "./chatFiles/artifacts";
 import "./chat-markdown.css";
 
 const options: MarkdownToJSX.Options = {
@@ -141,25 +143,31 @@ const MarkdownBlock = memo(function MarkdownBlock({
 
 const ChatMarkdown = memo(function ChatMarkdown(props: MarkdownProps) {
   const { text, streaming, additions, prose } = props;
+  const delivery = splitReplyDelivery(text);
+  const body = delivery.body;
+  const files = delivery.files.length ? (
+    <ReplyFiles files={delivery.files} zip={delivery.zip} />
+  ) : null;
   if (!prose)
     return (
       <div className="ai-chat-markdown">
-        <MarkdownBlock {...props} />
+        {body && <MarkdownBlock {...props} text={body} />}
+        {files}
       </div>
     );
 
   // Streamdown reuses settled blocks on append and keeps reference definitions
   // with their document. Keep the same block keys when the saved reply arrives.
   // Block offsets are in LF units. Tool positions and the clipboard use the original text.
-  const source = text.includes("\r") ? text.replace(/\r\n?/g, "\n") : text;
+  const source = body.includes("\r") ? body.replace(/\r\n?/g, "\n") : body;
   const fades =
-    source === text
+    source === body
       ? additions
       : additions?.map((part) => ({
           ...part,
           start:
             source.length -
-            text.slice(part.start).replaceAll("\r\n", "\n").length,
+            body.slice(part.start).replaceAll("\r\n", "\n").length,
         }));
   // In-page links need a single compiler pass to number duplicate heading IDs.
   const blocks = source.includes("](#")
@@ -181,6 +189,7 @@ const ChatMarkdown = memo(function ChatMarkdown(props: MarkdownProps) {
           />
         );
       })}
+      {files}
     </div>
   );
 });

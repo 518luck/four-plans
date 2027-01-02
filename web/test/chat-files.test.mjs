@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { test } from "vitest";
-import { replyFiles } from "../src/chatFiles/artifacts.ts";
+import { replyFiles, splitReplyDelivery } from "../src/chatFiles/artifacts.ts";
 import { failed, loading, ViewerFailure } from "../src/chatFiles/Viewer.tsx";
 
 const id = "a".repeat(32);
@@ -49,6 +49,73 @@ test("外部地址、不同名链接和路径不进入文件面板", () => {
     link("test.png"),
   ].join(" · ");
   assert.deepEqual(replyFiles({ id, role: "assistant", content }), []);
+});
+
+test("回复末尾的交付链接拆成文件卡片和打包下载，正文保持不变", () => {
+  const names = [
+    "城市读书会执行单.docx",
+    "城市读书会执行单.pdf",
+    "城市读书会活动演示.pptx",
+    "城市读书会预算明细.xlsx",
+  ];
+  const body = "已经完成执行单和演示文稿。\n\n需要你补充现场统筹的电话。";
+  const content =
+    body +
+    "\n\n" +
+    names.map(link).join(" · ") +
+    " · [打包下载 ZIP](" +
+    base +
+    ")";
+  const delivery = splitReplyDelivery(content);
+  assert.equal(delivery.body, body);
+  assert.deepEqual(
+    delivery.files.map((file) => file.name),
+    names,
+  );
+  assert.deepEqual(
+    delivery.files.map((file) => file.format),
+    ["docx", "pdf", "pptx", "xlsx"],
+  );
+  assert.deepEqual(
+    delivery.files.map((file) => file.url),
+    names.map(url),
+  );
+  assert.equal(delivery.zip, base);
+  assert.deepEqual(splitReplyDelivery(body), { body, files: [] });
+});
+
+test("只把完整的末尾交付块换成卡片，正文、普通链接和其他文件链接保持文本", () => {
+  const single = "见[说明](https://example.com)。\n\n" + link("预算.xlsx");
+  const delivery = splitReplyDelivery(single);
+  assert.equal(delivery.body, "见[说明](https://example.com)。");
+  assert.equal(delivery.files.length, 1);
+  assert.equal(delivery.files[0].name, "预算.xlsx");
+  assert.equal(delivery.zip, undefined);
+
+  for (const content of [
+    "正文 " + link("方案.docx"),
+    "正文\n\n" + link("方案.docx") + " 后记",
+    "正文\n\n" + link("方案.docx") + " · [外部](https://example.com)",
+    "正文\n\n" +
+      link("方案.docx") +
+      " · [其他.docx](" +
+      base.replace(id, "b".repeat(32)) +
+      "/" +
+      encodeURIComponent("其他.docx") +
+      ")",
+    "正文\n\n[方案.docx](https://example.com" + url("方案.docx") + ")",
+    "正文\n\n" + link("方案.docx") + " · [打包下载 ZIP](" + base + "/)",
+    "正文\n\n" +
+      link("方案.docx") +
+      " · [打包下载 ZIP](" +
+      url("方案.docx") +
+      ")",
+  ]) {
+    const kept = splitReplyDelivery(content);
+    assert.equal(kept.body, content);
+    assert.deepEqual(kept.files, []);
+    assert.equal(kept.zip, undefined);
+  }
 });
 
 test("文件预览的加载和失败状态在内容区居中并复用四格加载提示", () => {

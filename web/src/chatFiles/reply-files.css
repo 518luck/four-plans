@@ -1,0 +1,227 @@
+.chat-reply-files {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+  font-family:
+    Inter,
+    -apple-system,
+    BlinkMacSystemFont,
+    "PingFang SC",
+    "Microsoft YaHei",
+    sans-serif;
+  font-size: 15px;
+  line-height: 1.4;
+}
+
+.chat-reply-files > ul {
+  display: grid;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ai-chat-markdown .chat-reply-files > ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ai-chat-markdown .chat-reply-file + .chat-reply-file {
+  margin-top: 0;
+}
+
+.chat-reply-file {
+  --file-color: light-dark(#2563eb, #7fb0ff);
+  --file-tile: light-dark(#e9f1ff, #1d2f47);
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  padding: 9px 10px 9px 12px;
+  border-radius: var(--theme-radius-xl, 14px);
+  background: var(--surface-muted);
+  transition: background-color 120ms ease-out;
+}
+
+.chat-reply-file[data-format="pdf"] {
+  --file-color: light-dark(#d33b3b, #f28b8b);
+  --file-tile: light-dark(#fdecec, #3d2929);
+}
+
+.chat-reply-file[data-format="pptx"] {
+  --file-color: light-dark(#c96a1e, #f0a26b);
+  --file-tile: light-dark(#fff0e3, #3b2d20);
+}
+
+.chat-reply-file[data-format="xlsx"] {
+  --file-color: light-dark(#1d8a46, #7bc98b);
+  --file-tile: light-dark(#e7f5ea, #222f22);
+}
+
+.chat-reply-file:hover,
+.chat-reply-file:focus-within {
+  background: color-mix(in srgb, var(--foreground) 4%, var(--surface-muted));
+}
+
+.chat-reply-file-open {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+  padding: 2px 0;
+  border-radius: var(--theme-radius-lg, 10px);
+  color: inherit;
+  text-decoration: none;
+  outline: none;
+}
+
+.ai-chat-markdown .chat-reply-file-open,
+.ai-chat-markdown .chat-reply-file-download,
+.ai-chat-markdown .chat-reply-files-zip {
+  text-decoration: none;
+}
+
+.chat-reply-file-open:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 4px;
+}
+
+.chat-reply-file-icon {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  border-radius: var(--theme-radius-lg, 10px);
+  background: var(--file-tile);
+  color: var(--file-color);
+}
+
+.chat-reply-file-icon svg {
+  width: 20px;
+  height: 20px;
+  stroke-width: 1.75;
+}
+
+.chat-reply-file-text {
+  display: grid;
+  flex: 1;
+  gap: 1px;
+  min-width: 0;
+}
+
+.chat-reply-file-name {
+  overflow: hidden;
+  color: var(--foreground);
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 21px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.chat-reply-file-meta {
+  color: var(--muted);
+  font-size: 12.5px;
+  line-height: 17px;
+  white-space: nowrap;
+}
+
+.chat-reply-file-download {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border-radius: var(--theme-radius-md, 9px);
+  color: var(--muted);
+  text-decoration: none;
+  outline: none;
+  transition:
+    opacity 120ms ease-out,
+    background-color 120ms ease-out,
+    color 120ms ease-out;
+}
+
+.chat-reply-file-download svg {
+  width: 19px;
+  height: 19px;
+  stroke-width: 1.8;
+}
+
+.chat-reply-file-download:hover {
+  background: color-mix(in srgb, var(--foreground) 8%, transparent);
+  color: var(--foreground);
+}
+
+.chat-reply-file-download:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: -2px;
+  color: var(--foreground);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .chat-reply-file-download {
+    opacity: 0;
+  }
+
+  .chat-reply-file:hover .chat-reply-file-download,
+  .chat-reply-file:focus-within .chat-reply-file-download {
+    opacity: 1;
+  }
+}
+
+.chat-reply-files-zip {
+  display: inline-flex;
+  align-items: center;
+  justify-self: start;
+  gap: 8px;
+  height: 36px;
+  padding: 0 14px;
+  border-radius: var(--theme-radius-lg, 12px);
+  background: color-mix(in srgb, var(--foreground) 8%, var(--surface-muted));
+  color: var(--foreground);
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1;
+  text-decoration: none;
+  outline: none;
+  transition: background-color 120ms ease-out;
+}
+
+.chat-reply-files-zip svg {
+  width: 17px;
+  height: 17px;
+  stroke-width: 1.8;
+}
+
+.chat-reply-files-zip:hover {
+  background: color-mix(in srgb, var(--foreground) 12%, var(--surface-muted));
+}
+
+.chat-reply-files-zip:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+
+.ai-chat-markdown > .chat-reply-files {
+  margin-top: 14px;
+}
+
+.ai-chat-markdown > .chat-reply-files:first-child {
+  margin-top: 0;
+}
+
+.ai-chat-prose .chat-reply-files {
+  padding-inline-end: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .chat-reply-file,
+  .chat-reply-file-download,
+  .chat-reply-files-zip {
+    transition: none;
+  }
+}

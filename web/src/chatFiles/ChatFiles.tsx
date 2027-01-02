@@ -70,9 +70,9 @@ export function useChatFiles(
       event.shiftKey
     )
       return;
-    const href = (event.target as Element)
-      .closest(".ai-chat-markdown a")
-      ?.getAttribute("href");
+    const anchor = (event.target as Element).closest(".ai-chat-markdown a");
+    if (!anchor || anchor.hasAttribute("download")) return;
+    const href = anchor.getAttribute("href");
     const file = artifacts.find((item) => item.url === href);
     if (!file) return;
     event.preventDefault();

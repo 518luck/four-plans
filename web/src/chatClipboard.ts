@@ -20,7 +20,9 @@ export function copyChatMessage(
 
   const html = Array.from(parts, (part) => {
     const copy = part.cloneNode(true) as HTMLElement;
-    for (const item of copy.querySelectorAll(".ai-chat-code > div, button"))
+    for (const item of copy.querySelectorAll(
+      ".ai-chat-code > div, button, .chat-reply-files",
+    ))
       item.remove();
     for (const wrapper of copy.querySelectorAll(
       ".ai-chat-code, div.ai-chat-table, .ai-chat-addition",

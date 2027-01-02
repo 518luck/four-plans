@@ -37,6 +37,10 @@
 - [文件工具](../../cloudflare/src/chatFileTools.ts)沿用 [Pi v1.7.0](https://github.com/earendil-works/pi/tree/v1.7.0/packages/coding-agent/src/core/tools) 的只读工具接口，`path` 是当前会话内的标识。除独立图片外，模型先看到清单。`ls` 分页列出附件，`grep` 搜索提取文本，`read` 按行读取，行号从 1 开始，截断时提示续读位置，超长行可指定 `column`。表格可按 `sheet` 和 `range` 读取（如 B2:D10）。历史图片和 PDF 指定页（`page`）由工具返回图像块，扫描页没有 OCR 搜索。
 - 三项工具默认按需开启，独立于计划与戒烟开关。无附件的会话和定时任务不加载文件工具。新文档和文本依赖搜索或读取工具。两者都关闭、上下文不足或供应商拒绝所需工具时，发送失败时保留原问题和附件，点「编辑问题」可恢复草稿。
 
+### 交付文件卡片
+
+[artifactLinks](../../cloudflare/src/chatArtifacts.ts)在回复正文末尾追加 docx、xlsx、pptx、pdf 链接，多个文件时再追加「打包下载 ZIP」。[ChatMarkdown](../../web/src/ChatMarkdown.tsx)先用 [splitReplyDelivery](../../web/src/chatFiles/artifacts.ts) 从末尾还原正文和交付文件，再把文件交给 [ReplyFiles](../../web/src/chatFiles/ReplyFiles.tsx)：每项显示对应格式的图标、去掉扩展名的标题和「文档 · DOCX」等类型说明；卡片主体沿用原链接点击行为，普通聊天中打开右侧预览，没有文件面板的入口按原下载地址下载；右侧按钮单独下载，多个文件时在下方显示「全部下载」。正文、普通链接或任何不完整的末尾块都保持 Markdown。旧消息在渲染时解析，不需要迁移；文件面板、摘要和「输出」列表继续用 [replyFiles](../../web/src/chatFiles/artifacts.ts) 读取同一批链接。下载按钮在桌面悬停或键盘聚焦时显示，触屏常显。普通聊天的[预览拦截](../../web/src/chatFiles/ChatFiles.tsx)只处理卡片主体，不拦截带 `download` 的下载按钮和 ZIP 链接。[回复文件测试](../../web/test/chat-reply-files.test.mjs)和[交付解析测试](../../web/test/chat-files.test.mjs)覆盖卡片、打包下载、普通链接回退和点击分工。浏览器中检查深浅主题、桌面和手机宽度、单文件与多文件、卡片打开预览、下载按钮和「全部下载」；侧聊、多云和定时任务历史沿用同一套卡片。
+
 ## 多云对话的助手信息
 
 [工作区左上角](../../web/src/App.tsx)在助手头像下方显示当前聊天性格。标签读取 [useMascotSettings](../../web/src/useMascotSettings.ts) 的 `selectedPersonality`，设置尚未读到时不显示，切换时随选择更新，保存失败时恢复原值。在 AI 聊天中点头像可打开助手对话。更换助手角色可从对话的「助手信息」或「助手配置」进入。
