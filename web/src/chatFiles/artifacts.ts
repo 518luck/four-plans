@@ -1,19 +1,26 @@
+export type FileFormat = "docx" | "xlsx" | "pptx" | "pdf";
+
 export type ChatArtifact = {
   name: string;
   original?: true;
   url: string;
-  format: "docx" | "xlsx" | "pptx" | "pdf";
+  format: FileFormat;
+};
+
+export type DeliveryFile = Omit<ChatArtifact, "format"> & {
+  format: FileFormat | "log";
 };
 
 export type ReplyDelivery = {
   body: string;
-  files: ChatArtifact[];
+  files: DeliveryFile[];
   zip?: string;
 };
 
 const artifactRoot = "/api/chat/artifacts/";
 const linkedFile =
-  /^\[([\p{L}\p{N}_.-]+\.(docx|xlsx|pptx|pdf))\]\((\/api\/chat\/artifacts\/([a-f0-9]+)\/([^)]+))\)/iu;
+  /^\[([\p{L}\p{N}_.-]+\.(docx|xlsx|pptx|pdf|log))\]\((\/api\/chat\/artifacts\/([a-f0-9]+)\/([^)]+))\)/iu;
+const spillName = /^command-output-[1-9][0-9]*\.log$/;
 const linkedZip =
   /^\[打包下载 ZIP\]\((\/api\/chat\/artifacts\/([a-f0-9]+))\)$/u;
 
@@ -25,13 +32,14 @@ export function splitReplyDelivery(content: string): ReplyDelivery {
   if (boundary < 0) return text;
   let rest = content.slice(boundary + 2);
   if (!rest || rest.includes("\n")) return text;
-  const files: ChatArtifact[] = [];
+  const files: DeliveryFile[] = [];
   let id: string | undefined;
   let zip: string | undefined;
   while (rest) {
     const link = rest.match(linkedFile);
     if (link) {
       const [, name, format, url, linkId, encoded] = link;
+      if (format.toLowerCase() === "log" && !spillName.test(name)) return text;
       if (
         encoded !== encodeURIComponent(name) ||
         url !== artifactRoot + linkId + "/" + encoded ||
@@ -43,7 +51,7 @@ export function splitReplyDelivery(content: string): ReplyDelivery {
         files.push({
           name,
           url,
-          format: format.toLowerCase() as ChatArtifact["format"],
+          format: format.toLowerCase() as DeliveryFile["format"],
         });
       rest = rest.slice(link[0].length);
       if (!rest) break;
@@ -81,7 +89,7 @@ export function replyFiles(message: {
       files.push({
         name,
         url,
-        format: format.toLowerCase() as ChatArtifact["format"],
+        format: format.toLowerCase() as FileFormat,
       });
   }
   return files;

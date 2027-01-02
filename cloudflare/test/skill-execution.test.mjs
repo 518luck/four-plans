@@ -395,7 +395,7 @@ test("run_skill 按顺序传递超过八条命令和日志，成功与失败仍�
   assert.match(replies[2], /日志无效/);
 });
 
-test("命令输出超限时保存完整输出供 inputs 读取，且不作为交付文件发布", async (t) => {
+test("命令输出超限时保存完整输出供 inputs 读取并随回复提供下载", async (t) => {
   const full = "日志行\n".repeat(700) + "末尾";
   const base64 = Buffer.from(full).toString("base64");
   const spill = { name: "command-output-2.log", base64 };
@@ -405,7 +405,7 @@ test("命令输出超限时保存完整输出供 inputs 读取，且不作为交
       args: {
         files: [{ name: "command-output-1.log", content: "print('build')" }],
         commands: [["python3", "command-output-1.log"]],
-        outputs: [],
+        outputs: ["报告.txt"],
       },
     },
     {
@@ -431,7 +431,7 @@ test("命令输出超限时保存完整输出供 inputs 读取，且不作为交
               " 字节；完整输出已保存为 command-output-2.log，可在后续 run_skill 中用 inputs 读取]",
           ],
           spills: [spill],
-          files: [],
+          files: [Buffer.from("交付内容").toString("base64")],
         });
       return Response.json({ log: ["已读取完整输出"], spills: [], files: [] });
     },
@@ -450,8 +450,27 @@ test("命令输出超限时保存完整输出供 inputs 读取，且不作为交
   });
   assert.match(requests[1].messages.at(-1).content, /输出已截断/);
   assert.match(requests[1].messages.at(-1).content, /inputs 读取/);
+  assert.match(
+    requests[1].messages.at(-1).content,
+    /完整输出将随本条回复提供下载：command-output-2\.log/,
+  );
+  assert.match(requests[1].messages.at(-1).content, /打包下载 ZIP/);
   assert.match(requests[2].messages.at(-1).content, /已读取完整输出/);
-  assert.doesNotMatch(assistantMessage.content, /artifacts/);
+  const base = "/api/chat/artifacts/" + assistantMessage.id;
+  const reportUrl = base + "/" + encodeURIComponent("报告.txt");
+  const logUrl = base + "/" + encodeURIComponent(spill.name);
+  assert.ok(
+    assistantMessage.content.endsWith(
+      "\n\n[报告.txt](" +
+        reportUrl +
+        ") · [command-output-2.log](" +
+        logUrl +
+        ") · [打包下载 ZIP](" +
+        base +
+        ")",
+    ),
+    assistantMessage.content,
+  );
   const stored = await f.db
     .prepare(
       "SELECT name,byte_size AS bytes,object_key AS key FROM ai_chat_spills WHERE message_id=?",
@@ -467,10 +486,31 @@ test("命令输出超限时保存完整输出供 inputs 读取，且不作为交
     await (await bucket.get(stored.results[0].key)).text(),
     full,
   );
+  const reportFile = await f.send("GET", reportUrl);
+  assert.match(reportFile.headers.get("Content-Disposition"), /attachment/);
+  assert.equal(await reportFile.text(), "交付内容");
+  const logFile = await f.send("GET", logUrl);
+  assert.match(logFile.headers.get("Content-Disposition"), /attachment/);
+  assert.equal(await logFile.text(), full);
+  assert.equal((await f.mf.dispatchFetch(origin + logUrl)).status, 401);
+  assert.equal((await f.send("GET", base + "/missing.log")).status, 404);
+  const zip = await f.send("GET", base);
+  assert.equal(zip.headers.get("Content-Type"), "application/zip");
+  const entries = unzipSync(new Uint8Array(await zip.arrayBuffer()));
+  assert.equal(new TextDecoder().decode(entries["报告.txt"]), "交付内容");
+  assert.equal(new TextDecoder().decode(entries[spill.name]), full);
   const overview = await (
     await f.send("GET", "/api/chat/sessions/" + session.id + "/overview")
   ).json();
-  assert.deepEqual(overview.outputs, []);
+  assert.deepEqual(
+    overview.outputs.map((output) => output.name).sort(),
+    ["报告.txt", spill.name].sort(),
+  );
+  assert.ok(
+    overview.outputs.every(
+      (output) => output.messageId === assistantMessage.id,
+    ),
+  );
   steps[requests.length] = {
     name: "run_skill",
     args: {
@@ -498,6 +538,7 @@ test("命令输出超限时保存完整输出供 inputs 读取，且不作为交
     await f.db.prepare("SELECT count(*) FROM ai_chat_spills").first("count(*)"),
     0,
   );
+  assert.equal((await f.send("GET", logUrl)).status, 404);
 });
 
 test("失败命令返回的完整输出仍保存，后续 inputs 可读", async (t) => {
@@ -541,9 +582,22 @@ test("失败命令返回的完整输出仍保存，后续 inputs 可读", async 
     requests[1].messages.at(-1).content,
     /完整输出已保存为 command-output-1\.log/,
   );
+  assert.match(
+    requests[1].messages.at(-1).content,
+    /完整输出将随本条回复提供下载：command-output-1\.log/,
+  );
   assert.match(requests[1].messages.at(-1).content, /本次沙盒已销毁/);
   assert.deepEqual(seen[1].inputs, [{ name: spill.name, base64 }]);
-  assert.doesNotMatch(assistantMessage.content, /artifacts/);
+  const base = "/api/chat/artifacts/" + assistantMessage.id;
+  const logUrl = base + "/" + encodeURIComponent(spill.name);
+  assert.ok(
+    assistantMessage.content.endsWith(
+      "\n\n[command-output-1.log](" + logUrl + ")",
+    ),
+    assistantMessage.content,
+  );
+  assert.doesNotMatch(assistantMessage.content, /打包下载 ZIP/);
+  assert.equal(await (await f.send("GET", logUrl)).text(), full);
   assert.equal(
     await f.db
       .prepare("SELECT count(*) FROM ai_chat_spills WHERE message_id=?")

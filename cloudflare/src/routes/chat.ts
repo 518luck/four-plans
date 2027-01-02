@@ -89,12 +89,22 @@ chatRoutes.get("/sessions/:id{[a-f0-9]{24}}/overview", async (c) => {
   );
   const { results: outputs } = await c.var.db
     .prepare(
-      `SELECT a.message_id AS messageId,a.name FROM ai_chat_artifacts a
- JOIN ai_chat_messages m ON m.id=a.message_id
+      `SELECT messageId,name FROM (
+ SELECT a.message_id AS messageId,a.name AS name,m.created_at AS created,m.rowid AS position
+ FROM ai_chat_artifacts a JOIN ai_chat_messages m ON m.id=a.message_id
  WHERE m.session_id=? AND m.role='assistant' AND m.id IN (SELECT value FROM json_each(?))
- ORDER BY m.created_at,m.rowid,a.name`,
+ UNION
+ SELECT s.message_id,s.name,m.created_at,m.rowid
+ FROM ai_chat_spills s JOIN ai_chat_messages m ON m.id=s.message_id
+ WHERE m.session_id=? AND m.role='assistant' AND m.id IN (SELECT value FROM json_each(?))
+ ) ORDER BY created,position,name`,
     )
-    .bind(session, JSON.stringify(runs.map((r) => r.id)))
+    .bind(
+      session,
+      JSON.stringify(runs.map((r) => r.id)),
+      session,
+      JSON.stringify(runs.map((r) => r.id)),
+    )
     .all();
   return c.json({
     turnIds: runs.map((r) => r.id),

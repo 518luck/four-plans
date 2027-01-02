@@ -118,6 +118,33 @@ test("只把完整的末尾交付块换成卡片，正文、普通链接和其�
   }
 });
 
+test("完整输出链接参与卡片解析，但不进入可预览文件页签", () => {
+  const log = "command-output-1.log";
+  const content =
+    "完成。\n\n" +
+    link("报告.docx") +
+    " · " +
+    link(log) +
+    " · [打包下载 ZIP](" +
+    base +
+    ")";
+  const delivery = splitReplyDelivery(content);
+  assert.deepEqual(
+    delivery.files.map((file) => [file.name, file.format]),
+    [
+      ["报告.docx", "docx"],
+      [log, "log"],
+    ],
+  );
+  assert.equal(delivery.zip, base);
+  assert.deepEqual(
+    replyFiles({ id, role: "assistant", content }).map((file) => file.name),
+    ["报告.docx"],
+  );
+  const other = "完成。\n\n" + link("notes.log");
+  assert.deepEqual(splitReplyDelivery(other), { body: other, files: [] });
+});
+
 test("文件预览的加载和失败状态在内容区居中并复用四格加载提示", () => {
   const loadingHtml = renderToStaticMarkup(loading);
   assert.match(loadingHtml, /class="page-loading" role="status"/);

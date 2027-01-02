@@ -12,13 +12,15 @@ import { HttpError } from "./domain";
 export type Artifact = { name: string; data: Uint8Array };
 
 export function artifactLinks(id: string, files: Artifact[]) {
-  if (!files.length) return "";
+  // Spills travel with the deliverables; a name in both keeps its first link.
+  const unique = [...new Map(files.map((file) => [file.name, file])).values()];
+  if (!unique.length) return "";
   const base = "/api/chat/artifacts/" + id;
-  const links = files.map(
+  const links = unique.map(
     ({ name }) =>
       "[" + name + "](" + base + "/" + encodeURIComponent(name) + ")",
   );
-  if (files.length > 1) links.push("[打包下载 ZIP](" + base + ")");
+  if (unique.length > 1) links.push("[打包下载 ZIP](" + base + ")");
   return "\n\n" + links.join(" · ");
 }
 
@@ -84,26 +86,44 @@ export async function downloadArtifact(
     )
     .bind(id, name ?? null, name ?? null)
     .all<FileRef & { name: string; data: number[] }>();
-  if (!results.length)
+  const spillQuery = `FROM ai_chat_spills sp
+    JOIN ai_chat_messages m ON m.id=sp.message_id
+    JOIN ai_chat_sessions s ON s.id=m.session_id
+    WHERE s.user_id=1 AND m.role='assistant' AND sp.message_id=?`;
+  if (name) {
+    if (results.length)
+      return fileResponse(await artifactBytes(bucket, results[0]), name);
+    const spill = await db
+      .prepare(`SELECT sp.object_key ${spillQuery} AND sp.name=?`)
+      .bind(id, name)
+      .first<{ object_key: string }>();
+    if (!spill)
+      throw new HttpError(404, "文件不存在或会话已删除", "not_found");
+    return fileResponse(await fileBytes(bucket, spill.object_key), name);
+  }
+  const spills = await db
+    .prepare(`SELECT sp.name,sp.object_key ${spillQuery} ORDER BY sp.name`)
+    .bind(id)
+    .all<{ name: string; object_key: string }>();
+  if (!results.length && !spills.results.length)
     throw new HttpError(404, "文件不存在或会话已删除", "not_found");
-  const bytes = name
-    ? await artifactBytes(bucket, results[0])
-    : zipSync(
-        Object.fromEntries(
-          await Promise.all(
-            results.map(
-              async (f) => [f.name, await artifactBytes(bucket, f)] as const,
-            ),
-          ),
-        ),
-        { level: 0 },
-      );
+  const names = new Set(results.map((row) => row.name));
+  const entries: [string, Uint8Array][] = [];
+  for (const row of results)
+    entries.push([row.name, await artifactBytes(bucket, row)]);
+  for (const row of spills.results)
+    if (!names.has(row.name))
+      entries.push([row.name, await fileBytes(bucket, row.object_key)]);
+  const bytes = zipSync(Object.fromEntries(entries), { level: 0 });
+  return fileResponse(bytes, "files.zip", true);
+}
+
+function fileResponse(bytes: Uint8Array, name: string, zip = false) {
   return new Response(bytes, {
     headers: {
-      "Content-Type": name ? "application/octet-stream" : "application/zip",
+      "Content-Type": zip ? "application/zip" : "application/octet-stream",
       "Content-Disposition":
-        "attachment; filename*=UTF-8''" +
-        encodeURIComponent(name ?? "files.zip"),
+        "attachment; filename*=UTF-8''" + encodeURIComponent(name),
       "Cache-Control": "private, no-store",
       "Content-Security-Policy": "sandbox",
     },

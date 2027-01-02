@@ -59,6 +59,11 @@
   --file-tile: light-dark(#e7f5ea, #222f22);
 }
 
+.chat-reply-file[data-format="log"] {
+  --file-color: light-dark(#5f6b7a, #a7b3c3);
+  --file-tile: light-dark(#eef1f5, #2a313b);
+}
+
 .chat-reply-file:hover,
 .chat-reply-file:focus-within {
   background: color-mix(in srgb, var(--foreground) 4%, var(--surface-muted));

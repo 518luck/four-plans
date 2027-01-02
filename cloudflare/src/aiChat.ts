@@ -815,7 +815,7 @@ export async function prepareAiChatMessage(
       // Inserting the reply last marks this request as completed in the same transaction.
       id: replyId,
       role: "assistant",
-      content: reply.text + artifactLinks(replyId, artifacts),
+      content: reply.text + artifactLinks(replyId, [...artifacts, ...spills]),
       proposal,
       thinking: replyThinking(trace?.run),
       toolCalls: replyToolCalls(trace?.run),

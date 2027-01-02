@@ -153,3 +153,70 @@ test("聊天页只在打开文件时拦截卡片主体，下载按钮和全部�
   fireEvent.click(screen.getByRole("link", { name: "全部下载" }));
   assert.deepEqual(open.mock.calls, []);
 });
+
+test("完整输出以可直接下载的卡片展示并参与全部下载", () => {
+  const log = "command-output-1.log";
+  const content =
+    "已经完成。\n\n" +
+    link("城市读书会执行单.docx") +
+    " · " +
+    link(log) +
+    " · [打包下载 ZIP](" +
+    base +
+    ")";
+  const doc = parse(
+    renderToStaticMarkup(
+      createElement(ChatMarkdown, { prose: true, text: content }),
+    ),
+  );
+  const cards = [...doc.querySelectorAll(".chat-reply-file")];
+  assert.deepEqual(
+    cards.map((card) => card.getAttribute("data-format")),
+    ["docx", "log"],
+  );
+  const card = cards[1];
+  assert.equal(
+    card.querySelector(".chat-reply-file-name").textContent,
+    "command-output-1",
+  );
+  assert.equal(
+    card.querySelector(".chat-reply-file-meta").textContent,
+    "完整输出 · LOG",
+  );
+  const open = card.querySelector(".chat-reply-file-open");
+  assert.equal(open.getAttribute("href"), url(log));
+  assert.equal(open.getAttribute("download"), log);
+  assert.equal(open.getAttribute("aria-label"), "下载 " + log);
+  assert.equal(card.querySelector(".chat-reply-file-download"), null);
+  assert.equal(doc.querySelector(".chat-reply-files-zip").getAttribute("href"), base);
+
+  const only = parse(
+    renderToStaticMarkup(
+      createElement(ChatMarkdown, { prose: true, text: "只有日志。\n\n" + link(log) }),
+    ),
+  );
+  assert.equal(only.querySelectorAll(".chat-reply-file").length, 1);
+  assert.equal(only.querySelector(".chat-reply-files-zip"), null);
+});
+
+test("完整输出卡片点击直接下载，不打开文件预览", () => {
+  const open = vi.fn();
+  const log = "command-output-1.log";
+  const content = "已经完成。\n\n" + link(log);
+  function Harness() {
+    const messages = useMemo(() => [{ id, role: "assistant", content }], []);
+    const files = useChatFiles({ open }, "session", messages, () => {});
+    return createElement(
+      "div",
+      { onClick: files.onClick },
+      createElement(ChatMarkdown, { prose: true, text: content }),
+    );
+  }
+  render(createElement(Harness));
+  const card = screen.getByRole("link", {
+    name: "下载 command-output-1.log",
+  });
+  assert.equal(card.hasAttribute("download"), true);
+  assert.equal(fireEvent.click(card), true);
+  assert.deepEqual(open.mock.calls, []);
+});
