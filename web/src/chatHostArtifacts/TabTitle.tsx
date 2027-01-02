@@ -1,6 +1,7 @@
 import { useSyncExternalStore } from "react";
 import { Ellipsis, Palette, Presentation, Table2 } from "lucide-react";
 import type { ChatDock } from "../chatDock/dock";
+import { DockTabLabel } from "../chatDock/TabLabel";
 import type { TabProps } from "../chatPlugins/host";
 import {
   CHAT_HOST_ARTIFACT_DEFAULT_TITLES,
@@ -63,32 +64,35 @@ export function HostArtifactTabTitle({
     (artifact) => artifact.artifactId === tab.contentId,
   );
   const type = match?.type ?? (tab.kind as ChatHostArtifactType);
+  const title = match ? artifactLabel(match, artifacts) : tab.title;
   return (
-    <>
-      <HostArtifactIcon
-        type={type}
-        className={"size-4 shrink-0 " + color[type]}
-      />
-      <span className="truncate">
-        {match ? artifactLabel(match, artifacts) : tab.title}
-      </span>
-      <button
-        type="button"
-        aria-label="作品标签菜单"
-        className="doc-tab-menu"
-        onPointerDown={(event) => event.stopPropagation()}
-        onClick={(event) => {
-          event.stopPropagation();
-          event.currentTarget.dispatchEvent(
-            new MouseEvent("contextmenu", {
-              bubbles: true,
-              cancelable: true,
-            }),
-          );
-        }}
-      >
-        <Ellipsis size={16} />
-      </button>
-    </>
+    <DockTabLabel
+      title={title}
+      icon={
+        <HostArtifactIcon
+          type={type}
+          className={"size-4 shrink-0 " + color[type]}
+        />
+      }
+      menu={
+        <button
+          type="button"
+          aria-label="作品标签菜单"
+          className="doc-tab-menu"
+          onPointerDown={(event) => event.stopPropagation()}
+          onClick={(event) => {
+            event.stopPropagation();
+            event.currentTarget.dispatchEvent(
+              new MouseEvent("contextmenu", {
+                bubbles: true,
+                cancelable: true,
+              }),
+            );
+          }}
+        >
+          <Ellipsis size={16} />
+        </button>
+      }
+    />
   );
 }

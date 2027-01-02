@@ -14,6 +14,7 @@ import {
   creationTileClass,
   HostArtifactLibrary,
 } from "../chatHostArtifacts/plugin";
+import { DockTabLabel } from "../chatDock/TabLabel";
 import { SessionOutputs } from "./Outputs";
 
 const Document = lazy(() => import("./Document"));
@@ -47,28 +48,32 @@ export function DocTabTitle({
     dock.docIndex.getSnapshot,
   );
   const match = docs.find((d) => d.id === tab.contentId);
+  const title = match ? match.title || "未命名" : tab.title;
   return (
-    <>
-      <File className="size-4 shrink-0 text-blue-400" />
-      <span className="truncate">
-        {match ? match.title || "未命名" : tab.title}
-      </span>
-      <button
-        type="button"
-        aria-label="文档标签菜单"
-        className="doc-tab-menu"
-        onPointerDown={(event) => event.stopPropagation()}
-        onClick={(event) => {
-          event.stopPropagation();
-          // Open DockKit's tab context menu from touch screens too.
-          event.currentTarget.dispatchEvent(
-            new MouseEvent("contextmenu", { bubbles: true, cancelable: true }),
-          );
-        }}
-      >
-        <Ellipsis size={16} />
-      </button>
-    </>
+    <DockTabLabel
+      title={title}
+      icon={<File className="size-4 shrink-0 text-blue-400" />}
+      menu={
+        <button
+          type="button"
+          aria-label="文档标签菜单"
+          className="doc-tab-menu"
+          onPointerDown={(event) => event.stopPropagation()}
+          onClick={(event) => {
+            event.stopPropagation();
+            // Open DockKit's tab context menu from touch screens too.
+            event.currentTarget.dispatchEvent(
+              new MouseEvent("contextmenu", {
+                bubbles: true,
+                cancelable: true,
+              }),
+            );
+          }}
+        >
+          <Ellipsis size={16} />
+        </button>
+      }
+    />
   );
 }
 

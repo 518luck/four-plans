@@ -13,6 +13,7 @@ import { DocTabTitle } from "../chatDocs/plugin";
 import { HostArtifactTabTitle } from "../chatHostArtifacts/TabTitle";
 import { isChatHostArtifactType } from "../../../shared/chatHostArtifacts";
 import { keepsTabMounted, type ChatDock } from "./dock";
+import { DockTabLabel } from "./TabLabel";
 import type { ReactNode } from "react";
 import "./dock.css";
 const labels: DockLabels = {
@@ -112,7 +113,7 @@ export default function Panel({
           ) : isChatHostArtifactType(tab.kind) ? (
             <HostArtifactTabTitle tab={tab} dock={dock} />
           ) : (
-            tab.title
+            <DockTabLabel title={tab.title} />
           )
         }
         keepMounted={(tab) => keepsTabMounted(tab, editing)}

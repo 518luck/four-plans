@@ -407,12 +407,31 @@
   padding: 6px calc(var(--workspace-gutter) + var(--toolbar-space, 0px)) 6px 4px;
   border-bottom: 1px solid var(--border);
 }
+/* Fixed width keeps a tab from resizing when its title changes; the title is
+   truncated and shown in full by the tooltip in TabLabel.tsx. 130px keeps two
+   tabs and the strip controls visible in a half-width desktop dock. */
 .chat-dock [data-dockkit-tab] {
+  flex: 0 0 130px;
+  width: 130px;
   height: 32px;
   padding-left: 6px;
   padding-right: 28px;
   border-radius: 8px;
   font-size: 14px;
+}
+.dock-tab-hit {
+  display: flex;
+  flex: 1 1 auto;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  overflow: hidden;
+}
+.dock-tab-hit-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .chat-dock [data-dockkit-tab][aria-selected] [data-dockkit-tab-title] {
   mask-image: none;

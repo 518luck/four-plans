@@ -3,6 +3,9 @@ import { createElement } from "react";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { test, vi } from "vitest";
 import AiChatPage from "../src/AiChatPage.tsx";
+import { createDock } from "../src/chatDock/dock.ts";
+import Panel from "../src/chatDock/Panel.tsx";
+import { DockTabLabel } from "../src/chatDock/TabLabel.tsx";
 
 function mountChat(t, { messages = [], reducedMotion = false } = {}) {
   vi.stubGlobal("matchMedia", (query) => ({
@@ -133,4 +136,81 @@ test("减少动态效果时收起面板直接恢复顶栏", async (t) => {
   assert.equal(document.querySelector(".chat-dock"), null);
   assert.ok(screen.getByRole("tablist", { name: "会话视图" }));
   assert.equal(screen.getByRole("button", { name: "会话文档" }), toggle);
+});
+
+test("标签标题在悬停提示中显示完整内容", async (t) => {
+  const title = "城市读书会活动执行单.docx";
+  render(createElement(DockTabLabel, { title }));
+  const hit = document.querySelector(".dock-tab-hit");
+  assert.ok(hit);
+  assert.equal(
+    document.querySelector(".dock-tab-hit-text")?.textContent,
+    title,
+  );
+  fireEvent.mouseEnter(hit);
+  fireEvent.mouseMove(hit);
+  await waitFor(() =>
+    assert.equal(
+      document.querySelector('[data-slot="tooltip-content"]')?.textContent,
+      title,
+    ),
+  );
+});
+
+test("面板摘要标签提示完整标题", async (t) => {
+  localStorage.clear();
+  t.onTestFinished(() => localStorage.clear());
+  const dock = createDock("test");
+  dock.summary();
+  const surface = dock.store.getSnapshot().bySession.test;
+  render(
+    createElement(Panel, {
+      dock: { ...dock, surface },
+      renderTab: () => null,
+      editing: false,
+    }),
+  );
+  const tab = await screen.findByRole("tab", { name: /摘要/ });
+  const hit = tab.querySelector(".dock-tab-hit");
+  assert.ok(hit);
+  assert.equal(tab.querySelector(".dock-tab-hit-text")?.textContent, "摘要");
+  fireEvent.focus(hit);
+  await waitFor(() =>
+    assert.equal(
+      document.querySelector('[data-slot="tooltip-content"]')?.textContent,
+      "摘要",
+    ),
+  );
+});
+
+test("文档标签保留图标和菜单，并提示完整标题", async (t) => {
+  const title = "城市读书会活动执行单";
+  localStorage.clear();
+  t.onTestFinished(() => localStorage.clear());
+  const dock = createDock("test-doc");
+  dock.openDoc({
+    id: "d".repeat(24),
+    title,
+    revision: 1,
+    updatedAt: "2027-01-01T00:00:00.000Z",
+  });
+  const surface = dock.store.getSnapshot().bySession["test-doc"];
+  render(
+    createElement(Panel, {
+      dock: { ...dock, surface },
+      renderTab: () => null,
+      editing: false,
+    }),
+  );
+  const tab = await screen.findByRole("tab", { name: new RegExp(title) });
+  assert.ok(tab.querySelector(".dock-tab-hit svg"));
+  assert.ok(tab.querySelector('button[aria-label="文档标签菜单"]'));
+  const hit = tab.querySelector(".dock-tab-hit");
+  fireEvent.focus(hit);
+  await waitFor(() =>
+    assert.equal(
+      document.querySelector('[data-slot="tooltip-content"]')?.textContent,
+      title,
+    ),
+  );
 });
