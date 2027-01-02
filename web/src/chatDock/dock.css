@@ -436,3 +436,34 @@
 .doc-tab-menu:hover {
   background: var(--surface-muted);
 }
+
+/*
+ * DockKit renders its own close item with its private menu-item style and
+ * portals the menu to <body>, while our extra items are plain buttons that
+ * inherit the page's 16px body font there. Match the kit's row geometry so all
+ * items read as one menu.
+ */
+.dock-tab-menu-item {
+  padding: 4px 7px;
+  color: var(--dsw-alias-label-primary);
+  font-size: calc(var(--dsh-content-font-size-secondary, 13px) - 1px);
+  text-align: left;
+  background: transparent;
+  border: none;
+  border-radius: var(--dsw-radius-md);
+  cursor: pointer;
+}
+
+.dock-tab-menu-item:hover:not(:disabled),
+.dock-tab-menu-item:focus-visible {
+  background: var(--dsw-alias-interactive-bg-hover);
+}
+
+.dock-tab-menu-item:focus-visible {
+  outline: none;
+}
+
+.dock-tab-menu-item:disabled {
+  opacity: 0.4;
+  cursor: default;
+}

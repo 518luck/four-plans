@@ -109,7 +109,9 @@ export default function Panel({
         renderTabMenuItems={(tab, dismiss) => (
           <>
             <button
+              type="button"
               role="menuitem"
+              className="dock-tab-menu-item"
               disabled={editing}
               onClick={() => {
                 dismiss();
@@ -119,7 +121,9 @@ export default function Panel({
               移到浮窗
             </button>
             <button
+              type="button"
               role="menuitem"
+              className="dock-tab-menu-item"
               onClick={() => {
                 dismiss();
                 dock.undo();
@@ -129,7 +133,9 @@ export default function Panel({
               撤销布局
             </button>
             <button
+              type="button"
               role="menuitem"
+              className="dock-tab-menu-item"
               onClick={() => {
                 dismiss();
                 dock.redo();
