@@ -5,7 +5,6 @@ import {
   AlignRight,
   Bold,
   Italic,
-  PencilLine,
   Redo2,
   Underline,
   Undo2,
@@ -46,9 +45,7 @@ function FormatMenu({
 }
 
 export default function EditorBar({
-  readOnly,
   editing,
-  edit,
   cancel,
   save,
   bytes,
@@ -93,84 +90,76 @@ export default function EditorBar({
     { label: "居中", Icon: AlignCenter, run: () => align("center") },
     { label: "右对齐", Icon: AlignRight, run: () => align("right") },
   ];
+  if (!editing) return null;
   return (
     <div className="chat-file-tools flex-wrap">
-      {editing ? (
-        <>
-          <Button size="sm" onClick={() => save(bytes)}>
-            保存
+      <Button size="sm" onClick={() => save(bytes)}>
+        保存
+      </Button>
+      <Button size="sm" variant="outline" onClick={cancel}>
+        取消
+      </Button>
+      <span className="ml-2 text-xs text-muted-foreground">
+        保存将替换原文件
+      </span>
+      <div className="chat-file-list">
+        <FormatMenu
+          label="字体"
+          options={[
+            "微软雅黑",
+            "宋体",
+            "黑体",
+            "楷体",
+            "Arial",
+            "Calibri",
+            "Times New Roman",
+          ]}
+          apply={setFont}
+        />
+        <FormatMenu
+          label="字号"
+          options={[
+            "9",
+            "10",
+            "10.5",
+            "11",
+            "12",
+            "14",
+            "16",
+            "18",
+            "20",
+            "22",
+            "24",
+            "28",
+            "32",
+            "36",
+            "48",
+          ]}
+          apply={(size) => setSize(Number(size))}
+        />
+        {actions.map(({ label, Icon, run, disabled, pressed }) => (
+          <Button
+            key={label}
+            size="icon-sm"
+            variant="ghost"
+            aria-label={label}
+            title={label}
+            aria-pressed={pressed}
+            disabled={disabled}
+            onMouseDown={(event) => event.preventDefault()}
+            onClick={run}
+          >
+            <Icon />
           </Button>
-          <Button size="sm" variant="outline" onClick={cancel}>
-            取消
-          </Button>
-          <span className="ml-2 text-xs text-muted-foreground">
-            保存将替换原文件
-          </span>
-          <div className="chat-file-list">
-            <FormatMenu
-              label="字体"
-              options={[
-                "微软雅黑",
-                "宋体",
-                "黑体",
-                "楷体",
-                "Arial",
-                "Calibri",
-                "Times New Roman",
-              ]}
-              apply={setFont}
-            />
-            <FormatMenu
-              label="字号"
-              options={[
-                "9",
-                "10",
-                "10.5",
-                "11",
-                "12",
-                "14",
-                "16",
-                "18",
-                "20",
-                "22",
-                "24",
-                "28",
-                "32",
-                "36",
-                "48",
-              ]}
-              apply={(size) => setSize(Number(size))}
-            />
-            {actions.map(({ label, Icon, run, disabled, pressed }) => (
-              <Button
-                key={label}
-                size="icon-sm"
-                variant="ghost"
-                aria-label={label}
-                title={label}
-                aria-pressed={pressed}
-                disabled={disabled}
-                onMouseDown={(event) => event.preventDefault()}
-                onClick={run}
-              >
-                <Icon />
-              </Button>
-            ))}
-            {setNumberFormat && (
-              <FormatMenu
-                label="数字格式"
-                options={["常规", "数字", "人民币", "百分比", "日期"]}
-                apply={setNumberFormat}
-              />
-            )}
-          </div>
-        </>
-      ) : (
-        <Button size="sm" variant="outline" disabled={readOnly} onClick={edit}>
-          <PencilLine />
-          编辑
-        </Button>
-      )}
+        ))}
+        {setNumberFormat && (
+          <FormatMenu
+            label="数字格式"
+            options={["常规", "数字", "人民币", "百分比", "日期"]}
+            apply={setNumberFormat}
+          />
+        )}
+      </div>
     </div>
   );
 }

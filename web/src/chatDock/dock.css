@@ -113,18 +113,27 @@
   );
   margin-inline-start: 5px;
 }
+.chat-dock-tab-actions {
+  display: flex;
+  align-items: center;
+  flex: none;
+  gap: 4px;
+}
+.chat-dock-tab-actions:not(:has(button, a)) {
+  display: none;
+}
 .ai-chat:has(.chat-dock[data-open="true"])
   > .ai-chat-topbar
   > .ai-chat-toolbar {
   /* 对话/轨迹标签隐藏时，工具栏仍停在顶栏右侧。 */
   margin-inline-start: auto;
 }
-.chat-dock-actions button,
+.chat-dock-actions > button,
 .chat-summary button {
   border-radius: 6px;
   cursor: pointer;
 }
-.chat-dock-actions button {
+.chat-dock-actions > button {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -133,7 +142,7 @@
   padding: 0;
   color: var(--muted);
 }
-.chat-dock-actions svg {
+.chat-dock-actions > button svg {
   width: 17px;
   height: 17px;
   flex: none;
@@ -143,7 +152,7 @@
   height: 15px;
   flex: none;
 }
-.chat-dock-actions button:hover,
+.chat-dock-actions > button:hover,
 .chat-summary button:hover {
   background: var(--surface-muted);
   color: var(--foreground);

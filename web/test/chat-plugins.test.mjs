@@ -1148,12 +1148,16 @@ test("卸载文件插件不会卸载右栏、摘要或侧聊标签", async (t) =
   assert.equal(basePanels.length, 2);
   const base = ctx.slots.entries("chat.tab");
   assert.equal(base.length, 2);
+  const baseActions = ctx.slots.entries("chat.tab.actions");
+  assert.equal(baseActions.length, 0);
   const files = ctx.plugin(filePlugin);
   await files;
   assert.equal(ctx.slots.entries("chat.tab").length, 3);
+  assert.equal(ctx.slots.entries("chat.tab.actions").length, 1);
   await files.dispose();
   assert.deepEqual(ctx.slots.entries("chat.panels"), basePanels);
   assert.deepEqual(ctx.slots.entries("chat.tab"), base);
+  assert.deepEqual(ctx.slots.entries("chat.tab.actions"), baseActions);
 });
 
 test("摘要列出会话文档", async (t) => {

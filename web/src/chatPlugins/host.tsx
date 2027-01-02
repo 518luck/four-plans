@@ -31,7 +31,7 @@ export interface ChatSlotProps {
   trajectory?: boolean;
   files: Pick<
     ReturnType<typeof useChatFiles>,
-    "renderFile" | "editing" | "show"
+    "renderFile" | "renderActions" | "editing" | "show"
   >;
 }
 
@@ -46,6 +46,7 @@ declare module "@deepseek-ai/dsh-client-ui-slots/client" {
     "chat.toolbar": ChatSlot;
     "chat.panels": ChatSlot;
     "chat.tab": ChatSlot & { owner: TabProps };
+    "chat.tab.actions": ChatSlot & { owner: TabProps };
     "chat.summary": ChatSlot;
   }
   interface SlotScopeTargetMap {

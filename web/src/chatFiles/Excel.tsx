@@ -21,7 +21,7 @@ const formats: Record<string, string> = {
 };
 
 export default function Excel(props: ViewerProps) {
-  const { data, name, editing } = props;
+  const { data, name, editing, readOnly, onEditableChange } = props;
   const editor = useXlsxViewerController({
     file: data,
     fileName: name,
@@ -44,6 +44,11 @@ export default function Excel(props: ViewerProps) {
       ...errorFields(editor.error, [name]),
     });
   }, [editor.error, name]);
+  const canEdit = !!sheet && !readOnly && !editor.error;
+  useEffect(() => {
+    onEditableChange?.(canEdit);
+    return () => onEditableChange?.(false);
+  }, [canEdit, onEditableChange]);
   const id = address && sheet?.cellStyleIds?.[address];
   const font = typeof id === "number" ? sheet?.styleById[id]?.font : undefined;
   function style(patch: XlsxCellStyleInput) {

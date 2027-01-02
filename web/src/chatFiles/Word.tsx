@@ -12,7 +12,7 @@ import { ViewerFailure, type ViewerProps } from "./Viewer";
 setWasmSource(new URL(wasm, location.href).href);
 
 export default function Word(props: ViewerProps) {
-  const { data, name, editing } = props;
+  const { data, name, editing, readOnly, onEditableChange } = props;
   const editor = useDocxEditor({ useWorker: true });
   const [ready, setReady] = useState(false);
   const [failed, setFailed] = useState(false);
@@ -50,6 +50,17 @@ export default function Word(props: ViewerProps) {
       ...errorFields(editor.importError, [name]),
     });
   }, [editor.importError, name]);
+  const canEdit =
+    !readOnly &&
+    ready &&
+    !editor.isImporting &&
+    !editor.viewOnlyReason &&
+    !failed &&
+    !editor.importError;
+  useEffect(() => {
+    onEditableChange?.(canEdit);
+    return () => onEditableChange?.(false);
+  }, [canEdit, onEditableChange]);
   if (failed || editor.importError)
     return <ViewerFailure cancel={editing ? props.cancel : undefined} />;
   return (

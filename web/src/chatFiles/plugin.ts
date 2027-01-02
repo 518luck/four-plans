@@ -19,5 +19,10 @@ export const filePlugin = {
           ? files.renderFile({ useResource, saveArtifact }, tab)
           : null,
     );
+    ctx.slots.register(
+      { name: "chat.tab.actions", id: "files", order: 30 },
+      ({ tab, files }: TabProps) =>
+        tab.kind === "artifact" ? files.renderActions(tab) : null,
+    );
   },
 };

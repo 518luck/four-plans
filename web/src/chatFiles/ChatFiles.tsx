@@ -1,7 +1,14 @@
 import { errorFields, logger } from "../../../shared/logger.ts";
-import { lazy, useMemo, useState, useEffect, type MouseEvent } from "react";
-import { Download } from "lucide-react";
-import { buttonVariants } from "@/components/ui/button";
+import {
+  lazy,
+  useCallback,
+  useEffect,
+  useMemo,
+  useState,
+  type MouseEvent,
+} from "react";
+import { Download, PencilLine } from "lucide-react";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { toast } from "@/components/ui/toast";
 import { ApiError } from "../api";
 import { artifactAddress, type FileResources } from "./resources";
@@ -38,7 +45,19 @@ export function useChatFiles(
   );
   const [editor, setEditor] = useState("");
   useEffect(() => setEditor(""), [sessionId]);
+  const [editableTabs, setEditableTabs] = useState<Record<string, boolean>>({});
+  useEffect(() => setEditableTabs({}), [sessionId]);
+  const markEditable = useCallback((tabId: string, editable: boolean) => {
+    setEditableTabs((current) =>
+      current[tabId] === editable
+        ? current
+        : { ...current, [tabId]: editable },
+    );
+  }, []);
   const editing = !!editor;
+  const fileFor = (tab: TabRecord) =>
+    artifacts.find((file) => file.url === tab.contentId) ??
+    originals.find((file) => file.url === tab.contentId);
   const show = (file: ChatArtifact) => {
     if (!editing) dock.open("artifact", file.name, file.url);
   };
@@ -60,39 +79,85 @@ export function useChatFiles(
     show(file);
   }
   function renderFile(resources: FileResources, tab: TabRecord) {
-    const active =
-      artifacts.find((file) => file.url === tab.contentId) ??
-      originals.find((file) => file.url === tab.contentId);
+    const active = fileFor(tab);
     if (!active) return <p className="p-3">当前会话中找不到这个文件</p>;
     return (
       <div className="chat-files" aria-label="会话文件">
         <FileContent
           {...resources}
+          tabId={tab.id}
           artifact={active}
           locked={!!active.original || (editing && editor !== tab.id)}
           editing={editor === tab.id}
           setEditing={(value) => setEditor(value ? tab.id : "")}
+          onEditableChange={markEditable}
           onUnauthorized={onUnauthorized}
         />
       </div>
     );
   }
-  return { onClick, renderFile, editing, show };
+  function renderActions(tab: TabRecord) {
+    if (editing) return null;
+    const active = fileFor(tab);
+    if (!active) return null;
+    return (
+      <FileActions
+        artifact={active}
+        canEdit={editableTabs[tab.id] === true}
+        edit={() => setEditor(tab.id)}
+      />
+    );
+  }
+  return { onClick, renderFile, renderActions, editing, show };
+}
+
+function FileActions({
+  artifact,
+  canEdit,
+  edit,
+}: {
+  artifact: ChatArtifact;
+  canEdit: boolean;
+  edit: () => void;
+}) {
+  return (
+    <>
+      {canEdit && (
+        <Button size="sm" variant="outline" onClick={edit}>
+          <PencilLine />
+          编辑
+        </Button>
+      )}
+      <a
+        className={buttonVariants({ variant: "ghost", size: "icon-sm" })}
+        href={artifact.url}
+        download={artifact.name}
+        title="下载文件"
+        aria-label="下载文件"
+      >
+        <Download />
+      </a>
+    </>
+  );
 }
 
 function FileContent({
   useResource,
   saveArtifact,
+  tabId,
   artifact,
   editing,
   locked,
   setEditing,
+  onEditableChange,
   onUnauthorized,
 }: FileResources & {
+  tabId: string;
   artifact: ChatArtifact;
   editing: boolean;
   locked: boolean;
   setEditing: (editing: boolean) => void;
+  onEditableChange: (tabId: string, editable: boolean) => void;
   onUnauthorized: () => void;
 }) {
   const [version, reset] = useState(0);
@@ -101,6 +166,10 @@ function FileContent({
   const Viewer = viewers[artifact.format];
   const { url, name } = artifact;
   const address = artifactAddress(url);
+  const handleEditableChange = useCallback(
+    (editable: boolean) => onEditableChange(tabId, editable),
+    [onEditableChange, tabId],
+  );
   const { value: data, failure } = useResource<"chat-artifact">(address);
   useEffect(() => {
     if (failure?.cause instanceof ApiError && failure.cause.status === 401)
@@ -139,23 +208,6 @@ function FileContent({
   }
   return (
     <>
-      {!editing && (
-        <div className="chat-file-actions">
-          <a
-            className={buttonVariants({
-              variant: "ghost",
-              size: "icon-sm",
-              className: "ml-auto",
-            })}
-            href={url}
-            download={name}
-            title="下载文件"
-            aria-label="下载文件"
-          >
-            <Download />
-          </a>
-        </div>
-      )}
       {message && (
         <p role="alert" className="p-3 text-sm text-destructive">
           {message}
@@ -183,6 +235,7 @@ function FileContent({
               data={data}
               editing={editing}
               readOnly={locked}
+              onEditableChange={handleEditableChange}
               edit={() => {
                 setSaved(false);
                 setEditing(true);

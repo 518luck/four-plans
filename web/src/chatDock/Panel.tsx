@@ -1,7 +1,9 @@
 import {
   DockLayout,
   dockPaneIds,
+  topRightPaneId,
   type DockLabels,
+  type TabRecord,
   type TabRenderer,
 } from "@deepseek-ai/dsh-client-ui-dockkit/client";
 import { canCloseTab } from "@deepseek-ai/dsh-client-ui-sidebar-right/src/client/stores.ts";
@@ -11,6 +13,7 @@ import { DocTabTitle } from "../chatDocs/plugin";
 import { HostArtifactTabTitle } from "../chatHostArtifacts/TabTitle";
 import { isChatHostArtifactType } from "../../../shared/chatHostArtifacts";
 import { keepsTabMounted, type ChatDock } from "./dock";
+import type { ReactNode } from "react";
 import "./dock.css";
 const labels: DockLabels = {
   emptyPane: "空面板",
@@ -48,11 +51,13 @@ const symbols = (
 export default function Panel({
   dock,
   renderTab,
+  renderActions,
   editing,
   closing = false,
 }: {
   dock: ChatDock;
   renderTab: TabRenderer;
+  renderActions?: (tab: TabRecord) => ReactNode;
   editing: boolean;
   closing?: boolean;
 }) {
@@ -60,6 +65,11 @@ export default function Panel({
   const { layout } = surface;
   const full = layout.mode === "fullscreen";
   const Icon = full ? Minimize2 : Maximize2;
+  const chromePane = layout.nodes[topRightPaneId(layout)];
+  const actionTab =
+    chromePane?.kind === "pane" && chromePane.activeTabId
+      ? layout.tabs[chromePane.activeTabId]
+      : undefined;
   return (
     <aside
       className="chat-dock"
@@ -148,6 +158,9 @@ export default function Panel({
         )}
         chrome={
           <div className="chat-dock-actions">
+            <div className="chat-dock-tab-actions" data-dock-tab-actions>
+              {actionTab && renderActions?.(actionTab)}
+            </div>
             <button
               data-dock-maximize
               aria-label={full ? "还原面板" : "放大面板"}

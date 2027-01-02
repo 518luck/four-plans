@@ -9,7 +9,7 @@ function Dock({
   summary,
   renderSlot,
   ...slotProps
-}: ChatSlotProps & PropsRenderSlots<"chat.tab">) {
+}: ChatSlotProps & PropsRenderSlots<"chat.tab" | "chat.tab.actions">) {
   const layout = overview?.dock.surface.layout;
   const expanded = !!layout?.expanded;
   const floats = layout?.floats?.length ?? 0;
@@ -23,6 +23,14 @@ function Dock({
       closing={!!overview.dockClosing}
       renderTab={(tab) =>
         renderSlot("chat.tab", {
+          tab,
+          ...slotProps,
+          overview,
+          summary,
+        })
+      }
+      renderActions={(tab) =>
+        renderSlot("chat.tab.actions", {
           tab,
           ...slotProps,
           overview,
@@ -57,7 +65,10 @@ export const dockPlugin = {
         name: "chat.panels",
         id: "dock",
         order: 10,
-        children: { "chat.tab": { kind: "list", scope: "session" } },
+        children: {
+          "chat.tab": { kind: "list", scope: "session" },
+          "chat.tab.actions": { kind: "list", scope: "session" },
+        },
       },
       Dock,
     );
