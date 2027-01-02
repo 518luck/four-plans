@@ -273,17 +273,23 @@ export function createTrajectory(
     result: ToolResult,
     isError: boolean,
     durationMs?: number,
+    error?: { name: string; code: string },
   ) {
     const call = calls.get(id);
     if (!call) return;
     call.state = isError ? "failed" : "complete";
     call.endedAt = Date.now();
     call.durationMs = durationMs;
+    if (isError && error) {
+      call.errorName = error.name;
+      call.errorCode = error.code;
+    }
     const details = result.details;
     call.text = details?.structuredOnly
       ? displayJson(details.trajectoryResult).slice(0, 16000)
       : resultText(result);
-    if (isError && !call.text) call.error = "工具调用失败";
+    if (isError && !call.text)
+      call.error = error ? `${error.name}: ${error.code}` : "工具调用失败";
     const live = details?.trajectoryResult;
     // Resolve actual input IDs at execution time. A tool may request the
     // latest same-name file without including its message ID in the call.

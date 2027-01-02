@@ -313,6 +313,8 @@ export function Inspector({
         提供方: cell.provider,
         模型: cell.model,
         错误: cell.error,
+        错误名: cell.errorName,
+        错误码: cell.errorCode,
         ...(request && !cell.requestOnly
           ? { 结果: link(cell, kinds[cell.kind]) }
           : {}),

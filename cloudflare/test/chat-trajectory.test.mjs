@@ -226,7 +226,14 @@ test("轨迹区分通过、复查相同和重复拦截，校验失败不记录�
       ["failed", undefined],
     ],
   );
-  assert.match(calls[3].text, /Validation failed/);
+  assert.match(
+    calls[3].text,
+    /invalid arguments: "invalid" is not a declared property \(additionalProperties: false\)/,
+  );
+  assert.equal(calls[3].errorName, "ToolArgsError");
+  assert.equal(calls[3].errorCode, "INVALID_ARGS");
+  assert.equal(calls[0].errorName, undefined);
+  assert.equal(calls[0].errorCode, undefined);
 });
 
 test("公开思考超过 24000 字符后仍持续推送并可完整回看", async (t) => {

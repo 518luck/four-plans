@@ -214,7 +214,10 @@ test("skill execution requires activation, rejects traversal and never publishes
     run("short"),
   ]);
   assert.match(requests[1].messages.at(-1).content, /skill/);
-  assert.match(requests[3].messages.at(-1).content, /Validation failed/);
+  assert.match(
+    requests[3].messages.at(-1).content,
+    /invalid arguments: .*"files\[0\]\.name" must match pattern .*"outputs\[0\]" must match pattern/,
+  );
   assert.doesNotMatch(assistantMessage.content, /artifacts/);
   assert.equal(
     (await f.send("GET", "/api/chat/artifacts/" + assistantMessage.id)).status,
@@ -282,7 +285,11 @@ test("run_skill 可向京东云请求公开网页截图，仍通过会话鉴权�
       },
     },
   );
-  assert.match(requests[1].messages.at(-1).content, /Validation failed/);
+  assert.match(
+    requests[1].messages.at(-1).content,
+    /^invalid arguments: "webUrl" must match pattern/,
+  );
+  assert.ok(requests[1].messages.at(-1).content.includes('"^https://"'));
   assert.deepEqual(received, [{ job }]);
   const overview = await (
     await f.send("GET", "/api/chat/sessions/" + session.id + "/overview")
@@ -362,8 +369,21 @@ test("invalid command arrays and unsafe output paths cannot reach the sandbox", 
     },
     { name: "run_skill", args: { outputs: [] } },
   ]);
-  for (const request of requests.slice(1, 4))
-    assert.match(request.messages.at(-1).content, /Validation failed/);
+  const messages = requests
+    .slice(1, 4)
+    .map((request) => request.messages.at(-1).content);
+  assert.match(
+    messages[0],
+    /invalid arguments: "commands\[0\]" must have at least 1 item/,
+  );
+  assert.match(
+    messages[1],
+    /invalid arguments: "outputs\[0\]" must match pattern/,
+  );
+  assert.match(
+    messages[2],
+    /invalid arguments: "outputs" items must be unique \(duplicate at indexes 0 and 1\)/,
+  );
   assert.match(requests[4].messages.at(-1).content, /请提供/);
   assert.doesNotMatch(assistantMessage.content, /artifacts/);
 });

@@ -32,6 +32,8 @@ export interface TraceRecord {
   };
   usage?: ChatTokenCounts & { reasoning?: number };
   error?: string;
+  errorName?: string;
+  errorCode?: string;
   thinking?: string;
   thinkingStartedAt?: number;
   thinkingDurationMs?: number;

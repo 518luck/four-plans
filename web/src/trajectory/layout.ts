@@ -224,6 +224,8 @@ export function searchable(cell: TrajectoryCellProps) {
     cell.text,
     cell.thinking,
     cell.error,
+    cell.errorName,
+    cell.errorCode,
     cell.toolName,
     cell.args,
     cell.callId,

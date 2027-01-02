@@ -2,6 +2,7 @@ import type { Context } from "@deepseek-ai/cordis";
 import type { ChatTrajectory } from "../chatTrajectory";
 import type { Agent } from "@deepseek-ai/dsh-agent";
 import { Validator } from "@cfworker/json-schema";
+import { ToolArgsError } from "@deepseek-ai/dsh-tools";
 import { createToolResultMessage, ToolCallId } from "@deepseek-ai/dsh-llm";
 import type { AgentTool, TurnMessage, ToolResult } from "./messages.ts";
 import type { AssistantMessage, ToolCall } from "./stream.ts";
@@ -11,6 +12,7 @@ import { HttpError } from "../domain.ts";
 import { logger } from "../../../shared/logger.ts";
 import { httpErrorFields } from "../http.ts";
 import { isToolConflictResultText } from "../mcpResults.ts";
+import { formatToolArgumentViolations } from "./toolArgs.ts";
 
 function callKey(name: string, args: unknown) {
   return JSON.stringify([name, args], (_, value) =>
@@ -190,7 +192,7 @@ export function installTools(
       );
   }
   for (const tool of tools) {
-    const validator = new Validator(tool.parameters);
+    const validator = new Validator(tool.parameters, "2019-09", false);
     unregister.push(
       agent.ctx.tools.register({
         name: tool.name,
@@ -213,18 +215,23 @@ export function installTools(
           const started = Date.now();
           const args = call.arguments;
           let result: ToolResult;
+          let argsError: ToolArgsError | undefined;
           const errorResult = (text: string): ToolResult => ({
             isError: true,
             content: [{ type: "text", text }],
           });
           const validation = validator.validate(args);
           if (call.argumentsError || !validation.valid) {
-            result = errorResult(
-              call.argumentsError
-                ? "Invalid arguments: 工具参数不是有效的 JSON"
-                : "Validation failed: 请检查工具参数 " +
-                    validation.errors.at(-1)?.keywordLocation,
-            );
+            const violations = call.argumentsError
+              ? ["arguments must be a valid JSON object"]
+              : formatToolArgumentViolations(
+                  tool.parameters,
+                  validation.errors,
+                );
+            if (!violations.length)
+              violations.push("arguments do not match the tool schema");
+            argsError = new ToolArgsError(violations);
+            result = errorResult(argsError.message);
           } else {
             validated.add(call.id);
             const blocked = hooks.beforeToolCall(call, batch);
@@ -270,7 +277,14 @@ export function installTools(
             }
           }
           if (result.terminate) terminated++;
-          if (result.isError && displayJsonValue(args).includes("[已隐藏]"))
+          // Validation violations contain schema paths and constraints only,
+          // never argument values, so they stay visible when another field
+          // needs redaction.
+          if (
+            !argsError &&
+            result.isError &&
+            displayJsonValue(args).includes("[已隐藏]")
+          )
             result = errorResult("工具调用失败，含敏感参数的错误详情已隐藏");
           outcomes.set(exec.callId, {
             result,
@@ -279,6 +293,7 @@ export function installTools(
           const safe = result.content.flatMap((block) =>
             block.type === "text" ? [displayToolText(block.text)] : [],
           );
+          if (argsError) throw argsError;
           if (result.isError)
             throw new Error(safe.join("\n") || "工具调用失败");
           return safe;
@@ -316,7 +331,13 @@ export function installTools(
         rejected.set(key, { step: batch, count });
         if (count >= 3) terminated++;
       }
-      trajectory?.toolEnd(call.id, result, isError, outcome?.durationMs);
+      trajectory?.toolEnd(
+        call.id,
+        result,
+        isError,
+        outcome?.durationMs,
+        event.data.error,
+      );
       messages.push({
         ...createToolResultMessage({
           callId: ToolCallId(call.id),

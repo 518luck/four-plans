@@ -130,6 +130,22 @@ test("three independent folds survive search across schema, tool names and argum
   );
   assert.equal(preview({ ...nested, text: "文".repeat(800) }).length, 513);
 });
+test("tool failure names and codes stay searchable", () => {
+  const failed = record("failed", "tool", 1000, 1200, {
+    callId: "call_failed",
+    toolName: "run_skill",
+    state: "failed",
+    errorName: "ToolArgsError",
+    errorCode: "INVALID_ARGS",
+  });
+  const { rows } = layout(
+    [{ id: "run", state: "failed", records: [failed] }],
+    [],
+    50,
+  );
+  assert.match(searchable(rows[0]), /toolargserror/);
+  assert.match(searchable(rows[0]), /invalid_args/);
+});
 test("an untraced turn has text but no fabricated timing, request or tool", () => {
   const history = withLegacy(
     [{ id: "old", records: [], turn: 7 }],

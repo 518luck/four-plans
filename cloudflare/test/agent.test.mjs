@@ -516,7 +516,10 @@ test("DSH routes malformed arguments through validation without running the tool
   const result = requests[0].messages.at(-1);
   assert.equal(result.role, "tool");
   assert.equal(result.isError, true);
-  assert.match(contentText(result.content), /Invalid arguments/);
+  assert.match(
+    contentText(result.content),
+    /^invalid arguments: arguments must be a valid JSON object$/,
+  );
   assert.doesNotMatch(JSON.stringify(result), /malformed-private-token/);
 });
 
