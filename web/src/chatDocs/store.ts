@@ -1,15 +1,8 @@
 import * as Y from "yjs";
 import { createSnapshotStore } from "@deepseek-ai/dsh-client-store";
-import {
-  getOadSchema,
-  SUGGEST_MARKS,
-} from "@open-agent-artifacts/editor/schema";
-import { prosemirrorJSONToYDoc } from "y-prosemirror";
-import { CHAT_DOC_MAX_TITLE, type ChatDoc } from "../../../shared/chatDocs";
+import type { ChatDoc } from "../../../shared/chatDocs";
 import { request, ApiError } from "../api";
-import { markdownContent, prepareMarkdown } from "./markdown";
-
-const keepInBody = new Set(["link", ...SUGGEST_MARKS]);
+import { prepareMarkdown } from "./markdown";
 
 export function snapshot(ydoc: Y.Doc) {
   const bytes = Y.encodeStateAsUpdate(ydoc);
@@ -28,33 +21,8 @@ export function decodeDoc(data: string) {
   return ydoc;
 }
 
-export function fromMessage(text: string) {
-  const body = markdownContent(text);
-  const first = body.content?.[0];
-  // Only promote a plain-text-compatible H1. Leave rich objects in the body.
-  const title =
-    /^#[ \t]+/.test(text) &&
-    first?.type === "heading" &&
-    first.content?.every(
-      (node) =>
-        node.type === "text" &&
-        !node.marks?.some((mark) => keepInBody.has(mark.type)),
-    )
-      ? first.content
-          .map((node) => node.text)
-          .join("")
-          .trim()
-      : "";
-  const useTitle = !!title && title.length <= CHAT_DOC_MAX_TITLE;
-  if (useTitle) body.content?.shift();
-  const doc = prosemirrorJSONToYDoc(getOadSchema(), body, "default");
-  if (useTitle) doc.getText("title").insert(0, title);
-  return doc;
-}
-
-export async function createDoc(url: string, text?: string) {
-  await prepareMarkdown();
-  const ydoc = text ? fromMessage(text) : new Y.Doc();
+export async function createDoc(url: string) {
+  const ydoc = new Y.Doc();
   const body = JSON.stringify(snapshot(ydoc));
   ydoc.destroy();
   return request<ChatDoc>(url, { method: "POST", body });

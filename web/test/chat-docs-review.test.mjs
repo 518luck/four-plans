@@ -14,9 +14,9 @@ import {
 import { initSync } from "@open-agent-artifacts/markdown";
 import * as Y from "yjs";
 import Review from "../src/chatDocs/Review.tsx";
-import { fromMessage } from "../src/chatDocs/store";
 import { exportFile } from "../src/chatDocs/Share";
 import { suggestChange } from "../src/chatDocs/reviewSuggestions.ts";
+import { markdownDoc } from "./chat-doc-fixture.mjs";
 
 initSync({
   module: readFileSync(
@@ -264,8 +264,8 @@ test("助手等待期间锚点随正文平移仍能回复，删除原文则丢�
   ]);
 });
 
-test("从回复导入的 Markdown 修订可以审阅，格式变化不拆散建议，导出只保留原文", async (t) => {
-  const doc = fromMessage("他{++今天**非常**++}开心。{--旧文--}");
+test("导入的 Markdown 修订可以审阅，格式变化不拆散建议，导出只保留原文", async (t) => {
+  const doc = markdownDoc("他{++今天**非常**++}开心。{--旧文--}");
   const { editor, ydoc, change } = setup(t, {
     update: Y.encodeStateAsUpdate(doc),
   });

@@ -3,7 +3,6 @@ import { lazy, useState, useSyncExternalStore } from "react";
 import {
   Ellipsis,
   File,
-  LoaderCircle,
   PanelRightClose,
   PanelRightOpen,
 } from "lucide-react";
@@ -78,13 +77,11 @@ export function DocTabTitle({
 export function CreateDocument({
   sessionId,
   dock,
-  text,
   library,
   disabled,
 }: {
   sessionId: string;
   dock: ChatDock;
-  text?: string;
   library?: TabProps["tab"]["id"];
   disabled: boolean;
 }) {
@@ -95,7 +92,7 @@ export function CreateDocument({
     fail("");
     try {
       const { createDoc } = await import("./store");
-      const doc = await createDoc(docsUrl(sessionId), text);
+      const doc = await createDoc(docsUrl(sessionId));
       dock.openDoc(doc, library);
     } catch (e) {
       fail(e instanceof ApiError ? e.message : "创建文档失败，请重试");
@@ -104,29 +101,21 @@ export function CreateDocument({
     }
   }
   return (
-    <div className={text ? "mt-2" : "min-w-0"}>
+    <div className="min-w-0">
       <Button
-        variant={text ? "secondary" : "ghost"}
-        size={text ? "sm" : "lg"}
-        className={text ? undefined : creationTileClass}
+        variant="ghost"
+        size="lg"
+        className={creationTileClass}
         disabled={disabled || busy}
         onClick={create}
       >
-        {text ? (
-          busy ? (
-            <LoaderCircle className="animate-spin" />
-          ) : (
-            <File />
-          )
-        ) : (
-          <CreationTileIcon
-            color="bg-blue-500/10 text-blue-600 dark:text-blue-400"
-            busy={busy}
-          >
-            <File />
-          </CreationTileIcon>
-        )}
-        {text ? "创建文档" : "文档"}
+        <CreationTileIcon
+          color="bg-blue-500/10 text-blue-600 dark:text-blue-400"
+          busy={busy}
+        >
+          <File />
+        </CreationTileIcon>
+        文档
       </Button>
       {error && (
         <div role="alert" className="mt-1 text-xs text-destructive">

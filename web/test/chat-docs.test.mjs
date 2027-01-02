@@ -16,14 +16,14 @@ import {
   acquire,
   createDoc,
   decodeDoc,
-  fromMessage,
   snapshot,
 } from "../src/chatDocs/store";
 import { markdownContent, toMarkdown } from "../src/chatDocs/markdown";
 import { exportContent, exportFile } from "../src/chatDocs/Share";
 import Document from "../src/chatDocs/Document";
-import { mergeDocList } from "../src/chatDocs/plugin";
+import { CreateDocument, mergeDocList } from "../src/chatDocs/plugin";
 import { createDock } from "../src/chatDock/dock";
+import { markdownDoc } from "./chat-doc-fixture.mjs";
 
 initSync({
   module: readFileSync(
@@ -43,7 +43,6 @@ const blank = {
   data: "AAA=",
   updatedAt: "2026-10-13T02:00:00Z",
 };
-const reply = "# 出发\n\n第一段。\n\n**第二段。**";
 
 test("DockKit 的加号复用当前会话的文档目录，切到文档后布局可重开", () => {
   localStorage.clear();
@@ -80,8 +79,9 @@ test("迟到的目录不能覆盖本地标题或丢掉新文档，仍会合并�
   expect(merged.some((doc) => doc.title === "旧标题")).toBe(false);
 });
 
-test("从助手回复创建后在真实编辑器显示正文和标题，保留格式，回车跳到正文", async () => {
+test("目录新建空白文档后在真实编辑器打开，标题可保存，回车跳到正文", async () => {
   let saved;
+  let created;
   vi.stubGlobal(
     "fetch",
     vi.fn(async (path, options) => {
@@ -89,12 +89,15 @@ test("从助手回复创建后在真实编辑器显示正文和标题，保留�
         saved = { ...blank, ...JSON.parse(options.body), revision: 2 };
       if (options.method === "POST") {
         expect(path).toBe(docs);
-        saved = { ...blank, ...JSON.parse(options.body) };
+        created = JSON.parse(options.body);
+        saved = { ...blank, ...created };
       }
       return Response.json(saved);
     }),
   );
-  await createDoc(docs, reply);
+  const doc = await createDoc(docs);
+  expect(created.title).toBe("");
+  expect(doc.title).toBe("");
   const dock = createDock("demo");
   const view = render(
     createElement(
@@ -104,15 +107,8 @@ test("从助手回复创建后在真实编辑器显示正文和标题，保留�
     ),
   );
   const title = await screen.findByPlaceholderText("标题");
-  expect(title.value).toBe("出发");
-  await waitFor(() =>
-    expect(view.container.querySelector(".oad-prose strong")?.textContent).toBe(
-      "第二段。",
-    ),
-  );
-  expect(view.container.querySelector(".oad-prose").textContent).toBe(
-    "第一段。第二段。",
-  );
+  expect(title.value).toBe("");
+  expect(view.container.querySelector(".oad-prose")?.textContent).toBe("");
   fireEvent.keyDown(title, { key: "Enter" });
   expect(document.activeElement.classList.contains("ProseMirror")).toBe(true);
   fireEvent.input(title, { target: { value: "向前" } });
@@ -124,7 +120,7 @@ test("从助手回复创建后在真实编辑器显示正文和标题，保留�
 });
 
 test("分页、正文和评论随 Yjs 快照重开，导出的文字不含评论", () => {
-  const doc = fromMessage(reply);
+  const doc = markdownDoc("第一段。\n\n**第二段。**", "出发");
   doc.getMap("pages").set("next", "第二页");
   doc.getMap("comments:default").set("one", { body: "内部评论" });
   prosemirrorJSONToYXmlFragment(
@@ -144,20 +140,6 @@ test("分页、正文和评论随 Yjs 快照重开，导出的文字不含评论
   expect(md).not.toContain("内部评论");
   reopened.destroy();
   doc.destroy();
-});
-
-test("从回复提取纯文本标题，空标题不能吃掉下一段正文", () => {
-  const doc = fromMessage("# **出发** ###\n\n正文");
-  expect(snapshot(doc).title).toBe("出发");
-  expect(toMarkdown(exportContent(doc))).toContain("正文");
-  doc.destroy();
-  const empty = fromMessage("# \n\n正文");
-  expect(snapshot(empty).title).toBe("");
-  expect(empty.getXmlFragment("default").toString()).toContain("正文");
-  empty.destroy();
-  const linked = fromMessage("# [计划](https://example.com)\n\n正文");
-  expect(toMarkdown(exportContent(linked))).toContain("https://example.com");
-  linked.destroy();
 });
 
 test("长标题在编辑器与快照中遵循同一上限，关闭时能保存且不截断表情", async () => {
@@ -189,7 +171,7 @@ test("历史恢复期间同文档的其他分栏只读，关闭再打开仍等�
   const gate = Promise.withResolvers();
   const started = Promise.withResolvers();
   const target = url + "-restore";
-  const old = fromMessage("# 旧标题\n\n原文");
+  const old = markdownDoc("原文", "旧标题");
   const version = { ...blank, ...snapshot(old) };
   old.destroy();
   vi.stubGlobal(
@@ -266,7 +248,7 @@ test("分栏共用写队列，收起后立即重开仍能看到保存中的修�
 test("保存冲突保留本地文字，另存为独立副本后加载服务端版本", async () => {
   let copies = 0;
   let reads = 0;
-  const remote = fromMessage("# 新版\n\n服务端正文");
+  const remote = markdownDoc("服务端正文", "新版");
   vi.stubGlobal(
     "fetch",
     vi.fn(async (path, options) => {
@@ -304,7 +286,7 @@ test("保存冲突保留本地文字，另存为独立副本后加载服务端�
 
 test("下载的 Markdown 和 HTML 内嵌文档图片，保留外链且不代取", async () => {
   const path = url + "/images/" + "a".repeat(16);
-  const doc = fromMessage(
+  const doc = markdownDoc(
     "![本地](" + path + ")\n\n![外链](https://example.org/image.jpg)",
   );
   const fetchImage = vi.fn(
@@ -323,3 +305,38 @@ test("下载的 Markdown 和 HTML 内嵌文档图片，保留外链且不代取"
   expect(fetchImage.mock.calls.map(([src]) => src)).toEqual([path, path]);
   doc.destroy();
 });
+
+test("目录的文档入口新建空白文档并打开文档标签", async () => {
+  let created;
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (path, options) => {
+      expect(path).toBe(docs);
+      created = JSON.parse(options.body);
+      return Response.json({ ...blank, ...created });
+    }),
+  );
+  const dock = createDock("create");
+  render(
+    createElement(CreateDocument, {
+      sessionId: "a".repeat(24),
+      dock,
+      library: dock.documents(),
+      disabled: false,
+    }),
+  );
+  fireEvent.click(screen.getByRole("button", { name: "文档" }));
+  await waitFor(() => expect(created).toBeDefined());
+  expect(created.title).toBe("");
+  const body = decodeDoc(created.data);
+  expect(body.getXmlFragment("default").length).toBe(0);
+  body.destroy();
+  await waitFor(() =>
+    expect(
+      Object.values(
+        dock.store.getSnapshot().bySession.create.layout.tabs,
+      ).some((tab) => tab.kind === "doc" && tab.contentId === id),
+    ).toBe(true),
+  );
+});
+

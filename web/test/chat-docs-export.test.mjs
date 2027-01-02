@@ -7,8 +7,8 @@ import { initSync } from "@open-agent-artifacts/markdown";
 import { getOadSchema } from "@open-agent-artifacts/editor/schema";
 import { prosemirrorJSONToYDoc } from "y-prosemirror";
 import { unzipSync, strFromU8 } from "fflate";
-import { fromMessage } from "../src/chatDocs/store";
 import Share, { exportFile } from "../src/chatDocs/Share";
+import { markdownDoc } from "./chat-doc-fixture.mjs";
 
 initSync({
   module: readFileSync(
@@ -27,7 +27,7 @@ const path =
   "c".repeat(16);
 
 function imageDoc(t) {
-  const ydoc = fromMessage("# 图文\n\n![春天](" + path + ")");
+  const ydoc = markdownDoc("![春天](" + path + ")", "图文");
   t.onTestFinished(() => ydoc.destroy());
   vi.stubGlobal(
     "fetch",
@@ -42,7 +42,7 @@ function imageDoc(t) {
 }
 
 test("下载纯文本时保留手动换行、公式和图片说明", async (t) => {
-  const doc = fromMessage(
+  const doc = markdownDoc(
     "甲  \n乙\n\n$$\na+b=c\n$$\n\n有 $c+d$。\n\n![春天](" + path + ")",
   );
   t.onTestFinished(() => doc.destroy());

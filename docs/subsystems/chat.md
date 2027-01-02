@@ -197,7 +197,7 @@
 
 ### 会话文档
 
-[聊天页](../../web/src/AiChatPage.tsx)在普通聊天发送第一条消息后显示顶栏文档入口。新聊天打开目录时提示先发送第一条消息，取得会话 ID 后才可创建文档。[文档插件](../../web/src/chatDocs/plugin.tsx)向已有的 `chat.toolbar` 和 `chat.tab` 插槽注册会话目录和文档。顶栏入口使用面板打开图标：桌面并排布局下只在侧边栏收起时显示，展开后由面板顶栏右侧的收起按钮接替；全屏和窄屏下入口留在顶栏，并在展开时切换为收起状态。DockKit 的加号打开目录；目录只负责新建，选择已有文档改在摘要的「文档」分组中打开。回复下的「创建文档」直接导入 Markdown，首行以单个井号加空格开头时，从解析后的一级标题提取纯文本。空标题、超长标题和含链接、图片或修订的标题留在正文。两种入口共用[文档编辑器](../../web/src/chatDocs/Document.tsx)，原聊天消息、文件预览和 Office 回写各自独立。
+[聊天页](../../web/src/AiChatPage.tsx)在普通聊天发送第一条消息后显示顶栏文档入口。新聊天打开目录时提示先发送第一条消息，取得会话 ID 后才可创建文档。[文档插件](../../web/src/chatDocs/plugin.tsx)向已有的 `chat.toolbar` 和 `chat.tab` 插槽注册会话目录和文档。顶栏入口使用面板打开图标：桌面并排布局下只在侧边栏收起时显示，展开后由面板顶栏右侧的收起按钮接替；全屏和窄屏下入口留在顶栏，并在展开时切换为收起状态。DockKit 的加号打开目录；目录只负责新建空白文档，选择已有文档改在摘要的「文档」分组中打开。目录新建与摘要打开文档共用[文档编辑器](../../web/src/chatDocs/Document.tsx)，原聊天消息、文件预览和 Office 回写各自独立。
 
 - **复用源码**　[Open Agent Artifacts v0.8.0](https://github.com/kadaliao/open-agent-artifacts/tree/v0.8.0/packages/editor)提供 OadEditor、OadTitle、CommentsPanel、斜杠命令及评论锚点。正文由 Tiptap 和 Yjs 驱动，[Markdown 转换](../../web/src/chatDocs/markdown.ts)直接加载同版本的 Rust WASM。[Open Artifacts a89357a](https://github.com/open-artifacts-ai/open-artifacts/tree/a89357a11cabaf4974f0bd67b1f3d45514dc0b8b/apps/dashboard/src/viewer/doc)的 DocBottomBar、DocModeSwitcher 和建议插件适配到本项目的菜单、听写和模型接口。两套上游的[编辑器许可](../../web/public/open-agent-artifacts-LICENSE.txt)和[交互源码许可](../../web/public/open-artifacts-LICENSE.txt)随静态资源分发。
 - **保存和恢复**　[契约](../../shared/chatDocs.ts)与[路由](../../cloudflare/src/routes/chatDocs.ts)以 `/api/chat/sessions/:sessionId/docs` 为前缀。先验证当前账号的普通聊天，再验证文档归属。[三张文档表](../../cloudflare/migrations/0072_chat_docs.sql)记录归属、版本、标题和对象键。快照和图片存放在私有 R2。列表不带正文，正文为至多 1 MiB 的 Yjs 快照。图片走原有[附件转换](../../web/src/chatFileImport.ts)及[图片响应](../../cloudflare/src/chatAttachments.ts)，单独保存，历史版本共用。删除会话级联清理。没有公开读写链接或跨账号协作。
@@ -206,7 +206,7 @@
 - **修订和评论**　导入 Markdown 时为缺少编号的修订补齐编号，保证可以接受或拒绝。[建议模式](../../web/src/chatDocs/reviewSuggestions.ts)跟踪行内文字，向助手提建议需要同段选区。新增表格、图片、段落结构时切回编辑模式。[评论面板](../../web/src/chatDocs/Review.tsx)按分页保存线程，连续 @ 助手按顺序处理，只追加回复。等待时评论被改写、删除或所选原文发生变化，不追加过期回答。查看模式隐藏待审标记与评论。
 - **导出**　[分享菜单](../../web/src/chatDocs/Share.tsx)用上游 original 合并各分页的已确认正文，省略评论与待审修订。下载、复制和系统分享使用同一份内嵌上传图片的 Markdown。HTML 也内嵌上传图片。纯文本保留硬换行、公式和图片说明。Word 通过按需加载的 [markdown-docx](../../web/public/markdown-docx-LICENSE.txt) 导出，支持范围取决于 Markdown 能表达的内容和图片能否访问。上传图片读取失败时中止 Word 导出，避免用内部地址代替图片。PDF 走浏览器打印。系统分享取决于浏览器支持。
 
-用 `pnpm --dir web exec vitest run test/chat-docs` 验证[导入、分页、保存冲突](../../web/test/chat-docs.test.mjs)、[选区和撤销](../../web/test/chat-docs-bottom.test.mjs)、[评论和修订](../../web/test/chat-docs-review.test.mjs)、[复制和文件导出](../../web/test/chat-docs-export.test.mjs)。执行 `pnpm --dir cloudflare run pretest` 后用 `pnpm --dir cloudflare exec vitest run test/chat-docs.test.mjs` 验证[迁移、隔离、图片、模型和版本](../../cloudflare/test/chat-docs.test.mjs)。浏览器检查桌面和手机的右栏、空文档、中文输入、评论、改写预览、关闭后重开及导出的文件。
+用 `pnpm --dir web exec vitest run test/chat-docs` 验证[新建、分页、保存冲突](../../web/test/chat-docs.test.mjs)、[选区和撤销](../../web/test/chat-docs-bottom.test.mjs)、[评论和修订](../../web/test/chat-docs-review.test.mjs)、[复制和文件导出](../../web/test/chat-docs-export.test.mjs)。执行 `pnpm --dir cloudflare run pretest` 后用 `pnpm --dir cloudflare exec vitest run test/chat-docs.test.mjs` 验证[迁移、隔离、图片、模型和版本](../../cloudflare/test/chat-docs.test.mjs)。浏览器检查桌面和手机的右栏、空文档、中文输入、评论、改写预览、关闭后重开及导出的文件。
 
 ### 会话作品
 
