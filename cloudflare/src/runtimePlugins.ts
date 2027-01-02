@@ -297,7 +297,9 @@ const optionalMounts: Record<string, (ctx: Context) => Promise<Fiber>> = {
           targetCjkCharacters: 10,
           maxInputBytes: 4096,
           maxOutputTokens: 64,
-          timeoutMs: 60000,
+          // Keep the same worst-case title wait as the old 8s auxiliary call:
+          // the reply is committed only after this title settles.
+          timeoutMs: 8000,
         });
       },
     }),

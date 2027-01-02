@@ -45,7 +45,7 @@ async function setup(t) {
   return { f, calls, bodies, send };
 }
 
-test("OpenCode Go 使用订阅地址，聊天和标题共用会话，按量及其他站点不带 Go 请求头", async (t) => {
+test("OpenCode Go 使用订阅地址，聊天使用对应会话，按量及其他站点不带 Go 请求头", async (t) => {
   const { f, calls, send } = await setup(t);
   const go = "https://opencode.ai/inference/go/openai/v1";
   const paid = "https://opencode.ai/inference/openai/v1";
@@ -76,7 +76,7 @@ test("OpenCode Go 使用订阅地址，聊天和标题共用会话，按量及�
   });
   assert.equal(response.status, 200);
   const { session } = await response.json();
-  assert.equal(calls.length, 5);
+  assert.equal(calls.length, 4);
   for (const { url, headers } of calls.slice(3)) {
     assert.equal(url, go + "/chat/completions");
     assert.equal(headers.get("x-opencode-session"), session.id);
@@ -217,7 +217,7 @@ test("额外请求体只接受对象，不能覆盖消息、模型、工具或�
   assert.equal(calls.length, 0);
 });
 
-test("流式聊天和自动标题使用同一供应商的请求头，实时和保存的轨迹均不含凭据", async (t) => {
+test("流式聊天使用供应商的请求头，实时和保存的轨迹均不含凭据", async (t) => {
   const { f, calls, send } = await setup(t);
   await send("", { ...provider, apiKey: "fixture-key", headers: [ua, token] });
   const response = await f.send(
@@ -233,7 +233,7 @@ test("流式聊天和自动标题使用同一供应商的请求头，实时和�
   );
   const events = await Array.fromAsync(chatEvents(response));
   assert.equal(events.at(-1).type, "done");
-  assert.equal(calls.length, 2);
+  assert.equal(calls.length, 1);
   for (const { headers } of calls) {
     assert.equal(headers.get(ua.name), ua.value);
     assert.equal(headers.get(token.name), token.value);
