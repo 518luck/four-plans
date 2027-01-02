@@ -91,6 +91,18 @@
     top: calc((var(--workspace-header-height) - 32px) / 2);
     right: 6px;
   }
+  /*
+   * The split control stays in the strip's flow, but the pinned action group
+   * covers the strip's end. Reserve the group's footprint (three 32px
+   * buttons, two 9px gaps and the trailing inset) plus a 9px gap, minus the
+   * strip's own 4px control gap, so the split button sits left of the action
+   * group instead of under it.
+   */
+  .chat-dock[data-open]:not([data-full="true"])
+    [data-dockkit-strip]:has(> [data-dockkit-strip-chrome])
+    > [data-dockkit-split-control] {
+    margin-inline-end: calc(var(--workspace-gutter) + 113px);
+  }
 }
 @media (min-width: 1051px) and (prefers-reduced-motion: no-preference) {
   .chat-dock[data-open]:not([data-full="true"]) {
