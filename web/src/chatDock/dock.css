@@ -102,25 +102,30 @@
   width: 100%;
   z-index: 5;
 }
+/* 标签动作和面板常驻控件共用标签栏，顺序为：动作 → 分栏 → 放大 → 收起。 */
+.chat-dock [data-dockkit-strip-chrome],
 .chat-dock-actions {
-  display: flex;
-  align-items: center;
-  gap: 9px;
-  /* The strip has 6px inline-end padding; the rest brings the trailing
-     button to the same inset as the chat header's toolbar. */
-  padding-inline-end: calc(
-    var(--workspace-gutter) - 6px + var(--toolbar-space, 0px)
-  );
-  margin-inline-start: 5px;
+  display: contents;
 }
 .chat-dock-tab-actions {
   display: flex;
   align-items: center;
   flex: none;
+  order: 1;
   gap: 4px;
 }
 .chat-dock-tab-actions:not(:has(button, a)) {
   display: none;
+}
+.chat-dock [data-dockkit-split-control] {
+  order: 2;
+  margin-inline-start: 4px;
+}
+.chat-dock-actions > [data-dock-maximize] {
+  order: 3;
+}
+.chat-dock-actions > [data-dock-collapse] {
+  order: 4;
 }
 .ai-chat:has(.chat-dock[data-open="true"])
   > .ai-chat-topbar
@@ -397,7 +402,9 @@
 
 .chat-dock [data-dockkit-strip] {
   height: 44px;
-  padding: 6px 6px 6px 4px;
+  /* Keep the permanent controls clear of the chat toolbar that overlays the
+     right end of the strip when the dock is open. */
+  padding: 6px calc(var(--workspace-gutter) + var(--toolbar-space, 0px)) 6px 4px;
   border-bottom: 1px solid var(--border);
 }
 .chat-dock [data-dockkit-tab] {
