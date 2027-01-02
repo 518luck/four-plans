@@ -2558,7 +2558,7 @@ test("OpenAI 兼容接口的 JSON 和流式文本块按顺序拼接，保留 cho
   }
 });
 
-test("自建 Anthropic 供应商保留 JSON 和 SSE 工具参数，思考不额外占用回复和标题预算", async (t) => {
+test("自建 Anthropic 供应商保留 JSON 和 SSE 工具参数，思考不额外占用回复预算", async (t) => {
   const calls = [];
   let mode;
   const f = await fixture(t, {
@@ -2602,7 +2602,7 @@ test("自建 Anthropic 供应商保留 JSON 和 SSE 工具参数，思考不额�
       providerId: "native", model, includeContext: false, content: "读取第二行",
       attachments: [{ name: "记录.txt", text: "第一行\n周五预算 800" }],
     });
-    assert.deepEqual(calls.map((body) => body.max_tokens), [600, 600, 96]);
+    assert.deepEqual(calls.map((body) => body.max_tokens), [600, 600]);
     for (const body of calls) assert.equal(body.thinking.type, "adaptive");
     assert.equal(calls[1].messages.at(-1).content[0].content, "2: 周五预算 800", mode);
   }

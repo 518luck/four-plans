@@ -141,7 +141,6 @@ test("built-in tools only read records on demand and disappear from the next tur
     ["ls", "on_demand"],
     ["grep", "on_demand"],
     ["read", "on_demand"],
-    ["generate_title", "off"],
     ["compact_context", "auto"],
     ["watchdog", "auto"],
     ["tool_summary", "auto"],
@@ -194,7 +193,9 @@ test("built-in tools only read records on demand and disappear from the next tur
   // Existing preferences keep off, while a previously attached record becomes on-demand.
   await f.db
     .prepare(
-      "UPDATE settings SET value = json_patch(value, ?), updated_at = ? WHERE key = 'chat_tool_modes'",
+      `INSERT INTO settings(key, value, updated_at) VALUES ('chat_tool_modes', ?, ?)
+       ON CONFLICT(key) DO UPDATE SET value = json_patch(settings.value, excluded.value),
+       updated_at = excluded.updated_at`,
     )
     .bind(
       JSON.stringify({ read_plans: "context", read_quit_summary: "off" }),
@@ -211,7 +212,6 @@ test("built-in tools only read records on demand and disappear from the next tur
     ["ls", "on_demand"],
     ["grep", "on_demand"],
     ["read", "on_demand"],
-    ["generate_title", "off"],
     ["compact_context", "auto"],
     ["watchdog", "auto"],
     ["tool_summary", "auto"],
@@ -788,7 +788,7 @@ test("工具目录携带服务端实际参数 schema，历史检索来源随设�
   assert.ok(byName(tools, "read_plan_board").parameters.properties.tagsOnly);
   assert.ok(byName(tools, "ls").parameters.properties);
   assert.equal(byName(tools, "compact_context").parameters, undefined);
-  assert.equal(byName(tools, "generate_title").parameters, undefined);
+  assert.equal(byName(tools, "generate_title"), undefined);
 
   // 默认未授权个人日记；历史检索只声明当前可用的来源。
   const history = (list) =>

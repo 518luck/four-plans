@@ -1105,7 +1105,6 @@ test("DSH 逐段回放、同一请求幂等、跨轮恢复及删除", async (t) 
       "user/message",
       "request/header",
       "request/context",
-      "session/title",
       "assistant/message",
       "step/end",
       "turn/end",
@@ -1118,8 +1117,7 @@ test("DSH 逐段回放、同一请求幂等、跨轮恢复及删除", async (t) 
   assert.equal(events[6].data.source.rpcId, a);
   assert.equal(events[6].data.content[0].text, "问题a");
   assert.equal(events[7].data.reason, "initial");
-  assert.equal(events[9].data.title, "问题a");
-  const reply = events[10].data;
+  const reply = events[9].data;
   assert.equal(reply.message.content[0].text, "前半段后半段");
   const chunks = expandAssistantStream(reply.stream).map((e) => e.chunk);
   assert.deepEqual(

@@ -2,7 +2,7 @@ import { test } from "vitest";
 import assert from "node:assert/strict";
 import { join } from "node:path";
 import { fixture, workerModules } from "./fixture.mjs";
-import { completion } from "./chat-fixture.mjs";
+import { completion, disableChatTitles } from "./chat-fixture.mjs";
 
 const path = "/api/settings/llm-providers";
 const route = { provider: "my-llm_2", model: "demo" };
@@ -45,6 +45,7 @@ async function setup(
     },
   });
   await f.setup();
+  await disableChatTitles(f);
   async function save(data = provider) {
     const response = await f.send("PUT", path, data);
     assert.equal(response.status, 200, await response.text());
@@ -168,7 +169,7 @@ test("DSH LLM 按当前会话合并额外请求体，更新和清空后立即生
   assert.equal(calls[3].body.metadata, undefined);
 });
 
-test("聊天、自动标题和多云对话的额外请求体使用 D1 会话 ID", async (t) => {
+test("聊天和多云对话的额外请求体使用 D1 会话 ID", async (t) => {
   const { save, f, calls } = await setup(t);
   await save({
     ...provider,
@@ -192,7 +193,7 @@ test("聊天、自动标题和多云对话的额外请求体使用 D1 会话 ID"
   assert.notEqual(chat, mascot);
   assert.deepEqual(
     calls.map(({ body }) => body.prompt_cache_key),
-    [chat, chat, mascot].map((id) => "fixture-secret-" + id),
+    [chat, mascot].map((id) => "fixture-secret-" + id),
   );
   const trace = await f.send("GET", `/api/chat/sessions/${chat}/trajectory`);
   assert.equal(trace.status, 200);
@@ -417,8 +418,11 @@ test(
     assert.equal(result.reason, "idle");
     assert.equal(result.content[0].text, "成功");
     assert.equal(result.cursor, result.replay);
-    assert.equal(result.parent, result.sessionId);
-    assert.deepEqual(result.matches, [result.sessionId]);
+    assert.ok(result.fork);
+    assert.deepEqual(
+      new Set(result.matches),
+      new Set([result.sessionId, result.fork]),
+    );
     assert.equal(calls.length, 1);
   },
 );

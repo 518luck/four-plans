@@ -1,6 +1,7 @@
 import { Context } from "@deepseek-ai/cordis";
 import AgentRegistry from "@deepseek-ai/dsh-agent";
 import AgentLoop from "@deepseek-ai/dsh-agent-loop";
+import AuxiliaryModel from "@deepseek-ai/dsh-auxiliary-model";
 import LlmRuntime from "@deepseek-ai/dsh-llm";
 import * as LlmRetry from "@deepseek-ai/dsh-llm-retry";
 import { SessionId } from "@deepseek-ai/dsh-session";
@@ -16,6 +17,9 @@ export async function installLoop(ctx: Context) {
   await ctx.plugin(ToolsService);
   await ctx.plugin(NativeRegistry, {});
   await ctx.plugin(AgentLoop, {});
+  // Four-plans resolves title requests through the model allocation settings;
+  // the empty automatic candidate list falls back to the conversation model.
+  await ctx.plugin(AuxiliaryModel, { candidates: [] });
   // Provider routes own the retry policy. This executor retries a failed
   // model step inside the same turn and keeps completed tool batches.
   await ctx.plugin(LlmRetry, {});

@@ -146,6 +146,7 @@ async function accept(
           checkpoint("record" in frame && frame.record.kind === "tool");
         },
       );
+      host.setTitleModel(plan.titleModel);
       if (!plan.session || !plan.trace) throw new Error("缺少聊天会话");
       const { session: summary, files, content, trace } = plan;
       if (!session) account.reserve(summary.id);
@@ -259,6 +260,7 @@ async function accept(
         release,
         model,
         httpRequestId,
+        host.settleTitle,
       ).catch((error) => {
         logger.error({
           event: "chat.background_run_failed",

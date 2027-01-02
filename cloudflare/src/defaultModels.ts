@@ -51,7 +51,8 @@ export async function applyTextModel(
       .filter((name) => targets.includes(name))
       .map((name) => [name, override]),
   );
-  if (Object.keys(featureModels).length) {
+  const titleTarget = targets.includes("title");
+  if (Object.keys(featureModels).length || titleTarget) {
     const current = all ? await loadMascotSettings(db) : null;
     const changeDefault =
       current && (current.providerId !== providerId || current.model !== model);
@@ -59,13 +60,13 @@ export async function applyTextModel(
       "mascot_chat_settings",
       {
         ...(changeDefault && { providerId, model, agentReasoningEffort: null }),
-        featureModels,
+        ...(Object.keys(featureModels).length && { featureModels }),
+        ...(titleTarget && { titleModel: override }),
       },
       defaultMascotSettings,
     );
   }
-  if (targets.includes("title"))
-    patch("chat_tool_modes", { titleModel: override });
+  if (titleTarget) patch("chat_tool_modes", { titleModel: override });
   if (targets.includes("advice"))
     patch("quit_advice_settings", override ?? { providerId: "", model: "" }, {
       enabled: false,

@@ -9,7 +9,7 @@ import type {
   LlmProviderConfig,
   MascotChatSettings,
 } from "../../shared/contracts";
-import { getAdviceSettings, listChatTools } from "./api";
+import { getAdviceSettings } from "./api";
 import { adviceModelBinding, featureModelOptions } from "./aiChatModels";
 import FeatureModelPicker from "./FeatureModelPicker";
 import LlmBindingFields from "./LlmBindingFields";
@@ -32,10 +32,8 @@ export default function DefaultModelPanel({
   onNotify,
 }: Props) {
   const { settings, settingsLoadError, available } = config;
-  const tools = useChatCatalog(active, listChatTools, onUnauthorized);
-  const title = tools.items?.find((tool) => tool.name === "generate_title");
   const advice = useChatCatalog(active, getAdviceSettings, onUnauthorized);
-  const loadError = settingsLoadError || tools.loadError || advice.loadError;
+  const loadError = settingsLoadError || advice.loadError;
   if (loadError)
     return (
       <div role="alert" className="settings-reminder-fallback">
@@ -45,7 +43,6 @@ export default function DefaultModelPanel({
           type="button"
           onClick={() => {
             if (settingsLoadError) config.reload();
-            if (tools.loadError) tools.retry();
             if (advice.loadError) advice.retry();
           }}
         >
@@ -53,7 +50,7 @@ export default function DefaultModelPanel({
         </Button>
       </div>
     );
-  if (!settings || !title || !advice.items)
+  if (!settings || !advice.items)
     return (
       <p className="llm-hint" role="status">
         正在读取模型分配…
@@ -77,7 +74,7 @@ export default function DefaultModelPanel({
       providers={available}
       bindings={{
         ...settings.featureModels,
-        title: title.binding,
+        title: settings.titleModel ?? undefined,
         advice: adviceModelBinding(available, advice.items),
       }}
       saving={config.saving}
@@ -93,7 +90,6 @@ export default function DefaultModelPanel({
           targets: target === "global" ? "all" : [target],
         });
         if (!result) return;
-        tools.setItems(result.tools);
         advice.setItems(result.advice);
         onNotify(
           target === "global"

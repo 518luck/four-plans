@@ -14,13 +14,6 @@ import QuitAdviceExtension, {
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Textarea } from "@/components/ui/textarea";
-import {
-  Field,
-  FieldLabel,
-  FieldGroup,
-  FieldDescription,
-} from "@/components/ui/field";
 import {
   Collapsible,
   CollapsibleContent,
@@ -75,7 +68,6 @@ import ChatExtensionPrinciple, {
 import { PrincipleModal } from "./ChatPrinciple";
 import ChatToolDefinition, { hasToolDefinition } from "./ChatToolDefinition";
 import ChatToolPrinciple, { toolGuides } from "./ChatToolPrinciple";
-import ModelSelectField from "./ModelSelectField";
 import type { useToolCatalog } from "./useChatCatalog";
 import type { MascotSettingsState } from "./useMascotSettings";
 
@@ -206,13 +198,6 @@ export const toolDetails: Record<
     example:
       "系统从最新消息往前选取要保留的原文。较早的消息会与上次的摘要合并，供后续对话使用。",
   },
-  generate_title: {
-    scope:
-      "开启后，系统会把已保存的标题提示词和首轮问答发给所选模型，额外消耗 Token。回答中引用的附件内容或个人记录也会一并发送。",
-    condition:
-      "你新建普通聊天（newChat）并开启此功能（auto）时，程序会等助手答完第一轮，再调用 generateChatTitle。续聊、定时聊天和多云对话都会跳过这一步。",
-    example: "你好！周末去杭州玩两天，怎么安排行程？",
-  },
 };
 
 const modeLabels = { off: "已关闭", on_demand: "按需调用", auto: "自动调用" };
@@ -247,7 +232,6 @@ export function toolStatus(
 function toolFields(name: string) {
   const details = toolDetails[name];
   if (!details) return [];
-  if (name === "generate_title") return [["发送内容", details.scope]];
   if (name === "tool_summary")
     return [
       ["显示位置", details.scope],
@@ -315,13 +299,7 @@ export function ToolDetails({
           </Button>
         ) : undefined
       }
-      backLabel={
-        tool.extension
-          ? tool.name === "generate_title"
-            ? "返回设置"
-            : "返回详情"
-          : undefined
-      }
+      backLabel={tool.extension ? "返回详情" : undefined}
       principle={
         tool.extension ? (
           <ChatExtensionPrinciple
@@ -411,61 +389,6 @@ export function ToolDetails({
         {children}
       </div>
     </PrincipleModal>
-  );
-}
-
-export function PromptEditor({
-  extension,
-  disabled,
-  save,
-}: {
-  extension: Extract<AiChatTool["extension"], { name: "generate_title" }>;
-  disabled: boolean;
-  save: (patch: AiChatToolPatch) => Promise<boolean>;
-}) {
-  const id = useId();
-  const [draft, setDraft] = useState(extension.prompt);
-  const changed = draft.trim() !== extension.prompt;
-  return (
-    <Field className="flex-1">
-      <FieldLabel htmlFor={id}>系统提示词</FieldLabel>
-      <Textarea
-        id={id}
-        disabled={disabled}
-        maxLength={4000}
-        className="min-h-32 flex-1 resize-none field-sizing-fixed"
-        value={draft}
-        onChange={(e) => setDraft(e.target.value)}
-      />
-      <FieldDescription>
-        修改后点击保存，下一次调用生效。恢复默认后也需要保存。
-      </FieldDescription>
-      <div className="flex justify-between gap-2">
-        <Button
-          type="button"
-          variant="outline"
-          size="sm"
-          disabled={disabled || draft === extension.defaultPrompt}
-          onClick={() => setDraft(extension.defaultPrompt)}
-        >
-          恢复默认
-        </Button>
-        <Button
-          type="button"
-          size="sm"
-          disabled={disabled || !changed || !draft.trim()}
-          onClick={() =>
-            void save({
-              name: extension.name,
-              prompt:
-                draft.trim() === extension.defaultPrompt ? "" : draft.trim(),
-            })
-          }
-        >
-          {changed ? "保存提示词" : "已保存"}
-        </Button>
-      </div>
-    </Field>
   );
 }
 
@@ -595,7 +518,6 @@ function toolFilters(tools: AiChatTool[]) {
 }
 
 export const extensionKinds = {
-  generate_title: "Prompt",
   compact_context: "Context Management",
   watchdog: "Guardrail",
   tool_summary: "Observability",
@@ -913,17 +835,6 @@ export default function AiChatToolsPanel({
                   · 系统管理
                 </p>
               )}
-              {tool.extension.name === "generate_title" && (
-                <p className="mt-2 break-all">
-                  {tool.binding
-                    ? tool.binding.providerId + " · " + tool.binding.model
-                    : inheritLabel}{" "}
-                  ·{" "}
-                  {tool.extension.prompt === tool.extension.defaultPrompt
-                    ? "默认提示词"
-                    : "自定义提示词"}
-                </p>
-              )}
             </ChatCatalogCard>
           );
         })}
@@ -1001,29 +912,6 @@ export default function AiChatToolsPanel({
             setDetailEdit(false);
           }}
         >
-          {detail.extension?.name === "generate_title" && (
-            <FieldGroup className="flex-1">
-              <ModelSelectField
-                label="执行模型"
-                inheritLabel={inheritLabel}
-                providers={config.available}
-                value={detail.binding}
-                disabled={saving || detail.mode === "off"}
-                onChange={(next) =>
-                  void save({
-                    name: "generate_title",
-                    ...(next ?? { providerId: "", model: "" }),
-                  })
-                }
-              />
-              <PromptEditor
-                key={detail.extension.prompt}
-                extension={detail.extension}
-                disabled={saving || detail.mode === "off"}
-                save={save}
-              />
-            </FieldGroup>
-          )}
           {savingMessage}
           {errorMessage}
         </ToolDetails>

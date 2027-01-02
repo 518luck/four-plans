@@ -102,25 +102,23 @@ export class ChatRuns extends ChatHost {
         const result = await invoke("wait", { sessionId, timeoutMs: 3000 });
         await invoke("prompt", message);
         const replay = await invoke("wait", { sessionId, timeoutMs: 3000 });
-        const { sessionId: child } = await invoke("fork", {
-          sessionId,
-          origin: "side",
-        });
+        const { sessionId: child } = await invoke("fork", { sessionId });
         const { items } = await ctx.typertGateway.invoke({
           peer: ctx.connection.browserPeer,
           namespace: "session",
           method: "list",
           args: { _request: {} },
         });
-        const matches = await invoke("search", { query: "原生消息" });
+        const matches = await ctx.sessionQuery.searchSessions({
+          query: "原生消息",
+        });
         return Response.json({
-          matches: matches.items.map((item) => item.sessionId),
+          matches: matches.items.map((item) => item.header.id),
           reason: result.reason,
           content: result.output.records[0]?.event.data.message.content,
           cursor: result.state.cursor,
           replay: replay.state.cursor,
-          parent: items.find((item) => item.sessionId === child)
-            ?.parentSessionId,
+          fork: child,
           sessionId,
         });
       }

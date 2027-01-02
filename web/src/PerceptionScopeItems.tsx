@@ -8,12 +8,10 @@ import {
 } from "../../shared/mcpConfig.mts";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { FieldGroup } from "@/components/ui/field";
 import { Switch } from "@/components/ui/switch";
 import { toast } from "@/components/ui/toast";
 import {
   ToolDetails,
-  PromptEditor,
   alwaysEnabled,
   extensionKinds,
   toolDetails,
@@ -34,7 +32,6 @@ import MascotExtensions, {
 import McpServerCard from "./McpServerCard";
 import McpServerEditor from "./McpServerEditor";
 import { pendingMcpConnections } from "./mcpConnections";
-import ModelSelectField from "./ModelSelectField";
 import type { PerceptionOption } from "./perceptionCatalog";
 import QuitAdviceExtension from "./QuitAdviceExtension";
 import SkillEditor from "./SkillEditor";
@@ -361,19 +358,6 @@ export default function PerceptionScopeItems({
             · 系统管理
           </p>
         )}
-        {tool.extension?.name === "generate_title" && (
-          <p className="mt-2 break-all">
-            {tool.binding
-              ? tool.binding.providerId + " · " + tool.binding.model
-              : config.settings?.providerId
-                ? "跟随默认"
-                : "跟随聊天模型"}{" "}
-            ·{" "}
-            {tool.extension.prompt === tool.extension.defaultPrompt
-              ? "默认提示词"
-              : "自定义提示词"}
-          </p>
-        )}
         {note && <p>{note}</p>}
       </ChatCatalogCard>
     );
@@ -444,31 +428,6 @@ export default function PerceptionScopeItems({
           saving={catalog.saving}
           onClose={() => setDetailToolName(null)}
         >
-          {detailTool.extension?.name === "generate_title" && (
-            <FieldGroup className="flex-1">
-              <ModelSelectField
-                label="执行模型"
-                inheritLabel={
-                  config.settings?.providerId ? "跟随默认" : "跟随聊天模型"
-                }
-                providers={config.available}
-                value={detailTool.binding}
-                disabled={catalog.saving || detailTool.mode === "off"}
-                onChange={(next) =>
-                  void catalog.save({
-                    name: "generate_title",
-                    ...(next ?? { providerId: "", model: "" }),
-                  })
-                }
-              />
-              <PromptEditor
-                key={detailTool.extension.prompt}
-                extension={detailTool.extension}
-                disabled={catalog.saving || detailTool.mode === "off"}
-                save={catalog.save}
-              />
-            </FieldGroup>
-          )}
           {catalog.saving && (
             <span role="status" className="ai-chat-catalog-message">
               正在保存…

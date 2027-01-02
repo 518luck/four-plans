@@ -99,8 +99,6 @@ function workerSocket(
 const services = new Set([
   "session/list",
   "session/events",
-  "session/page",
-  "session/search",
   "session/projections",
   "session/state",
 ]);
@@ -108,6 +106,7 @@ const streams = new Set([
   REMOTE_EVENT_STREAM_ENDPOINT,
   "session/control",
   "session/follow",
+  "session/searchStream",
 ]);
 
 // DSH stream payloads carry the session/run identity inside args.request.

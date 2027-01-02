@@ -268,7 +268,6 @@ const extensionStages = {
   compact_context: "context",
   watchdog: "tools",
   tool_summary: "result",
-  generate_title: "answer",
 } satisfies Record<
   NonNullable<AiChatTool["extension"]>["name"],
   LoopPoint["stage"]

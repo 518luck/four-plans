@@ -36,11 +36,10 @@ test("按图中接入点查看工具定义和扩展，关闭后仍在原步骤�
     ["compact_context", "上下文自动压缩"],
     ["watchdog", "重复调用保护"],
     ["tool_summary", "工具调用摘要"],
-    ["generate_title", "自动生成标题"],
   ].map(([name, label]) => ({
     name,
     label,
-    mode: name === "generate_title" ? "off" : "auto",
+    mode: "auto",
     description: label,
     extension: { name, prompt: "PRIVATE" },
   }));
@@ -84,7 +83,7 @@ test("按图中接入点查看工具定义和扩展，关闭后仍在原步骤�
   assert.match(dialog().textContent, /create_plan.*已关闭/s);
   assert.doesNotMatch(
     dialog().textContent,
-    /watchdog|compact_context|tool_summary|generate_title/,
+    /watchdog|compact_context|tool_summary/,
   );
   click("关闭弹窗", tools);
   assert.ok(screen.getByRole("button", { name: "播放" }));
@@ -101,8 +100,6 @@ test("按图中接入点查看工具定义和扩展，关闭后仍在原步骤�
   assert.match(dialog().textContent, /上下文自动压缩.*长期记忆/s);
   click("接收结果", ext);
   assert.match(dialog().textContent, /工具调用摘要.*tool_summary/s);
-  click("回复后", ext);
-  assert.match(dialog().textContent, /自动生成标题.*已关闭/s);
   assert.doesNotMatch(dialog().textContent, /PRIVATE/);
   click("循环外", ext);
   for (const title of [

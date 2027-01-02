@@ -10,9 +10,6 @@ const advice = "/api/settings/advice";
 const providers = "/api/settings/llm-providers";
 const clear = { providerId: "", model: "" };
 const model = (id) => ({ providerId: "test", model: id });
-const title = (result) =>
-  result.tools.find((tool) => tool.name === "generate_title");
-
 async function workspace(t) {
   const f = await fixture(t, {
     outboundService: async (request) =>
@@ -69,11 +66,7 @@ test("更换或清除全局模型时移除独立绑定，保留开关、提示�
     mascotPersona: "general",
   };
   await json("PUT", settings, { ...old, ...preserved, featureModels });
-  await json("PATCH", tools, { name: "generate_title", mode: "off" });
-  await json("PATCH", tools, {
-    name: "generate_title",
-    prompt: "写一句短标题",
-  });
+  await apply(old, ["title"]);
   await json("PATCH", tools, { name: "read_plans", mode: "off" });
   await json("PUT", advice, { enabled: true, ...old });
   const speech = "/api/assistant/speech/settings";
@@ -95,10 +88,10 @@ test("更换或清除全局模型时移除独立绑定，保留开关、提示�
   const priorTasks = await json("GET", tasks);
   const chat = await json("POST", "/api/chat/send", { content: "开始对话" });
   const before = await read();
-  await json("PATCH", tools, { name: "generate_title", ...old });
+  const { titleModel: _title, ...beforeSettings } = before.settings;
   const saved = await apply(next, "all");
   assert.deepEqual(saved.settings, {
-    ...before.settings,
+    ...beforeSettings,
     ...next,
     featureModels: {},
   });
@@ -108,7 +101,7 @@ test("更换或清除全局模型时移除独立绑定，保留开关、提示�
   await apply(old, [...chatFeatures, "title", "advice"]);
   const cleared = await apply(clear, "all");
   assert.deepEqual(cleared.settings, {
-    ...before.settings,
+    ...beforeSettings,
     ...clear,
     featureModels: {},
   });
@@ -136,7 +129,6 @@ test("自定义仅覆盖选中项，保留失效绑定和全局模型，关闭�
     featureModels: { mascot: stale, compaction: stale },
   });
   await json("DELETE", providers + "/removed");
-  await json("PATCH", tools, { name: "generate_title", mode: "off" });
   const before = await read();
   const targets = [
     "chat",
@@ -160,17 +152,21 @@ test("自定义仅覆盖选中项，保留失效绑定和全局模型，关闭�
       smallTalk: next,
       side: next,
     },
+    titleModel: next,
   });
   assert.deepEqual(saved.advice, { enabled: false, ...next });
-  assert.deepEqual(title(saved), { ...title(before), binding: next });
   assert.deepEqual(await read(), saved);
   const changed = await apply(clear, ["chat", "title", "side"]);
   assert.equal(changed.settings.model, global.model);
   assert.equal(changed.settings.featureModels.chat, undefined);
   assert.equal(changed.settings.featureModels.side, undefined);
+  assert.equal(changed.settings.titleModel, undefined);
   assert.deepEqual(changed.advice, saved.advice);
   assert.deepEqual(changed.tools, before.tools);
-  assert.deepEqual(await apply(clear, targets), before);
+  const reset = await apply(clear, targets);
+  assert.equal(reset.settings.titleModel, undefined);
+  assert.equal(reset.settings.providerId, before.settings.providerId);
+  assert.deepEqual(reset.tools, before.tools);
 
   const everyTarget = await apply(next, [...targets, "mascot", "compaction"]);
   assert.deepEqual(everyTarget.settings, {
@@ -204,8 +200,11 @@ test("重新设置同一全局模型移除独立绑定并保留思考强度，�
   ]);
   assert.equal(custom.settings.agentReasoningEffort, "high");
   const same = await apply(current, "all");
-  assert.deepEqual(same.settings, { ...custom.settings, featureModels: {} });
-  assert.equal(title(same).binding, undefined);
+  const { titleModel: _title, ...customSettings } = custom.settings;
+  assert.deepEqual(same.settings, {
+    ...customSettings,
+    featureModels: {},
+  });
   assert.deepEqual(same.advice, { enabled: false, ...clear });
   assert.deepEqual(await read(), same);
   const changed = await apply(model("other"), "all");

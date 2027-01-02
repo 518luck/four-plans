@@ -260,7 +260,8 @@ export function installModel(
   ctx.on(
     "llm-pi-ai/request-hooks",
     (options, next) => {
-      if (options.sessionId !== agent.id) return next();
+      if (options.sessionId !== agent.id || options.purpose !== undefined)
+        return next();
       return {
         ...next(),
         ...requestInput(context),
@@ -274,7 +275,8 @@ export function installModel(
       "llm-pi-ai/request-fetch",
       (_provider, _ref, options, next) => {
         const fetcher = next();
-        if (options.sessionId !== agent.id) return fetcher;
+        if (options.sessionId !== agent.id || options.purpose !== undefined)
+          return fetcher;
         if (!fetcher)
           throw new AgentError(
             "provider_changed",
@@ -334,7 +336,9 @@ export function installModel(
   ctx.on(
     "llm/stream",
     (options, next) =>
-      options.sessionId === agent.id ? dispatch(options, next) : next(),
+      options.sessionId === agent.id && options.purpose === undefined
+        ? dispatch(options, next)
+        : next(),
     { global: true },
   );
   ctx.on(

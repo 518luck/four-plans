@@ -14,6 +14,7 @@ import { installModel } from "../agent/loop";
 import { queuedInput } from "./queue";
 import type { ChatTurn } from "./turn";
 import type { Receipts } from "./receipts";
+import type { Session } from "@deepseek-ai/dsh-session";
 
 // Only the HTTP-side resources that outlive a model call. AgentRegistry owns
 // running/idle, the Inbox owns pending messages and D1 owns committed replies.
@@ -76,6 +77,7 @@ export async function followSession(
   release: () => Promise<void>,
   model?: Awaited<ReturnType<typeof attach>>,
   httpRequestId?: string,
+  settleTitle?: (session: Session) => Promise<void>,
 ) {
   const { agent } = first.turn;
   let current = first;
@@ -134,6 +136,7 @@ export async function followSession(
       if (agent.inbox.nextStep.length) return;
       if (!model) throw new Error("本轮未准备");
       const result = await model.commit(model.read());
+      await settleTitle?.(agent.session);
       const { createdPlanId, createdPlanTagId, session } = result;
       const job: ChatRun = {
         ...current.info,

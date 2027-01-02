@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "vitest";
 import { fixture } from "./fixture.mjs";
-import { completion, disableChatTitles } from "./chat-fixture.mjs";
+import { completion } from "./chat-fixture.mjs";
 
 const path = "/api/chat/runtime-plugins";
 const optional = [
@@ -23,10 +23,11 @@ test("运行时插件接口返回说明和固定开关，可选插件可开关�
 
   const body = await json(f, "GET");
   assert.equal(body.cordis, "4.3.0");
-  assert.equal(body.plugins.length, 26);
+  assert.equal(body.plugins.length, 27);
   const names = body.plugins.map((plugin) => plugin.name);
   for (const name of [
     "AgentLoop",
+    "AuxiliaryModel",
     "llm-retry",
     "llm-pi-ai",
     "SessionController",
@@ -78,7 +79,7 @@ test("运行时插件接口返回说明和固定开关，可选插件可开关�
   // 可选插件关闭后仍留在列表里，刷新后状态保持一致。
   for (const name of optional) {
     const off = await json(f, "PATCH", { name, enabled: false });
-    assert.equal(off.plugins.length, 26);
+    assert.equal(off.plugins.length, 27);
     assert.equal(
       off.plugins.find((plugin) => plugin.name === name).enabled,
       false,
@@ -114,7 +115,6 @@ test("宿主启动时按已保存的开关跳过可选插件，聊天仍可完�
       completion("收到", await request.json()),
   });
   await f.setup();
-  await disableChatTitles(f);
   const provider = await f.send("PUT", "/api/settings/llm-providers", {
     id: "fixture",
     name: "测试",
@@ -139,14 +139,14 @@ test("宿主启动时按已保存的开关跳过可选插件，聊天仍可完�
     .run();
 
   const body = await json(f, "GET");
-  assert.equal(body.plugins.length, 26);
+  assert.equal(body.plugins.length, 27);
   for (const name of optional)
     assert.equal(
       body.plugins.find((plugin) => plugin.name === name).enabled,
       false,
       name,
     );
-  assert.equal(body.plugins.filter((plugin) => plugin.fixed).length, 23);
+  assert.equal(body.plugins.filter((plugin) => plugin.fixed).length, 24);
   for (const plugin of body.plugins.filter((entry) => entry.fixed))
     assert.equal(plugin.enabled, true, plugin.name);
 

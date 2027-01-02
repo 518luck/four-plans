@@ -11,6 +11,8 @@ import AgentRegistry from "@deepseek-ai/dsh-agent";
 import agentPackage from "@deepseek-ai/dsh-agent/package.json" with { type: "json" };
 import AgentLoop from "@deepseek-ai/dsh-agent-loop";
 import agentLoopPackage from "@deepseek-ai/dsh-agent-loop/package.json" with { type: "json" };
+import AuxiliaryModel from "@deepseek-ai/dsh-auxiliary-model";
+import auxiliaryModelPackage from "@deepseek-ai/dsh-auxiliary-model/package.json" with { type: "json" };
 import RemoteAccess from "@deepseek-ai/dsh-api-remote-access";
 import remoteAccessPackage from "@deepseek-ai/dsh-api-remote-access/package.json" with { type: "json" };
 import TypertGateway from "@deepseek-ai/dsh-api-gateway";
@@ -39,6 +41,7 @@ import sessionQueryPackage from "@deepseek-ai/dsh-session-query-sqlite/package.j
 import SessionStore from "@deepseek-ai/dsh-session-store";
 import sessionStorePackage from "@deepseek-ai/dsh-session-store/package.json" with { type: "json" };
 import SessionTitle from "@deepseek-ai/dsh-session-title";
+import * as AllPromptsTitle from "@deepseek-ai/dsh-session-title-all-prompts-llm";
 import sessionTitlePackage from "@deepseek-ai/dsh-session-title/package.json" with { type: "json" };
 import SkillRegistry from "@deepseek-ai/dsh-skill";
 import skillPackage from "@deepseek-ai/dsh-skill/package.json" with { type: "json" };
@@ -110,6 +113,14 @@ const catalog: CatalogEntry[] = [
     version: llmPackage.version,
     description:
       "与供应商无关的模型运行时，统一发起流式模型请求并维护模型路由。",
+  },
+  {
+    name: "AuxiliaryModel",
+    plugin: AuxiliaryModel,
+    package: "@deepseek-ai/dsh-auxiliary-model",
+    version: auxiliaryModelPackage.version,
+    description:
+      "为辅助请求选择模型和思考强度：标题等任务可单独指定模型，默认跟随当前会话模型。",
   },
   {
     name: "llm-pi-ai",
@@ -232,7 +243,8 @@ const catalog: CatalogEntry[] = [
     optional: true,
     package: "@deepseek-ai/dsh-session-title",
     version: sessionTitlePackage.version,
-    description: "根据会话日志生成并保存标题，提供标题查询和重命名所需的服务。",
+    description:
+      "随对话更新标题：官方标题服务与全消息生成器，每条用户消息后通过辅助模型更新标题，手动改名后保持。",
   },
   {
     name: "TypertRegistry",
@@ -272,10 +284,22 @@ const optionalMounts: Record<string, (ctx: Context) => Promise<Fiber>> = {
   "session-checkpoint-policy": async (ctx) => ctx.plugin(Checkpoints),
   SkillRegistry: async (ctx) => ctx.plugin(SkillRegistry, {}),
   SessionTitleService: async (ctx) =>
-    ctx.plugin(SessionTitle, {
-      fallbackMaxWords: 8,
-      fallbackMaxBytes: 96,
-      maxTitleBytes: 120,
+    ctx.plugin({
+      name: "four-plans-session-title",
+      async apply(child) {
+        await child.plugin(SessionTitle, {
+          fallbackMaxWords: 8,
+          fallbackMaxBytes: 96,
+          maxTitleBytes: 120,
+        });
+        await child.plugin(AllPromptsTitle, {
+          targetWords: 5,
+          targetCjkCharacters: 10,
+          maxInputBytes: 4096,
+          maxOutputTokens: 64,
+          timeoutMs: 60000,
+        });
+      },
     }),
 };
 

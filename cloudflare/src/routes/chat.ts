@@ -129,22 +129,30 @@ chatRoutes.patch("/sessions/:id{[a-f0-9]{24}}", async (c) => {
     "includeContext",
   ]);
   const session = await updateAiChatSession(db, c.req.param("id"), body, stamp);
-  if (session.space === "chat" && body.pinned !== undefined) {
+  const syncPinned = body.pinned !== undefined;
+  const syncTitle = body.title !== undefined;
+  if (session.space === "chat" && (syncPinned || syncTitle)) {
     // The existing D1 update is authoritative. Forward only its validated
-    // pin state, never replay the edit if the registry is unavailable.
+    // pin state or title, never replay the edit if the registry is unavailable.
     try {
       const result = await forwardRun(
         c.env.CHAT_RUNS,
         new Request(c.req.url, {
           method: "PATCH",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ pinned: session.pinned }),
+          body: JSON.stringify({
+            ...(syncPinned && { pinned: session.pinned }),
+            ...(syncTitle && { title: session.title }),
+          }),
         }),
       );
       if (!result.ok) {
         const { cause, ...details } = await upstreamError(result);
         logger.warn({
-          event: "chat.pin_sync_failed",
+          event:
+            syncTitle && !syncPinned
+              ? "chat.title_sync_failed"
+              : "chat.pin_sync_failed",
           sessionId: session.id,
           status: result.status,
           ...details,
@@ -153,7 +161,10 @@ chatRoutes.patch("/sessions/:id{[a-f0-9]{24}}", async (c) => {
       }
     } catch (error) {
       logger.warn({
-        event: "chat.pin_sync_failed",
+        event:
+          syncTitle && !syncPinned
+            ? "chat.title_sync_failed"
+            : "chat.pin_sync_failed",
         sessionId: session.id,
         ...errorFields(error),
       });

@@ -272,12 +272,7 @@ export interface AiChatTool {
   extension?:
     | { name: "watchdog" }
     | { name: "tool_summary" }
-    | { name: "compact_context"; defaults: ChatCompactionSettings }
-    | {
-        name: "generate_title";
-        prompt: string;
-        defaultPrompt: string;
-      };
+    | { name: "compact_context"; defaults: ChatCompactionSettings };
   name: string;
   label: string;
   description: string;
@@ -293,8 +288,6 @@ export interface AiChatTool {
 }
 export type AiChatToolPatch =
   | { name: string; mode: AiChatToolMode }
-  | { name: "generate_title"; prompt: string }
-  | ({ name: "generate_title" } & ChatModelBinding)
   | {
       name: string;
       label: string;
@@ -379,6 +372,7 @@ export interface SpeechBinding {
 }
 export interface MascotChatSettings {
   featureModels?: Partial<Record<ModelFeature, ChatModelBinding>>;
+  titleModel?: ChatModelBinding | null;
   providerId: string;
   model: string;
   mascotPersona?: string;

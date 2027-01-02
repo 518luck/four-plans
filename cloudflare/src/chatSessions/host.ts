@@ -6,13 +6,21 @@ import { installController } from "./controller";
 import { forgetWorkspaceSession, installWorkspaces } from "./workspace";
 import { installUploads } from "./uploads";
 import { installRuntimePlugins } from "../runtimePlugins";
+import { getAiChatSession } from "../aiChat";
+import {
+  installSessionTitleSync,
+  installTitleModelPreference,
+} from "../chatSessionTitle";
 import { Context } from "@deepseek-ai/cordis";
 import { installAgents, agentOptions } from "./agents";
 import { SessionId, buildSessionHeader } from "@deepseek-ai/dsh-session";
 import PersistedSessionData from "@deepseek-ai/dsh-session-data-persisted";
 import SessionProjections from "@deepseek-ai/dsh-session-projection";
 import SessionStore from "@deepseek-ai/dsh-session-store";
-import type { AiChatSessionSummary } from "../../../shared/contracts";
+import type {
+  AiChatSessionSummary,
+  ChatModelBinding,
+} from "../../../shared/contracts";
 import { installSessionQuery } from "./query";
 import { SessionDatabase } from "./persistence";
 
@@ -22,6 +30,8 @@ export async function createSessionHost(
   database: D1Database,
   bucket: R2Bucket,
   isFinished: (sessionId: string, requestId: string) => Promise<boolean>,
+  now: () => Date,
+  waitUntil: (promise: Promise<unknown>) => void,
 ) {
   const ctx = new Context();
   try {
@@ -34,6 +44,8 @@ export async function createSessionHost(
       database,
     );
     const runtimePlugins = await installRuntimePlugins(ctx, database);
+    const titleModel = installTitleModelPreference(ctx);
+    const titleSync = installSessionTitleSync(ctx, database, now, waitUntil);
     const { path, workspaceForNewSession } = await installWorkspaces(
       ctx,
       storage,
@@ -50,6 +62,25 @@ export async function createSessionHost(
       if (registry.archivedSessionIds.includes(id)) return;
       if (ctx.sessions.get(id) || (await db.stat(id)))
         await registry.pinSession(id);
+    }
+    async function renameTitle(id: string, title: string) {
+      const service = ctx.get("sessionTitle");
+      if (!service) return;
+      const sessionId = SessionId(id);
+      let open: Awaited<ReturnType<typeof openSession>> | undefined;
+      let session = ctx.sessions.get(sessionId);
+      try {
+        if (!session) {
+          if (!(await db.stat(sessionId))) return;
+          const loaded = await getAiChatSession(database, id);
+          open = await openSession(loaded.session);
+          session = open.session;
+        }
+        service.rename(session, title);
+        await ctx.sessions.flush(session);
+      } finally {
+        await open?.close();
+      }
     }
     // DSH disposal clears the live Inbox. Keep a paused writer attached until
     // a resume, the last removal, or an explicit conversation deletion.
@@ -116,10 +147,9 @@ export async function createSessionHost(
             await ctx.sessionData.create(
               buildSessionHeader(id, {
                 createdAt: Date.parse(summary.createdAt),
-                cwd:
-                  ctx.workspaceRegistry.environments.mainDirectory(
-                    workspace.defaultEnvironmentId,
-                  ),
+                cwd: ctx.workspaceRegistry.environments.mainDirectory(
+                  workspace.defaultEnvironmentId,
+                ),
               }),
               { signal },
             ),
@@ -162,6 +192,11 @@ export async function createSessionHost(
       notify: browser.notify,
       openSession,
       setPinned,
+      renameTitle,
+      setTitleModel(binding: ChatModelBinding | undefined | null) {
+        titleModel.set(binding);
+      },
+      settleTitle: titleSync.settle,
       refreshProviders,
       refreshDefaults,
       async remove(id: string) {

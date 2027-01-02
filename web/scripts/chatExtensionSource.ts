@@ -26,7 +26,6 @@ function sourceFile(name: string, base = "cloudflare/src/") {
 }
 
 const chat = sourceFile("aiChat.ts");
-const title = sourceFile("chatTitle.ts");
 const auxiliary = sourceFile("chatAuxiliary.ts");
 const compact = sourceFile("chatCompaction.ts");
 const summary = sourceFile("chatSummary.ts");
@@ -136,20 +135,6 @@ export const chatExtensionSource = {
     advice(/if \(!context.recent.some/, /^}/),
     coach(/^const FOLLOWUP_MS/),
     coach(/INSERT INTO quit_coach_episodes/, /nowMs \+ FOLLOWUP_MS/),
-  ],
-  titleTrigger: [
-    chat(/const newChat =/),
-    chat(/const titleTool =/, /: undefined;$/),
-  ],
-  titleRequest: [
-    title(/^export async function generateChatTitle/, /const user =/),
-    title(/const settle =/, /^    \}\);$/),
-    auxiliary(/const refresh = await installLlm/, /^  }$/),
-    auxiliary(/const chunks = ctx.llm.stream/, /^    \}\);$/),
-  ],
-  titleResult: [
-    title(/const line = result/, /^\}$/),
-    chat(/const firstSentence =/, /\.join\(""\);/),
   ],
   compactTrigger: [
     windows(/^export const DEFAULT_COMPACTION_SETTINGS/, /^};/),

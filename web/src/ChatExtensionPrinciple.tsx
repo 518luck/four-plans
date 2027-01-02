@@ -18,14 +18,6 @@ export default function ChatExtensionPrinciple({
   extension: NonNullable<AiChatTool["extension"]>;
   details: { condition: string; example: string };
 }) {
-  if (extension.name === "generate_title")
-    return (
-      <TitleSteps
-        prompt={extension.prompt}
-        condition={details.condition}
-        question={details.example}
-      />
-    );
   if (extension.name === "compact_context")
     return (
       <CompactionSteps
@@ -117,86 +109,6 @@ function ToolSummarySteps() {
           不会。网页用已保存的记录还原摘要。调用参数和结果可在对应对话的「轨迹」里核对。复制、朗读和下一轮对话都只使用原来的回复正文。
         </p>
       </Step>
-    </>
-  );
-}
-
-function TitleSteps({
-  prompt,
-  condition,
-  question,
-}: {
-  prompt: string;
-  condition: string;
-  question: string;
-}) {
-  return (
-    <>
-      <Step
-        step="titleTrigger"
-        title="1. 何时生成标题？"
-        guide="在 sendAiChatMessage 里，程序从 titleTool 读取开关和配置。调用 generateChatTitle 时，程序依次传入标题提示词、首轮提问 content 和最终回答 reply.text。"
-      >
-        <p>{condition}</p>
-        <p className="text-muted-foreground">
-          生成标题会单独请求模型，额外消耗 Token。
-        </p>
-      </Step>
-      <Step
-        step="titleRequest"
-        title="2. 模型会收到什么？"
-        guide="在 generateChatTitle 里，instruction 是标题提示词，question 和 answer 是首轮问答。程序优先使用单独设置的标题模型，其次使用全局默认模型。两者都未设置时使用本轮聊天模型。requestChatText 调用 DSH 的 ctx.llm.stream 生成标题。"
-      >
-        <p>
-          程序把你的提问 <code>content</code> 和最终回答 <code>reply.text</code>{" "}
-          分别填入 <code>question</code> 和 <code>answer</code>，用{" "}
-          <code>JSON.stringify</code> 合成一条 <code>user</code> 消息。另一条{" "}
-          <code>system</code> 消息告诉模型怎么写标题。
-        </p>
-        <dl className="grid gap-2 rounded-lg bg-muted p-3">
-          <dt className="text-xs text-muted-foreground">
-            <code>system</code> · 已保存的提示词
-          </dt>
-          <dd className="max-h-32 overflow-y-auto wrap-anywhere whitespace-pre-wrap">
-            {prompt}
-          </dd>
-          <dt className="text-xs text-muted-foreground">
-            <code>user</code> · 示例问答
-          </dt>
-          <dd>
-            <pre className="text-xs leading-5 wrap-anywhere whitespace-pre-wrap">
-              {JSON.stringify(
-                { question, answer: "第一天逛西湖，第二天去灵隐寺。" },
-                null,
-                2,
-              )}
-            </pre>
-          </dd>
-        </dl>
-        <p className="text-muted-foreground">
-          回答中引用的内容会一并发送。原聊天的系统提示词、附件、思考过程和工具结果不会另发。
-        </p>
-      </Step>
-      <Step
-        step="titleResult"
-        title="3. 最终保存哪个标题？"
-        guide="slice(0, 24) 限制标题长度。出错时 catch 只返回用量信息，调用方拿不到 generated.title，就会用 firstSentence。"
-      >
-        <p>
-          生成成功时，标题可能是<strong>「杭州周末两日游攻略」</strong>
-          。程序取第一行，去掉标题前缀、引号和句末标点，最多保留 24
-          个字，随首轮消息一起保存。续聊不会改写标题。
-        </p>
-        <p>
-          如果功能关闭、输入超限、请求失败、8
-          秒超时或结果为空，程序就用提问的首句<strong>「你好」</strong>
-          作为标题，正常保存聊天回复。
-        </p>
-      </Step>
-      <p className="text-xs text-muted-foreground">
-        在聊天的「轨迹」中搜索
-        generate_title，可以对照实际发送的内容和生成结果。
-      </p>
     </>
   );
 }

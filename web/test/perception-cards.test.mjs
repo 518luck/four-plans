@@ -25,17 +25,6 @@ const tools = [
     description: "读取今天和三天计划的任务标题及完成状态。",
     mode: "on_demand",
   },
-  {
-    name: "generate_title",
-    label: "自动生成标题",
-    description: "新聊天首轮回答后生成标题。",
-    mode: "auto",
-    extension: {
-      name: "generate_title",
-      prompt: "生成标题",
-      defaultPrompt: "生成标题",
-    },
-  },
 ];
 const mcp = {
   mcpServers: {
@@ -171,7 +160,6 @@ test("感知范围的展开区用来源页卡片展示能力，并保留开关�
     "builtin:office-docx",
     "skill:weekly-review",
     "tool:read_plans",
-    "extension:generate_title",
     "extension:memory",
     "extension:careDiary",
     "extension:feishu_reminder",
@@ -192,7 +180,6 @@ test("感知范围的展开区用来源页卡片展示能力，并保留开关�
       "Word 文档",
       "weekly-review",
       "查看近期计划",
-      "自动生成标题",
       "长期记忆",
       "多云日记",
       "飞书机器人提醒",
@@ -237,16 +224,6 @@ test("感知范围的展开区用来源页卡片展示能力，并保留开关�
     tool.querySelector('[data-slot="switch"][aria-label="查看近期计划"]'),
   );
   assert.ok(tool.querySelector('button[aria-label="工具详情：查看近期计划"]'));
-
-  const extension = card(page, "自动生成标题");
-  assert.match(extension.textContent, /Prompt/);
-  assert.match(extension.textContent, /跟随聊天模型 · 默认提示词/);
-  assert.ok(
-    extension.querySelector('[data-slot="switch"][aria-label="自动生成标题"]'),
-  );
-  assert.ok(
-    extension.querySelector('button[aria-label="扩展详情：自动生成标题"]'),
-  );
 
   const memory = card(page, "长期记忆");
   assert.match(memory.textContent, /Memory/);

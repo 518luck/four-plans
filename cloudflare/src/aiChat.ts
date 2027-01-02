@@ -44,9 +44,8 @@ import { bad, boolean, HttpError, text } from "./domain";
 import { featureModel } from "../../shared/modelDefaults.mjs";
 import { getReasoningOptions } from "../../shared/llmEndpoint.mjs";
 import { loadLlmProviders, requireLlmProvider, selectLlmProvider } from "./llm";
-import { readChatMessage, turnUsage, type ChatMessageRow } from "./chatUsage";
-import { generateChatTitle } from "./chatTitle";
-import { listChatTools } from "./chatTools";
+import { readChatMessage, type ChatMessageRow } from "./chatUsage";
+import { listChatTools, loadLegacyTitleModel } from "./chatTools";
 import { createChatModel } from "./chatModel";
 import { AgentError } from "./agent/messages";
 import { runAgent } from "./agent/loop";
@@ -539,12 +538,12 @@ export async function prepareAiChatMessage(
   // An opening can suppress automatic lookups without disabling an explicit creation request.
   const allowCreate =
     space === "mascot" ? options.includeContext !== false : includeContext;
-  const newChat = !current && space === "chat" && "sessionToken" in source;
   const discussionOnly =
     "side" in source && !!source.side && !includeContext && !files.length;
-  const [providers, tools] = await Promise.all([
+  const [providers, tools, legacyTitleModel] = await Promise.all([
     loadLlmProviders(db),
     discussionOnly ? [] : listChatTools(db),
+    loadLegacyTitleModel(db),
   ]);
   const provider = selectLlmProvider(providers, { providerId, model });
   const replyId = requestId ?? randomToken(12);
@@ -561,6 +560,10 @@ export async function prepareAiChatMessage(
   const sandbox =
     space === "chat" && "sessionToken" in source ? source.sandbox : undefined;
   const globalModel = globalTextModel(settings);
+  const titleModel =
+    (settings.titleModel !== undefined
+      ? settings.titleModel
+      : legacyTitleModel) ?? globalModel;
   const compression = settings.featureModels?.compaction ?? globalModel;
   const id = dailyId ?? current?.id ?? randomToken(12);
   // A new chat has no session row until commit; the guard still lets the model
@@ -795,32 +798,11 @@ export async function prepareAiChatMessage(
     turn?: ChatTurn,
   ): Promise<AiChatSendResponse> {
     if (signal?.aborted) cancelledSend();
-    const titleTool = tools.find(({ name }) => name === "generate_title");
-    const generated =
-      newChat &&
-      titleTool?.mode === "auto" &&
-      titleTool.extension?.name === "generate_title"
-        ? await generateChatTitle(
-            source.database,
-            id,
-            provider,
-            model,
-            titleTool.binding ?? globalModel,
-            titleTool.extension.prompt,
-            content,
-            reply.text,
-            trace,
-            signal,
-          )
-        : undefined;
     if (signal?.aborted) cancelledSend();
     reply.usage.timing = {
       elapsedMs: Math.round(performance.now() - startedAt),
       firstTextMs,
     };
-    if (generated)
-      reply.usage.turn = turnUsage([reply.usage.turn, generated.usage]);
-
     const userMessage: AiChatMessage = {
       id: randomToken(12),
       role: "user",
@@ -845,7 +827,7 @@ export async function prepareAiChatMessage(
     const title =
       "scheduledTask" in source
         ? source.scheduledTask
-        : [...(generated?.title || opening?.title || firstSentence || content)]
+        : [...(opening?.title || firstSentence || content)]
             .slice(0, 24)
             .join("");
     // A retry can reconnect to a turn that started before the user changed
@@ -1034,6 +1016,7 @@ export async function prepareAiChatMessage(
     prompt,
     files,
     settings,
+    titleModel,
     providers,
     trace: trace?.run,
     prepare,

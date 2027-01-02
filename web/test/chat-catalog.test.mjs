@@ -46,9 +46,6 @@ function markup(document) {
 
 test("内置工具、系统扩展和 MCP 的原理都能定位到相应的项目或 DSH 源码", async () => {
   const {
-    titleTrigger,
-    titleRequest,
-    titleResult,
     compactTrigger,
     compactRetention,
     compactSummary,
@@ -68,16 +65,6 @@ test("内置工具、系统扩展和 MCP 的原理都能定位到相应的项目
   assert.match(
     code(chatExtensionSource.toolDispatch),
     /inputBudget[\s\S]*tools.register[\s\S]*validator\.validate[\s\S]*tool\.execute[\s\S]*messages\.push\(\{[\s\S]*createToolResultMessage/,
-  );
-  assert.match(code(titleTrigger), /newChat[\s\S]*await generateChatTitle\(/);
-  assert.match(code(titleRequest), /JSON\.stringify\(\{ question, answer \}\)/);
-  assert.match(
-    code(titleRequest),
-    /requestChatText[\s\S]*system: instruction[\s\S]*installLlm[\s\S]*ctx\.llm\.stream[\s\S]*system: options\.system/,
-  );
-  assert.match(
-    code(titleResult),
-    /slice\(0, 24\)[\s\S]*generated\?\.title.*firstSentence/,
   );
   assert.match(
     code(compactTrigger),
@@ -958,14 +945,6 @@ test("感知范围展示全局共用项和各页面关联，日记、长期记�
     { name: "watchdog", extension: { name: "watchdog" } },
     { name: "tool_summary", extension: { name: "tool_summary" } },
     { name: "compact_context", extension: { name: "compact_context" } },
-    {
-      name: "generate_title",
-      extension: {
-        name: "generate_title",
-        prompt: "标题",
-        defaultPrompt: "标题",
-      },
-    },
   ].map((tool) => ({
     ...tool,
     label: tool.name,
@@ -1281,7 +1260,7 @@ test("感知范围展示全局共用项和各页面关联，日记、长期记�
   const adviceSwitch = '[role="switch"][aria-label="启用 AI 戒烟劝告"]';
   assert.ok(extensions.querySelector(adviceSwitch));
   assert.equal(
-    renderExtensions("generate_title").querySelector(adviceSwitch),
+    renderExtensions("系统扩展").querySelector(adviceSwitch),
     null,
   );
   assert.match(markup(renderExtensions("不存在的扩展")), /没有匹配的结果/);
@@ -1297,7 +1276,6 @@ test("感知范围展示全局共用项和各页面关联，日记、长期记�
     "Guardrail",
     "Observability",
     "Context Management",
-    "Prompt",
     "Context",
     "Context",
   ]);

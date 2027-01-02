@@ -41,9 +41,9 @@ export function completion(
 
 // Keep tests that script a specific sequence of reply requests focused on that sequence.
 export async function disableChatTitles(f) {
-  const response = await f.send("PATCH", "/api/chat/tools", {
-    name: "generate_title",
-    mode: "off",
+  const response = await f.send("PATCH", "/api/chat/runtime-plugins", {
+    name: "SessionTitleService",
+    enabled: false,
   });
   assert.equal(response.status, 200, await response.text());
 }

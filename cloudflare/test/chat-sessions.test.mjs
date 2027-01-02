@@ -27,7 +27,9 @@ function fixture(t) {
     "CREATE TABLE settings(key TEXT PRIMARY KEY, value TEXT NOT NULL, updated_at TEXT NOT NULL)",
   );
   const DB = {
-    prepare: () => ({ bind: () => ({ first: async () => null }) }),
+    prepare: () => ({
+      bind: () => ({ first: async () => null, run: async () => ({}) }),
+    }),
     withSession: () => ({
       prepare: (sql) => ({
         first: async (column) => db.prepare(sql).get()?.[column] ?? null,

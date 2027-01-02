@@ -56,6 +56,11 @@ export class ChatHost {
       this.env.DB,
       this.env.FILES,
       (session, id) => this.receipts.finished(session, id),
+      () => this.now,
+      (promise) => {
+        if (typeof this.ctx.waitUntil === "function")
+          this.ctx.waitUntil(promise);
+      },
     ).catch((error) => {
       this.host = undefined;
       throw error;
@@ -218,9 +223,16 @@ chat.get(
   },
 );
 chat.patch("/sessions/:id{[a-f0-9]{24}}", async (c) => {
-  const { pinned } = await input(c.req.raw, ["pinned"]);
-  if (typeof pinned !== "boolean") throw new HttpError(400, "置顶状态无效");
-  await (await c.env.sessions()).setPinned(c.req.param("id"), pinned);
+  const { pinned, title } = await input(c.req.raw, ["pinned", "title"]);
+  if (pinned !== undefined && typeof pinned !== "boolean")
+    throw new HttpError(400, "置顶状态无效");
+  if (title !== undefined && typeof title !== "string")
+    throw new HttpError(400, "标题无效");
+  if (pinned === undefined && title === undefined)
+    throw new HttpError(400, "请提供置顶状态或标题");
+  const host = await c.env.sessions();
+  if (pinned !== undefined) await host.setPinned(c.req.param("id"), pinned);
+  if (title !== undefined) await host.renameTitle(c.req.param("id"), title);
   return empty();
 });
 chat.delete("/sessions/:id{[a-f0-9]{24}}", async (c) => {
