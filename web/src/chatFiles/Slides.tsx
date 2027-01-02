@@ -3,8 +3,11 @@ import wasm from "@extend-ai/react-pptx/pptx_wasm_bg.wasm?url";
 import "@extend-ai/react-pptx/styles.css";
 import { errorFields, logger } from "../../../shared/logger.ts";
 import { failed, type ViewerProps } from "./Viewer";
+import { configureWasmSource } from "./wasm";
 
-setWasmSource(new URL(wasm, location.href).href);
+configureWasmSource(() =>
+  setWasmSource(new URL(wasm, location.href).href),
+);
 
 export default function Slides({ data, name }: ViewerProps) {
   return (

@@ -5,6 +5,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { test } from "vitest";
 import { replyFiles, splitReplyDelivery } from "../src/chatFiles/artifacts.ts";
 import { failed, loading, ViewerFailure } from "../src/chatFiles/Viewer.tsx";
+import { configureWasmSource } from "../src/chatFiles/wasm.ts";
 
 const id = "a".repeat(32);
 const base = "/api/chat/artifacts/" + id;
@@ -162,5 +163,25 @@ test("文件预览的加载和失败状态在内容区居中并复用四格加�
   assert.match(
     renderToStaticMarkup(createElement(ViewerFailure, { cancel: () => {} })),
     /取消编辑/,
+  );
+});
+
+test("查看器热更新重复配置 WASM 来源时忽略已初始化的错误", () => {
+  let configured = 0;
+  configureWasmSource(() => configured++);
+  assert.equal(configured, 1);
+
+  configureWasmSource(() => {
+    throw new Error(
+      "react-docx: setWasmSource must be called before the first parse/serialize call initializes WASM",
+    );
+  });
+
+  assert.throws(
+    () =>
+      configureWasmSource(() => {
+        throw new Error("其他错误");
+      }),
+    /其他错误/,
   );
 });

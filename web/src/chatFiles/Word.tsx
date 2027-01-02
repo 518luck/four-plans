@@ -8,8 +8,11 @@ import wasm from "@extend-ai/react-docx/docx_wasm_bg.wasm?url";
 import { errorFields, logger } from "../../../shared/logger.ts";
 import EditorBar from "./EditorBar";
 import { ViewerFailure, type ViewerProps } from "./Viewer";
+import { configureWasmSource } from "./wasm";
 
-setWasmSource(new URL(wasm, location.href).href);
+configureWasmSource(() =>
+  setWasmSource(new URL(wasm, location.href).href),
+);
 
 export default function Word(props: ViewerProps) {
   const {

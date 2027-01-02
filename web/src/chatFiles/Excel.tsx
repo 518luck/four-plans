@@ -10,8 +10,11 @@ import { Input } from "@/components/ui/input";
 import { errorFields, logger } from "../../../shared/logger.ts";
 import EditorBar from "./EditorBar";
 import { ViewerFailure, type ViewerProps } from "./Viewer";
+import { configureWasmSource } from "./wasm";
 
-setWasmSource(new URL(wasm, location.href).href);
+configureWasmSource(() =>
+  setWasmSource(new URL(wasm, location.href).href),
+);
 
 const formats: Record<string, string> = {
   数字: "#,##0.00",
