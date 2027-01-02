@@ -59,7 +59,7 @@ export function SessionOutputs({
               <span className="rounded-md bg-muted p-1.5 text-muted-foreground">
                 <OutputIcon format={file.format} />
               </span>
-              <span className="truncate">{file.name}</span>
+              <span className="min-w-0 truncate">{file.name}</span>
             </Button>
           </li>
         ))}
