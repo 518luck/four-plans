@@ -70,20 +70,16 @@
 .chat-file-tools .chat-file-list {
   flex-basis: 100%;
 }
-.chat-file-versions {
+.chat-file-actions {
   display: flex;
   align-items: center;
+  justify-content: flex-end;
   gap: 10px;
   padding: 5px 12px;
   color: var(--muted);
   font-size: 12px;
 }
-.chat-file-versions [role="combobox"] {
-  min-width: 0;
-  max-width: 75%;
-}
-.chat-file-versions button:hover,
-.chat-file-versions a:hover {
+.chat-file-actions a:hover {
   color: var(--foreground);
   cursor: pointer;
 }

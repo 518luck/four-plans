@@ -1,10 +1,9 @@
 import { errorFields, logger } from "../../../shared/logger.ts";
-import SelectField from "../SelectField";
 import { lazy, useMemo, useState, useEffect, type MouseEvent } from "react";
 import { Download } from "lucide-react";
 import { buttonVariants } from "@/components/ui/button";
 import { toast } from "@/components/ui/toast";
-import { ApiError, request } from "../api";
+import { ApiError } from "../api";
 import { artifactAddress, type FileResources } from "./resources";
 import LazySection from "../LazySection";
 import { originalFile, replyFiles, type ChatArtifact } from "./artifacts";
@@ -97,24 +96,11 @@ function FileContent({
   onUnauthorized: () => void;
 }) {
   const [version, reset] = useState(0);
-  const [revisions, versions] =
-    useState<{ id: number; replacedAt: string }[]>();
-  const [revision, view] = useState("");
   const [saved, setSaved] = useState(false);
   const [saving, setSaving] = useState(false);
   const Viewer = viewers[artifact.format];
   const { url, name } = artifact;
-  const selected = revision ? url + "/versions/" + revision : url;
-  const address = artifactAddress(selected);
-  async function loadHistory() {
-    try {
-      versions(
-        await request<{ id: number; replacedAt: string }[]>(url + "/versions"),
-      );
-    } catch (e) {
-      toast.add({ type: "error", title: (e as Error).message, timeout: 6500 });
-    }
-  }
+  const address = artifactAddress(url);
   const { value: data, failure } = useResource<"chat-artifact">(address);
   useEffect(() => {
     if (failure?.cause instanceof ApiError && failure.cause.status === 401)
@@ -130,7 +116,6 @@ function FileContent({
     try {
       const bytes = await exportBytes();
       await saveArtifact(address, bytes);
-      versions(undefined);
       setSaved(true);
       cancel();
     } catch (cause) {
@@ -155,42 +140,17 @@ function FileContent({
   return (
     <>
       {!editing && (
-        <div className="chat-file-versions">
-          {!artifact.original &&
-            ["docx", "xlsx"].includes(artifact.format) &&
-            (revisions === undefined ? (
-              <button onClick={() => void loadHistory()}>版本历史</button>
-            ) : revisions.length ? (
-              <SelectField
-                aria-label="版本历史"
-                value={revision}
-                onValueChange={view}
-                size="sm"
-                items={[
-                  { value: "", label: "当前版本" },
-                  ...revisions.map((entry, i) => ({
-                    value: String(entry.id),
-                    label:
-                      "历史版本 " +
-                      (revisions.length - i) +
-                      " · " +
-                      new Date(entry.replacedAt).toLocaleString("zh-CN"),
-                  })),
-                ]}
-              />
-            ) : (
-              <span>暂无历史版本</span>
-            ))}
+        <div className="chat-file-actions">
           <a
             className={buttonVariants({
               variant: "ghost",
               size: "icon-sm",
               className: "ml-auto",
             })}
-            href={selected}
+            href={url}
             download={name}
-            title={revision ? "下载此版本" : "下载文件"}
-            aria-label={revision ? "下载此版本" : "下载文件"}
+            title="下载文件"
+            aria-label="下载文件"
           >
             <Download />
           </a>
@@ -214,7 +174,7 @@ function FileContent({
       <div className="chat-file-body" inert={saving}>
         {data ? (
           <LazySection
-            key={selected + ":" + version}
+            key={url + ":" + version}
             fallback={loading}
             failure={<ViewerFailure cancel={editing ? cancel : undefined} />}
           >
@@ -222,7 +182,7 @@ function FileContent({
               name={name}
               data={data}
               editing={editing}
-              readOnly={!!revision || locked}
+              readOnly={locked}
               edit={() => {
                 setSaved(false);
                 setEditing(true);
