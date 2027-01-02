@@ -76,8 +76,27 @@ export interface ReplyToolCall {
   summary?: string;
   /** Command output and truncation notice shown with a run_skill step. */
   output?: string;
+  /** Full run_skill argv commands shown in the terminal card. */
+  commands?: string[][];
   state: TraceState;
   replyOffset: number;
+}
+
+function runSkillCommands(args: string | undefined) {
+  if (!args) return undefined;
+  try {
+    const parsed = JSON.parse(args) as { commands?: unknown };
+    if (!Array.isArray(parsed.commands)) return undefined;
+    const commands = parsed.commands
+      .filter((command): command is unknown[] => Array.isArray(command))
+      .map((command) =>
+        command.filter((part): part is string => typeof part === "string"),
+      )
+      .filter((command) => command.length > 0);
+    return commands.length ? commands : undefined;
+  } catch {
+    return undefined;
+  }
 }
 
 export function replyToolCalls(run?: Pick<TraceRun, "records">) {
@@ -99,6 +118,8 @@ export function replyToolCalls(run?: Pick<TraceRun, "records">) {
         toolName === "run_skill" && typeof text === "string" && text.trim()
           ? text.trim()
           : undefined;
+      const commands =
+        toolName === "run_skill" ? runSkillCommands(args) : undefined;
       calls.push({
         id,
         toolName,
@@ -106,6 +127,7 @@ export function replyToolCalls(run?: Pick<TraceRun, "records">) {
         ...(skillName && { skillName }),
         ...(summary && { summary }),
         ...(output && { output }),
+        ...(commands && { commands }),
         state,
         replyOffset: replyOffset ?? 0,
       });

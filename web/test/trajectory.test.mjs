@@ -328,6 +328,7 @@ test("运行沙盒命令的输出提供给对话步骤，失败回复不带出�
       toolName: "run_skill",
       summary: "node build.js",
       output: tool.text,
+      commands: [["node", "build.js"]],
       state: "complete",
       replyOffset: 0,
     },
@@ -336,7 +337,17 @@ test("运行沙盒命令的输出提供给对话步骤，失败回复不带出�
   stream.finish("live", "failed");
   const failed = stream.failedReply("live");
   assert.equal("output" in failed.toolCalls[0], false);
+  assert.equal("commands" in failed.toolCalls[0], false);
   assert.doesNotMatch(JSON.stringify(failed), /written 11416|command-output-1/);
+});
+
+test("运行沙盒命令摘要不按固定字符数截断完整命令", () => {
+  const script = "echo " + "x".repeat(260);
+  const summary = toolCallSummary(
+    "run_skill",
+    JSON.stringify({ commands: [["bash", "-lc", script]], outputs: [] }),
+  );
+  assert.equal(summary, "bash -lc " + script);
 });
 
 test("工具参数摘要按工具类型取首行，保留原始参数作为兜底", () => {

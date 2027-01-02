@@ -1970,14 +1970,106 @@
   min-width: 0;
 }
 
-.ai-chat-tool-output {
-  max-height: 280px;
-  margin: 2px 0 12px;
-  padding: 10px 12px;
-  overflow: auto;
+.ai-chat-terminal {
+  min-width: 0;
+  margin: 2px 0 14px;
+  overflow: hidden;
   border: 1px solid var(--border);
   border-radius: var(--theme-radius-lg, 12px);
   background: var(--surface-muted);
+}
+
+.ai-chat-terminal-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 9px 10px 9px 12px;
+  border-bottom: 1px solid var(--border);
+  background: color-mix(in srgb, var(--foreground) 2.5%, var(--surface-muted));
+}
+
+.ai-chat-terminal-head:last-child {
+  border-bottom: 0;
+}
+
+.ai-chat-terminal-dot {
+  width: 7px;
+  height: 7px;
+  margin-top: 6px;
+  flex: none;
+  border-radius: 50%;
+  background: #2f9e6b;
+}
+
+.ai-chat-terminal[data-status="error"] .ai-chat-terminal-dot {
+  background: var(--destructive);
+}
+
+.ai-chat-terminal[data-status="running"] .ai-chat-terminal-dot {
+  background: var(--accent);
+}
+
+.ai-chat-terminal-commands {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.ai-chat-terminal-command {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  min-width: 0;
+  font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  font-size: 12px;
+  line-height: 1.65;
+}
+
+.ai-chat-terminal-prompt {
+  flex: none;
+  color: var(--muted);
+  user-select: none;
+}
+
+.ai-chat-terminal-command code {
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--foreground);
+  font: inherit;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.ai-chat-terminal-copy {
+  flex: none;
+  padding: 2px 6px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  font-size: 11px;
+  line-height: 1.5;
+  cursor: pointer;
+}
+
+.ai-chat-terminal-copy:hover {
+  background: color-mix(in srgb, var(--foreground) 7%, transparent);
+  color: var(--foreground);
+}
+
+.ai-chat-terminal-copy:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+
+.ai-chat-terminal-output {
+  margin: 0;
+  padding: 10px 12px;
   color: var(--foreground);
   font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
   font-size: 12px;
@@ -1987,9 +2079,9 @@
   tab-size: 2;
 }
 
-.ai-chat-tool-output:focus-visible {
+.ai-chat-terminal-output:focus-visible {
   outline: 2px solid var(--focus-ring);
-  outline-offset: 2px;
+  outline-offset: -2px;
 }
 
 .ai-chat-steps > * {

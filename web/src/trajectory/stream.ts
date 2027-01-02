@@ -62,6 +62,7 @@ export function createTraceStream() {
         toolCalls: toolCalls?.map((call) => {
           const rest = { ...call };
           delete rest.output;
+          delete rest.commands;
           return rest;
         }),
       };

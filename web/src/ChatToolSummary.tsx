@@ -56,6 +56,85 @@ function ToolStepLine({ step }: { step: ReplyToolCall }) {
   );
 }
 
+function quoteArgument(argument: string) {
+  if (argument === "") return "''";
+  if (/^[A-Za-z0-9_@%+=:,./-]+$/.test(argument)) return argument;
+  return "'" + argument.replaceAll("'", "'\\''") + "'";
+}
+
+function displayCommand(argv: string[]) {
+  const [program, flag, script] = argv;
+  // Show the shell script itself for the common `bash -lc "…"` wrapper instead
+  // of re-quoting its quotes and semicolons.
+  if (
+    argv.length === 3 &&
+    /^(?:.*\/)?(?:bash|sh|dash|ash|ksh|zsh)$/.test(program ?? "") &&
+    /^-[a-zA-Z]*c[a-zA-Z]*$/.test(flag ?? "") &&
+    script !== undefined
+  )
+    return script;
+  return argv.map(quoteArgument).join(" ");
+}
+
+function DisplayedCommand({ argv }: { argv: string[] }) {
+  const line = displayCommand(argv);
+  return <code>{line}</code>;
+}
+
+function RunSkillTerminal({ step }: { step: ReplyToolCall }) {
+  const { state, commands, output } = step;
+  const [copied, setCopied] = useState(false);
+  const text = output?.trim() ?? "";
+  const status =
+    state === "running" ? "running" : state === "complete" ? "complete" : "error";
+  const copyText = text || (commands ?? []).map(displayCommand).join("\n");
+  async function copy() {
+    try {
+      await navigator.clipboard.writeText(copyText);
+      setCopied(true);
+      window.setTimeout(() => setCopied(false), 1500);
+    } catch {
+      // Clipboard access can be denied; the output remains selectable.
+    }
+  }
+  return (
+    <div className="ai-chat-terminal" data-status={status}>
+      {!!commands?.length && (
+        <div className="ai-chat-terminal-head">
+          <span className="ai-chat-terminal-dot" aria-hidden="true" />
+          <div className="ai-chat-terminal-commands">
+            {commands.map((argv, index) => (
+              <div className="ai-chat-terminal-command" key={index}>
+                {index === 0 && (
+                  <span className="ai-chat-terminal-prompt">workspace</span>
+                )}
+                <DisplayedCommand argv={argv} />
+              </div>
+            ))}
+          </div>
+          <button
+            type="button"
+            className="ai-chat-terminal-copy"
+            aria-label={copied ? "已复制" : "复制命令输出"}
+            onClick={() => void copy()}
+          >
+            {copied ? "已复制" : "复制"}
+          </button>
+        </div>
+      )}
+      {text && (
+        <pre
+          className="ai-chat-terminal-output"
+          aria-label="命令输出"
+          tabIndex={0}
+        >
+          {text}
+        </pre>
+      )}
+    </div>
+  );
+}
+
 function summarize(calls: ReplyToolCall[]) {
   const counts = new Map<string, number>();
   for (const call of calls) {
@@ -135,19 +214,16 @@ const ChatToolSummary = memo(function ChatToolSummary({
         <Trace className={calls.length ? "ai-chat-steps" : "gap-0"}>
           {steps.map((step) => {
             if (!("toolName" in step)) return renderThought?.(step);
-            const { id, toolName, output } = step;
-            if (toolName !== "run_skill" || !output?.trim())
+            const { id, toolName, output, commands } = step;
+            if (
+              toolName !== "run_skill" ||
+              (!output?.trim() && !commands?.length)
+            )
               return <ToolStepLine key={id} step={step} />;
             return (
               <div key={id} className="ai-chat-tool-step">
                 <ToolStepLine step={step} />
-                <pre
-                  className="ai-chat-tool-output"
-                  aria-label="命令输出"
-                  tabIndex={0}
-                >
-                  {output.trim()}
-                </pre>
+                <RunSkillTerminal step={step} />
               </div>
             );
           })}

@@ -239,6 +239,8 @@ test("运行技能只在传入技能名时显示运行技能，否则显示运�
 });
 
 test("运行沙盒命令在步骤展开时直接显示命令输出和截断提示", () => {
+  const script =
+    "fc-list :lang=zh family | sort -u | head -20; echo " + "x".repeat(220);
   const output = [
     "node",
     "written 11416",
@@ -258,6 +260,7 @@ test("运行沙盒命令在步骤展开时直接显示命令输出和截断提�
           state: "failed",
           replyOffset: 0,
           output,
+          commands: [["bash", "-lc", script]],
         },
         {
           id: "b",
@@ -270,7 +273,18 @@ test("运行沙盒命令在步骤展开时直接显示命令输出和截断提�
     }),
   );
   const document = parseHtml(html);
-  const blocks = document.querySelectorAll(".ai-chat-tool-output");
+  const terminal = document.querySelector(".ai-chat-terminal");
+  assert.equal(terminal.getAttribute("data-status"), "error");
+  assert.equal(
+    terminal.querySelector(".ai-chat-terminal-prompt").textContent,
+    "workspace",
+  );
+  const command = terminal.querySelector(".ai-chat-terminal-command code");
+  assert.equal(command.textContent, script);
+  const copy = terminal.querySelector(".ai-chat-terminal-copy");
+  assert.equal(copy.textContent, "复制");
+  assert.equal(copy.getAttribute("aria-label"), "复制命令输出");
+  const blocks = document.querySelectorAll(".ai-chat-terminal-output");
   assert.equal(blocks.length, 1);
   assert.equal(blocks[0].getAttribute("aria-label"), "命令输出");
   assert.equal(blocks[0].textContent, output);

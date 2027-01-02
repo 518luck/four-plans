@@ -1,8 +1,7 @@
 // One-line, argument-derived summary shown after a tool call's display name in
 // chat summaries. Raw arguments are allowed here; they are user-facing chat
-// chrome, not model input or application logs.
-
-const SUMMARY_LIMIT = 200;
+// chrome, not model input or application logs. The full value is kept so the
+// step row never hides part of a command; the terminal card shows it in full.
 
 // Preferred argument field per tool; the first non-empty string wins.
 const SUMMARY_KEYS: Record<string, readonly string[]> = {
@@ -23,10 +22,7 @@ const SUMMARY_KEYS: Record<string, readonly string[]> = {
 
 function firstLine(text: string) {
   const line = text.split(/\r?\n/, 1)[0]?.trim();
-  if (!line) return undefined;
-  return line.length > SUMMARY_LIMIT
-    ? line.slice(0, SUMMARY_LIMIT - 1) + "…"
-    : line;
+  return line || undefined;
 }
 
 function stringValue(value: unknown) {
