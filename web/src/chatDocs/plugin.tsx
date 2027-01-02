@@ -13,7 +13,11 @@ import type { ChatDock } from "../chatDock/dock";
 import type { ChatSlotProps, TabProps } from "../chatPlugins/host";
 import type { ChatDocSummary } from "../../../shared/chatDocs";
 import { ApiError } from "../api";
-import { HostArtifactLibrary } from "../chatHostArtifacts/plugin";
+import {
+  CreationTileIcon,
+  creationTileClass,
+  HostArtifactLibrary,
+} from "../chatHostArtifacts/plugin";
 
 const Document = lazy(() => import("./Document"));
 const docsUrl = (sessionId: string) =>
@@ -100,21 +104,27 @@ export function CreateDocument({
     }
   }
   return (
-    <div className="mt-2">
+    <div className={text ? "mt-2" : "min-w-0"}>
       <Button
         variant={text ? "secondary" : "ghost"}
         size={text ? "sm" : "lg"}
+        className={text ? undefined : creationTileClass}
         disabled={disabled || busy}
         onClick={create}
       >
-        {busy ? (
-          <LoaderCircle className="animate-spin" />
-        ) : text ? (
-          <File />
-        ) : (
-          <span className="rounded-lg bg-blue-500/10 p-2 text-blue-400">
+        {text ? (
+          busy ? (
+            <LoaderCircle className="animate-spin" />
+          ) : (
             <File />
-          </span>
+          )
+        ) : (
+          <CreationTileIcon
+            color="bg-blue-500/10 text-blue-600 dark:text-blue-400"
+            busy={busy}
+          >
+            <File />
+          </CreationTileIcon>
         )}
         {text ? "创建文档" : "文档"}
       </Button>
@@ -140,8 +150,8 @@ function Library({
 }) {
   return (
     <div className="flex h-full overflow-auto px-6 py-10">
-      <div className="m-auto w-full max-w-72 text-foreground">
-        <h3 className="text-xs text-muted-foreground">创作新内容</h3>
+      <div className="m-auto w-full max-w-[244px] text-foreground">
+        <h3 className="px-2.5 text-xs text-muted-foreground">创作新内容</h3>
         <HostArtifactLibrary
           library={library}
           sessionId={sessionId}
@@ -155,9 +165,11 @@ function Library({
             disabled={editing}
           />
         </HostArtifactLibrary>
-        <p className="mt-6 text-sm text-muted-foreground">
-          创建文档后，可在摘要中打开。
-        </p>
+        <div className="mt-5 px-2.5">
+          <p className="text-sm text-muted-foreground">
+            创建文档后，可在摘要中打开。
+          </p>
+        </div>
       </div>
     </div>
   );

@@ -26,14 +26,42 @@ import {
 } from "../../../shared/chatHostArtifacts";
 
 const entries = [
-  { type: "design", label: "设计", color: "bg-violet-400/10 text-violet-400" },
-  { type: "slides", label: "幻灯片", color: "bg-amber-500/10 text-amber-500" },
+  {
+    type: "design",
+    label: "设计",
+    color: "bg-violet-500/10 text-violet-600 dark:text-violet-400",
+  },
+  {
+    type: "slides",
+    label: "幻灯片",
+    color: "bg-orange-500/10 text-orange-600 dark:text-orange-400",
+  },
   {
     type: "sheets",
     label: "电子表格",
-    color: "bg-emerald-500/10 text-emerald-500",
+    color: "bg-green-500/10 text-green-600 dark:text-green-400",
   },
 ] as const;
+
+/** One entry in the 2×2 "创作新内容" grid. */
+export const creationTileClass =
+  "h-10 w-full justify-start gap-2.5 px-2.5 font-normal";
+
+export function CreationTileIcon({
+  color,
+  busy,
+  children,
+}: {
+  color: string;
+  busy: boolean;
+  children: ReactNode;
+}) {
+  return (
+    <span className={"rounded-md p-1.5 " + color}>
+      {busy ? <LoaderCircle className="size-4 animate-spin" /> : children}
+    </span>
+  );
+}
 
 export function HostArtifactLibrary({
   sessionId,
@@ -56,12 +84,16 @@ export function HostArtifactLibrary({
   );
   const [busy, setBusy] = useState<ChatHostArtifactType>();
   const [error, setError] = useState("");
+  const [listError, setListError] = useState("");
   const [retry, reload] = useState(0);
   const signedIn = status?.signedIn;
   useEffect(() => {
-    if (!signedIn) return;
+    if (!signedIn) {
+      setListError("");
+      return;
+    }
     const controller = new AbortController();
-    setError("");
+    setListError("");
     listHostArtifacts(sessionId, controller.signal)
       .then(({ artifacts }) => {
         if (controller.signal.aborted) return;
@@ -87,7 +119,7 @@ export function HostArtifactLibrary({
       })
       .catch((cause) => {
         if (!controller.signal.aborted)
-          setError(
+          setListError(
             cause instanceof ApiError ? cause.message : "作品列表读取失败",
           );
       });
@@ -95,8 +127,20 @@ export function HostArtifactLibrary({
   }, [sessionId, artifactIndex, signedIn, retry]);
   async function create(type: ChatHostArtifactType) {
     if (busy || editing) return;
-    setBusy(type);
     setError("");
+    if (status && !status.configured) {
+      setError("作品服务尚未配置");
+      return;
+    }
+    if (status && !status.available) {
+      setError("作品服务暂时不可用，请稍后重试");
+      return;
+    }
+    if (status && !status.signedIn) {
+      openArtifactsSignIn();
+      return;
+    }
+    setBusy(type);
     try {
       const { artifact } = await createHostArtifact(sessionId, type);
       dock.openHostArtifact(artifact, library);
@@ -115,28 +159,23 @@ export function HostArtifactLibrary({
   }
   return (
     <>
-      <div className="grid grid-cols-2 gap-x-2">
+      <div className="mt-2.5 grid grid-cols-2">
         {children}
-        {signedIn &&
-          entries.map(({ type, label, color }) => (
-            <Button
-              key={type}
-              className="mt-2 justify-start"
-              variant="ghost"
-              size="lg"
-              disabled={editing || !!busy}
-              onClick={() => void create(type)}
-            >
-              {busy === type ? (
-                <LoaderCircle className="animate-spin" />
-              ) : (
-                <span className={"rounded-lg p-2 " + color}>
-                  <HostArtifactIcon type={type} />
-                </span>
-              )}
-              {label}
-            </Button>
-          ))}
+        {entries.map(({ type, label, color }) => (
+          <Button
+            key={type}
+            className={creationTileClass}
+            variant="ghost"
+            size="lg"
+            disabled={editing || !!busy}
+            onClick={() => void create(type)}
+          >
+            <CreationTileIcon color={color} busy={busy === type}>
+              <HostArtifactIcon type={type} />
+            </CreationTileIcon>
+            {label}
+          </Button>
+        ))}
       </div>
       {status?.configured && !status.available ? (
         <Button
@@ -163,6 +202,11 @@ export function HostArtifactLibrary({
       {error && (
         <div role="alert" className="mt-1 text-xs text-destructive">
           {error}
+        </div>
+      )}
+      {listError && (
+        <div role="alert" className="mt-1 text-xs text-destructive">
+          {listError}
           <Button
             variant="ghost"
             size="sm"

@@ -127,5 +127,5 @@ test("作品列表请求失败可重试，创建时失去登录会显示登录�
   await waitFor(() => expect(attempts).toBe(2));
   fireEvent.click(screen.getByRole("button", { name: "设计" }));
   await screen.findByRole("button", { name: /登录后/ });
-  expect(screen.queryByRole("button", { name: "设计" })).toBeNull();
+  expect(screen.getByRole("button", { name: "设计" })).toBeTruthy();
 });

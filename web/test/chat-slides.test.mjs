@@ -9,6 +9,7 @@ import {
 import { HostArtifactFrame } from "../src/chatHostArtifacts/HostArtifactFrame";
 import { HostArtifactTabTitle } from "../src/chatHostArtifacts/TabTitle";
 import { resetOpenArtifactsStatus } from "../src/chatHostArtifacts/status";
+import { docsPlugin } from "../src/chatDocs/plugin";
 
 const sessionA = "a".repeat(24);
 const sessionB = "b".repeat(24);
@@ -159,7 +160,7 @@ test("同一会话可创建多份幻灯片，每次都按新作品 ID 打开标�
   ).toHaveLength(2);
 });
 
-test("未配置时隐藏幻灯片入口且不读取列表；未登录时只提供 Host 登录页", async () => {
+test("未配置时仍显示创作入口并在点击后提示，不读取作品列表；未登录时提供 Host 登录页", async () => {
   const unconfigured = vi.fn(async (url) => {
     if (url === "/api/open-artifacts")
       return Response.json({
@@ -186,8 +187,20 @@ test("未配置时隐藏幻灯片入口且不读取列表；未登录时只提�
       expect.anything(),
     ),
   );
-  expect(screen.queryByRole("button", { name: /幻灯片/ })).toBeNull();
-  expect(unconfigured).toHaveBeenCalledTimes(1);
+  expect(screen.getByRole("button", { name: "设计" })).toBeTruthy();
+  expect(screen.getByRole("button", { name: "幻灯片" })).toBeTruthy();
+  expect(screen.getByRole("button", { name: "电子表格" })).toBeTruthy();
+  expect(
+    unconfigured.mock.calls.filter(([url]) => url === "/api/open-artifacts"),
+  ).toHaveLength(1);
+  fireEvent.click(screen.getByRole("button", { name: "幻灯片" }));
+  expect((await screen.findByRole("alert")).textContent).toContain(
+    "作品服务尚未配置",
+  );
+  expect(screen.queryByRole("button", { name: "刷新列表" })).toBeNull();
+  expect(
+    unconfigured.mock.calls.filter(([url]) => url === "/api/open-artifacts"),
+  ).toHaveLength(1);
   first.unmount();
 
   resetOpenArtifactsStatus();
@@ -217,12 +230,55 @@ test("未配置时隐藏幻灯片入口且不读取列表；未登录时只提�
   const login = await screen.findByRole("button", {
     name: "登录后使用设计、幻灯片和表格",
   });
+  expect(screen.getByRole("button", { name: "设计" })).toBeTruthy();
+  expect(screen.getByRole("button", { name: "幻灯片" })).toBeTruthy();
+  expect(screen.getByRole("button", { name: "电子表格" })).toBeTruthy();
   fireEvent.click(login);
   expect(open).toHaveBeenCalledWith(
     expect.stringMatching(/^\/auth\/sign-in\?return_to=/),
     "_blank",
     "noopener",
   );
+});
+
+test("文档目录始终按 2×2 顺序显示文档、设计、幻灯片和电子表格", async () => {
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (url) => {
+      if (url === "/api/open-artifacts")
+        return Response.json({
+          configured: false,
+          available: false,
+          signedIn: false,
+          user: null,
+        });
+      throw new Error("unexpected request " + url);
+    }),
+  );
+  let DocTab;
+  docsPlugin.apply({
+    slots: {
+      register(meta, component) {
+        if (meta.name === "chat.tab" && meta.id === "docs") DocTab = component;
+      },
+    },
+  });
+  const dock = createDock(sessionA);
+  render(
+    createElement(DocTab, {
+      sessionId: sessionA,
+      tab: { kind: "docs", id: "library" },
+      overview: { dock },
+      files: { editing: false },
+    }),
+  );
+  const doc = await screen.findByRole("button", { name: "文档" });
+  const grid = doc.parentElement.parentElement;
+  expect(
+    [...grid.querySelectorAll("button")].map((button) =>
+      button.textContent.trim(),
+    ),
+  ).toEqual(["文档", "设计", "幻灯片", "电子表格"]);
 });
 
 test("作品页只在已登录且可用时加载 /a/<id>，标题变更安全回写并更新标签", async () => {
