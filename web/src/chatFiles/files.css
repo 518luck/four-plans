@@ -46,6 +46,19 @@
   min-height: 0;
   overflow: hidden;
 }
+.chat-file-body > .page-loading {
+  min-height: 0;
+}
+.chat-file-message {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  padding: 20px;
+  text-align: center;
+}
 .chat-file-canvas {
   flex: 1;
   overflow: auto;

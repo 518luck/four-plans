@@ -1,4 +1,5 @@
 import { Button } from "@/components/ui/button";
+import PageLoading from "../PageLoading";
 
 export type ViewerProps = {
   data: ArrayBuffer;
@@ -9,26 +10,22 @@ export type ViewerProps = {
   cancel: () => void;
   save: (exportBytes: () => Promise<ArrayBuffer>) => void;
 };
-export const loading = (
-  <p className="m-auto text-sm" role="status">
-    正在打开文件…
-  </p>
-);
+export const loading = <PageLoading>正在打开文件…</PageLoading>;
 export const failed = (
-  <p className="m-auto p-5 text-sm" role="alert">
-    无法预览此文件，请下载后查看。
-  </p>
+  <div className="chat-file-message" role="alert">
+    <p className="text-sm">无法预览此文件，请下载后查看。</p>
+  </div>
 );
 
 export function ViewerFailure({ cancel }: { cancel?: () => void }) {
   return (
-    <>
-      {failed}
+    <div className="chat-file-message" role="alert">
+      <p className="text-sm">无法预览此文件，请下载后查看。</p>
       {cancel && (
         <Button variant="outline" onClick={cancel}>
           取消编辑
         </Button>
       )}
-    </>
+    </div>
   );
 }

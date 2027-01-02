@@ -1,7 +1,10 @@
 // @vitest-environment node
 import assert from "node:assert/strict";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
 import { test } from "vitest";
 import { replyFiles } from "../src/chatFiles/artifacts.ts";
+import { failed, loading, ViewerFailure } from "../src/chatFiles/Viewer.tsx";
 
 const id = "a".repeat(32);
 const base = "/api/chat/artifacts/" + id;
@@ -46,4 +49,24 @@ test("外部地址、不同名链接和路径不进入文件面板", () => {
     link("test.png"),
   ].join(" · ");
   assert.deepEqual(replyFiles({ id, role: "assistant", content }), []);
+});
+
+test("文件预览的加载和失败状态在内容区居中并复用四格加载提示", () => {
+  const loadingHtml = renderToStaticMarkup(loading);
+  assert.match(loadingHtml, /class="page-loading" role="status"/);
+  assert.match(loadingHtml, /class="brand-mark"/);
+  assert.match(loadingHtml, /正在打开文件…/);
+  assert.match(loadingHtml, /class="page-loading-label"/);
+
+  for (const html of [
+    renderToStaticMarkup(failed),
+    renderToStaticMarkup(createElement(ViewerFailure, { cancel: () => {} })),
+  ]) {
+    assert.match(html, /class="chat-file-message" role="alert"/);
+    assert.match(html, /无法预览此文件，请下载后查看。/);
+  }
+  assert.match(
+    renderToStaticMarkup(createElement(ViewerFailure, { cancel: () => {} })),
+    /取消编辑/,
+  );
 });
