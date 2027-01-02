@@ -664,6 +664,8 @@
 }
 
 .ai-chat-catalog-controls .ai-chat-catalog-filter > button {
+  position: relative;
+  isolation: isolate;
   height: 28px;
   padding-inline: 8px;
   gap: 4px;
@@ -674,8 +676,17 @@
   .ai-chat-catalog-filter
   > button[aria-pressed="true"] {
   color: var(--accent);
-  background: color-mix(in srgb, var(--accent) 10%, transparent);
+  background: transparent;
   box-shadow: none;
+}
+
+.ai-chat-catalog-filter-indicator {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  background: color-mix(in srgb, var(--accent) 10%, transparent);
+  pointer-events: none;
 }
 
 .ai-chat-catalog-controls .ai-chat-catalog-filter [data-slot="badge"] {

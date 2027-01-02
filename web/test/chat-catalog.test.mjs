@@ -608,10 +608,26 @@ test("运行时插件筛选位于顶部搜索框旁，筛选和计数随搜索�
     null,
   );
   assert.deepEqual(labels(), ["全部3", "可开关1", "核心固定2"]);
+  assert.equal(
+    filterGroup().querySelectorAll(".ai-chat-catalog-filter-indicator").length,
+    1,
+  );
+  assert.ok(
+    filterGroup().querySelector(
+      'button[aria-pressed="true"] .ai-chat-catalog-filter-indicator',
+    ),
+  );
   assert.deepEqual(requests, [["/api/chat/runtime-plugins", "GET"]]);
 
   fireEvent.click(within(filter).getByRole("button", { name: /^可开关/ }));
   assert.deepEqual(rowNames(), ["SkillRegistry"]);
+  assert.ok(
+    filterGroup()
+      .querySelector('button[aria-pressed="true"]')
+      .textContent.replace(/\s+/g, " ")
+      .trim()
+      .startsWith("可开关"),
+  );
 
   fireEvent.change(search, { target: { value: "Pi 供应商" } });
   assert.deepEqual(labels(), ["全部1", "核心固定1"]);

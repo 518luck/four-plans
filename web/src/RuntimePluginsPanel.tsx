@@ -1,4 +1,5 @@
 import { useId, useState } from "react";
+import { motion, useReducedMotion } from "motion/react";
 import PageLoading from "./PageLoading";
 import Modal from "./Modal";
 import { FilterToggleGroup } from "./interactions";
@@ -79,6 +80,7 @@ export function RuntimePluginFilters({
   value: RuntimePluginFilter;
   onChange: (value: RuntimePluginFilter) => void;
 }) {
+  const reducedMotion = useReducedMotion();
   const filters = runtimePluginFilterOptions(plugins, search);
   const active = filters.find((option) => option.value === value) ?? filters[0];
   if (!active) return null;
@@ -86,6 +88,20 @@ export function RuntimePluginFilters({
     <FilterToggleGroup<RuntimePluginFilter>
       className="ai-chat-catalog-filter"
       ariaLabel="按控制方式筛选运行时插件"
+      activeIndicator={
+        <motion.span
+          aria-hidden="true"
+          className="ai-chat-catalog-filter-indicator"
+          layoutId={
+            reducedMotion ? undefined : "runtime-plugin-filter-indicator"
+          }
+          transition={
+            reducedMotion
+              ? { duration: 0 }
+              : { type: "tween", duration: 0.22, ease: "easeOut" }
+          }
+        />
+      }
       items={filters.map(({ value, label, entries }) => ({
         value,
         label,
