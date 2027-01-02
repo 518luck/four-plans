@@ -44,7 +44,7 @@ export default function ReplyFiles({
                 className="chat-reply-file-open"
                 href={file.url}
                 title={file.name}
-                aria-label={`${downloadOnly ? "下载" : "打开"} ${file.name}`}
+                aria-label={`${downloadOnly ? "下载完整输出" : "打开"} ${file.name}`}
                 {...(downloadOnly ? { download: file.name } : {})}
               >
                 <span className="chat-reply-file-icon" aria-hidden="true">
@@ -57,17 +57,15 @@ export default function ReplyFiles({
                   </span>
                 </span>
               </a>
-              {!downloadOnly && (
-                <a
-                  className="chat-reply-file-download"
-                  href={file.url}
-                  download={file.name}
-                  title={`下载 ${file.name}`}
-                  aria-label={`下载 ${file.name}`}
-                >
-                  <Download aria-hidden="true" />
-                </a>
-              )}
+              <a
+                className="chat-reply-file-download"
+                href={file.url}
+                download={file.name}
+                title={`下载 ${file.name}`}
+                aria-label={`下载 ${file.name}`}
+              >
+                <Download aria-hidden="true" />
+              </a>
             </li>
           );
         })}

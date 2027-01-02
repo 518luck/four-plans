@@ -230,3 +230,8 @@
     transition: none;
   }
 }
+
+/* A log card is a download, so keep its download icon visible without hover. */
+.chat-reply-file[data-format="log"] .chat-reply-file-download {
+  opacity: 1;
+}

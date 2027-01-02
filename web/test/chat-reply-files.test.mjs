@@ -186,8 +186,11 @@ test("完整输出以可直接下载的卡片展示并参与全部下载", () =>
   const open = card.querySelector(".chat-reply-file-open");
   assert.equal(open.getAttribute("href"), url(log));
   assert.equal(open.getAttribute("download"), log);
-  assert.equal(open.getAttribute("aria-label"), "下载 " + log);
-  assert.equal(card.querySelector(".chat-reply-file-download"), null);
+  assert.equal(open.getAttribute("aria-label"), "下载完整输出 " + log);
+  const download = card.querySelector(".chat-reply-file-download");
+  assert.equal(download.getAttribute("href"), url(log));
+  assert.equal(download.getAttribute("download"), log);
+  assert.equal(download.getAttribute("aria-label"), "下载 " + log);
   assert.equal(doc.querySelector(".chat-reply-files-zip").getAttribute("href"), base);
 
   const only = parse(
@@ -214,9 +217,14 @@ test("完整输出卡片点击直接下载，不打开文件预览", () => {
   }
   render(createElement(Harness));
   const card = screen.getByRole("link", {
-    name: "下载 command-output-1.log",
+    name: "下载完整输出 command-output-1.log",
   });
   assert.equal(card.hasAttribute("download"), true);
   assert.equal(fireEvent.click(card), true);
+  const icon = screen.getByRole("link", {
+    name: "下载 command-output-1.log",
+  });
+  assert.equal(icon.hasAttribute("download"), true);
+  assert.equal(fireEvent.click(icon), true);
   assert.deepEqual(open.mock.calls, []);
 });
