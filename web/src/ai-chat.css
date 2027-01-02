@@ -650,6 +650,29 @@
   display: none;
 }
 
+.ai-chat-catalog-controls {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 12px;
+  min-width: 0;
+}
+
+.ai-chat-catalog-controls .ai-chat-catalog-filter {
+  margin-bottom: 6px;
+}
+
+.ai-chat-catalog-controls .ai-chat-catalog-filter button {
+  height: 28px;
+  font-size: 13px;
+}
+
+.ai-chat-catalog-controls .ai-chat-catalog-filter [aria-pressed="true"] {
+  color: var(--accent);
+  background: var(--surface);
+  box-shadow: 0 1px 3px var(--focus-shadow);
+}
+
 .ai-chat-more-tabs {
   display: grid;
   grid-auto-flow: column;
@@ -1303,6 +1326,23 @@
   }
 }
 
+@container chat-more (max-width: 1200px) {
+  .ai-chat-catalog-bar:has(.ai-chat-catalog-filter) {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 12px;
+    border-bottom: 0;
+  }
+
+  .ai-chat-catalog-bar:has(.ai-chat-catalog-filter) .ai-chat-more-navigation {
+    border-bottom: 1px solid var(--sidebar-edge);
+  }
+
+  .ai-chat-catalog-bar:has(.ai-chat-catalog-filter) .ai-chat-catalog-controls {
+    width: 100%;
+  }
+}
+
 @container chat-more (max-width: 1050px) {
   .ai-chat-more-tabs {
     grid-auto-columns: auto;
@@ -1327,6 +1367,18 @@
   .ai-chat-more-navigation,
   .ai-chat-catalog-search {
     width: 100%;
+    margin-bottom: 0;
+  }
+
+  .ai-chat-catalog-controls {
+    width: 100%;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 12px;
+  }
+
+  .ai-chat-catalog-controls .ai-chat-catalog-filter {
+    align-self: flex-start;
     margin-bottom: 0;
   }
 
@@ -1977,10 +2029,10 @@
 }
 
 .ai-chat-stage.is-empty .ai-chat-compose-area {
-  /* Scale from 640px at a 1440px viewport to 1440px at 2080px. */
+  /* Scale from 640px at a 1440px viewport, capped at the message column width. */
   width: min(
     calc(100% - 2 * var(--workspace-gutter)),
-    clamp(640px, 125vw - 1160px, 1440px)
+    clamp(640px, 125vw - 1160px, var(--chat-width))
   );
   margin-block: auto;
   padding-block: 30px 64px;
@@ -2012,10 +2064,6 @@
   text-decoration: underline;
   text-underline-offset: 3px;
   font-weight: 600;
-}
-
-.ai-chat-composer:focus-within {
-  border-color: color-mix(in srgb, var(--focus-ring) 65%, var(--border));
 }
 
 .ai-chat-stage .ai-chat-compose-area:has([data-layout="expanded"]) {

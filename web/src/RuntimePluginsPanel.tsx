@@ -17,6 +17,7 @@ import {
 import { ChatCatalogNoResults } from "./ChatCatalogCard";
 import { matchesCatalog } from "./chatCatalog";
 import type {
+  RuntimePlugin,
   RuntimePluginPatch,
   RuntimePlugins,
 } from "../../shared/contracts";
@@ -29,7 +30,72 @@ export type RuntimePluginsCatalog = {
   save: (patch: RuntimePluginPatch) => Promise<boolean>;
 };
 
-type PluginFilter = "all" | "switchable" | "fixed";
+export type RuntimePluginFilter = "all" | "switchable" | "fixed";
+
+export type RuntimePluginFilterOption = {
+  value: RuntimePluginFilter;
+  label: string;
+  entries: RuntimePlugin[];
+};
+
+export function runtimePluginFilterOptions(
+  plugins: RuntimePlugin[],
+  search: string,
+): RuntimePluginFilterOption[] {
+  const matches = plugins.filter((plugin) =>
+    matchesCatalog(
+      search,
+      plugin.name,
+      plugin.package,
+      plugin.version,
+      plugin.description,
+    ),
+  );
+  return (
+    [
+      { value: "all", label: "全部", entries: matches },
+      {
+        value: "switchable",
+        label: "可开关",
+        entries: matches.filter((plugin) => !plugin.fixed),
+      },
+      {
+        value: "fixed",
+        label: "核心固定",
+        entries: matches.filter((plugin) => plugin.fixed),
+      },
+    ] as const
+  ).filter(({ entries }) => entries.length);
+}
+
+export function RuntimePluginFilters({
+  plugins,
+  search,
+  value,
+  onChange,
+}: {
+  plugins: RuntimePlugin[];
+  search: string;
+  value: RuntimePluginFilter;
+  onChange: (value: RuntimePluginFilter) => void;
+}) {
+  const filters = runtimePluginFilterOptions(plugins, search);
+  const active = filters.find((option) => option.value === value) ?? filters[0];
+  if (!active) return null;
+  return (
+    <FilterToggleGroup<RuntimePluginFilter>
+      className="segmented-control ai-chat-catalog-filter"
+      ariaLabel="按控制方式筛选运行时插件"
+      items={filters.map(({ value, label, entries }) => ({
+        value,
+        label,
+        count: entries.length,
+      }))}
+      value={active.value}
+      onChange={onChange}
+    />
+  );
+}
 
 const pluginGroups = [
   {
@@ -53,43 +119,20 @@ const pluginGroups = [
 export default function RuntimePluginsPanel({
   visible,
   search,
+  filter,
   catalog,
 }: {
   visible: boolean;
   search: string;
+  filter: RuntimePluginFilter;
   catalog: RuntimePluginsCatalog;
 }) {
   const headingId = useId();
-  const [filter, setFilter] = useState<PluginFilter>("all");
   const [detailName, setDetailName] = useState<string>();
   if (!visible) return null;
   const { items, loadError, retry, saving, save } = catalog;
   const detail = items?.plugins.find((plugin) => plugin.name === detailName);
-  const matches =
-    items?.plugins.filter((plugin) =>
-      matchesCatalog(
-        search,
-        plugin.name,
-        plugin.package,
-        plugin.version,
-        plugin.description,
-      ),
-    ) ?? [];
-  const filters = (
-    [
-      { value: "all", label: "全部", entries: matches },
-      {
-        value: "switchable",
-        label: "可开关",
-        entries: matches.filter((plugin) => !plugin.fixed),
-      },
-      {
-        value: "fixed",
-        label: "核心固定",
-        entries: matches.filter((plugin) => plugin.fixed),
-      },
-    ] as const
-  ).filter(({ entries }) => entries.length);
+  const filters = runtimePluginFilterOptions(items?.plugins ?? [], search);
   const active = filters.find(({ value }) => value === filter) ?? filters[0];
   const groups = active
     ? pluginGroups
@@ -126,22 +169,7 @@ export default function RuntimePluginsPanel({
         </Alert>
       )}
       {!items && !loadError && <PageLoading>正在读取运行时插件…</PageLoading>}
-      {items && !matches.length && <ChatCatalogNoResults />}
-      {filters.length > 0 && (
-        <div className="mb-4 flex flex-wrap items-center gap-3">
-          <FilterToggleGroup<PluginFilter>
-            className="segmented-control"
-            ariaLabel="按控制方式筛选运行时插件"
-            items={filters.map(({ value, label, entries }) => ({
-              value,
-              label,
-              count: entries.length,
-            }))}
-            value={active.value}
-            onChange={setFilter}
-          />
-        </div>
-      )}
+      {items && !filters.length && <ChatCatalogNoResults />}
       {groups.length > 0 && (
         <Table
           className="ai-chat-runtime-plugin-table"

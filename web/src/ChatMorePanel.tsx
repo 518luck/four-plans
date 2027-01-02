@@ -27,7 +27,10 @@ import AiChatRolesPanel from "./AiChatRolesPanel";
 import AiChatSkillsPanel from "./AiChatSkillsPanel";
 import type { ActiveChatModel } from "./aiChatModels";
 import AiChatToolsPanel from "./AiChatToolsPanel";
-import RuntimePluginsPanel from "./RuntimePluginsPanel";
+import RuntimePluginsPanel, {
+  RuntimePluginFilters,
+  type RuntimePluginFilter,
+} from "./RuntimePluginsPanel";
 import {
   moreGroupFor,
   moreGroups,
@@ -139,6 +142,8 @@ export default function ChatMorePanel({
     schedule: "",
     personalities: "",
   });
+  const [runtimePluginFilter, setRuntimePluginFilter] =
+    useState<RuntimePluginFilter>("all");
   const searchLabel =
     searchKey === "contextDetail"
       ? "搜索可关联的能力"
@@ -180,6 +185,20 @@ export default function ChatMorePanel({
       )}
     </InputGroup>
   );
+  const barTrailing =
+    tab === "runtime-plugins" && searchField ? (
+      <div className="ai-chat-catalog-controls">
+        <RuntimePluginFilters
+          plugins={runtimePluginsCatalog.items?.plugins ?? []}
+          search={searches["runtime-plugins"]}
+          value={runtimePluginFilter}
+          onChange={setRuntimePluginFilter}
+        />
+        {searchField}
+      </div>
+    ) : (
+      searchField
+    );
 
   function toolPanel(section: "tools" | "extensions") {
     return (
@@ -258,7 +277,7 @@ export default function ChatMorePanel({
           </div>
           {tab !== "schedule" &&
             !(tab === "skills" && marketOpen) &&
-            searchField}
+            barTrailing}
         </div>
         {toolPanel("tools")}
         <TabsContent value="context" keepMounted>
@@ -303,6 +322,7 @@ export default function ChatMorePanel({
           <RuntimePluginsPanel
             visible={visible && tab === "runtime-plugins"}
             search={searches["runtime-plugins"]}
+            filter={runtimePluginFilter}
             catalog={runtimePluginsCatalog}
           />
         </TabsContent>

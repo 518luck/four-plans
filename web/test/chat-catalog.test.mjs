@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { resolve } from "node:path";
-import { test } from "vitest";
+import { test, vi } from "vitest";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import {
@@ -363,6 +363,7 @@ test("运行时插件面板按可控性分组和筛选，点击查看详情并�
         createElement(RuntimePluginsPanel, {
           visible: true,
           search,
+          filter: "all",
           catalog,
           ...extra,
         }),
@@ -384,14 +385,6 @@ test("运行时插件面板按可控性分组和筛选，点击查看详情并�
         'table[aria-label="运行时插件列表"] tbody th[scope="rowgroup"]',
       ),
       (cell) => cell.textContent.replace(/\s+/g, " ").trim(),
-    );
-  }
-  function filterButtons(page) {
-    return Array.from(
-      page.querySelectorAll(
-        '[role="group"][aria-label="按控制方式筛选运行时插件"] button',
-      ),
-      (button) => button.textContent.replace(/\s+/g, " ").trim(),
     );
   }
   const page = render("");
@@ -421,7 +414,6 @@ test("运行时插件面板按可控性分组和筛选，点击查看详情并�
     ["AgentLoop", "驱动 Agent 循环：模型判断、调用工具、回填结果。"],
     ["llm-pi-ai", "Pi 供应商适配器。"],
   ]);
-  assert.deepEqual(filterButtons(page), ["全部3", "可开关1", "核心固定2"]);
   assert.ok(
     page.querySelector(
       'button[aria-label="插件详情：SkillRegistry"][aria-haspopup="dialog"]',
@@ -451,11 +443,17 @@ test("运行时插件面板按可控性分组和筛选，点击查看详情并�
   assert.deepEqual(rows(render("dsh-llm-pi")), [
     ["llm-pi-ai", "Pi 供应商适配器。"],
   ]);
-  assert.deepEqual(filterButtons(render("Pi 供应商")), ["全部1", "核心固定1"]);
   assert.equal(rows(render("0.3.0-rc.4")).length, 3);
   assert.equal(rows(render("no-such-plugin")).length, 0);
-  assert.deepEqual(filterButtons(render("no-such-plugin")), []);
   assert.match(render("no-such-plugin").body.textContent, /没有匹配的结果/);
+  assert.deepEqual(
+    rows(render("", { filter: "switchable" })).map(([name]) => name),
+    ["SkillRegistry"],
+  );
+  assert.deepEqual(
+    rows(render("", { filter: "fixed" })).map(([name]) => name),
+    ["AgentLoop", "llm-pi-ai"],
+  );
 
   const failed = render("", {
     catalog: {
@@ -471,6 +469,7 @@ test("运行时插件面板按可控性分组和筛选，点击查看详情并�
       createElement(RuntimePluginsPanel, {
         visible: false,
         search: "",
+        filter: "all",
         catalog,
       }),
     ),
@@ -481,6 +480,7 @@ test("运行时插件面板按可控性分组和筛选，点击查看详情并�
     createElement(RuntimePluginsPanel, {
       visible: true,
       search: "",
+      filter: "all",
       catalog,
     }),
   );
@@ -494,25 +494,6 @@ test("运行时插件面板按可控性分组和筛选，点击查看详情并�
   assert.equal(fixed.getAttribute("aria-disabled"), "true");
   fireEvent.click(fixed);
   assert.equal(calls.length, 1);
-
-  // 筛选只显示对应分组，控件顺序保持可开关在上、核心固定在下。
-  fireEvent.click(screen.getByRole("button", { name: /^可开关/ }));
-  assert.deepEqual(rows(document), [
-    ["SkillRegistry", "收集、合并和解析可用技能，供技能列表和按需加载使用。"],
-  ]);
-  assert.deepEqual(groupLabels(document), [
-    "可开关 1 项 · 开关立即生效，刷新后保持",
-  ]);
-  fireEvent.click(screen.getByRole("button", { name: /^核心固定/ }));
-  assert.deepEqual(
-    rows(document).map(([name]) => name),
-    ["AgentLoop", "llm-pi-ai"],
-  );
-  fireEvent.click(screen.getByRole("button", { name: /^全部/ }));
-  assert.deepEqual(
-    rows(document).map(([name]) => name),
-    ["SkillRegistry", "AgentLoop", "llm-pi-ai"],
-  );
 
   // 点击插件行打开详情：用途、包名、版本、控制方式、状态和开关都在弹窗里。
   fireEvent.click(
@@ -549,6 +530,103 @@ test("运行时插件面板按可控性分组和筛选，点击查看详情并�
   assert.equal(lockedSwitch.getAttribute("aria-disabled"), "true");
   fireEvent.click(lockedSwitch);
   assert.equal(calls.length, 2);
+});
+
+test("运行时插件筛选位于顶部搜索框旁，筛选和计数随搜索变化", async () => {
+  const requests = [];
+  const plugins = [
+    {
+      name: "AgentLoop",
+      package: "@deepseek-ai/dsh-agent-loop",
+      version: "0.3.0-rc.4",
+      description: "驱动 Agent 循环：模型判断、调用工具、回填结果。",
+      fixed: true,
+      enabled: true,
+    },
+    {
+      name: "SkillRegistry",
+      package: "@deepseek-ai/dsh-skill",
+      version: "0.3.0-rc.4",
+      description: "收集、合并和解析可用技能，供技能列表和按需加载使用。",
+      fixed: false,
+      enabled: true,
+    },
+    {
+      name: "llm-pi-ai",
+      package: "@deepseek-ai/dsh-llm-pi-ai",
+      version: "0.3.0-rc.4",
+      description: "Pi 供应商适配器。",
+      fixed: true,
+      enabled: true,
+    },
+  ];
+  vi.stubGlobal("fetch", async (url, init) => {
+    requests.push([url, init?.method ?? "GET"]);
+    if (url === "/api/chat/runtime-plugins")
+      return Response.json({ cordis: "4.2.1", plugins });
+    return Response.json({ error: "未模拟" }, { status: 503 });
+  });
+  renderDom(
+    createElement(ChatMorePanel, {
+      visible: true,
+      tab: "runtime-plugins",
+      onTabChange: () => {},
+      editingScope: null,
+      onEditingScopeChange: () => {},
+      config: { roles: [], settings: null },
+      schedule: { revision: 0 },
+      onUnauthorized: () => {},
+    }),
+  );
+  const filterGroup = () =>
+    document.querySelector(
+      '[role="group"][aria-label="按控制方式筛选运行时插件"]',
+    );
+  const labels = () =>
+    Array.from(filterGroup().querySelectorAll("button"), (button) =>
+      button.textContent.replace(/\s+/g, " ").trim(),
+    );
+  const rowNames = () =>
+    Array.from(
+      document.querySelectorAll('table[aria-label="运行时插件列表"] tbody tr'),
+      (row) => row.querySelector("td")?.textContent.trim(),
+    ).filter(Boolean);
+  const filter = await screen.findByRole("group", {
+    name: "按控制方式筛选运行时插件",
+  });
+  const bar = document.querySelector(".ai-chat-catalog-bar");
+  const search = bar.querySelector('input[aria-label="搜索运行时插件"]');
+  assert.ok(bar.contains(filter));
+  assert.ok(bar.contains(search));
+  assert.ok(
+    filter.compareDocumentPosition(search) & Node.DOCUMENT_POSITION_FOLLOWING,
+  );
+  assert.equal(
+    document.querySelector(
+      '[role="tabpanel"] [role="group"][aria-label="按控制方式筛选运行时插件"]',
+    ),
+    null,
+  );
+  assert.deepEqual(labels(), ["全部3", "可开关1", "核心固定2"]);
+  assert.deepEqual(requests, [["/api/chat/runtime-plugins", "GET"]]);
+
+  fireEvent.click(within(filter).getByRole("button", { name: /^可开关/ }));
+  assert.deepEqual(rowNames(), ["SkillRegistry"]);
+
+  fireEvent.change(search, { target: { value: "Pi 供应商" } });
+  assert.deepEqual(labels(), ["全部1", "核心固定1"]);
+  assert.deepEqual(rowNames(), ["llm-pi-ai"]);
+  assert.equal(
+    filterGroup()
+      .querySelector('button[aria-pressed="true"]')
+      .textContent.replace(/\s+/g, " ")
+      .trim(),
+    "全部1",
+  );
+
+  fireEvent.change(search, { target: { value: "" } });
+  assert.deepEqual(labels(), ["全部3", "可开关1", "核心固定2"]);
+  assert.deepEqual(rowNames(), ["SkillRegistry"]);
 });
 
 test("内置工具的原理分别展示对应的调用参数、启用条件和执行源码", async (t) => {
