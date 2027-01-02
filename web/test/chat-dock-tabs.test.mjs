@@ -1,44 +1,12 @@
 import assert from "node:assert/strict";
-import { act, createElement } from "react";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { createElement } from "react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { test, vi } from "vitest";
 import AiChatPage from "../src/AiChatPage.tsx";
 
-// 面板几何留给浏览器验收；这里只核对面板展开状态与顶栏标签的增减。
-vi.mock("../src/chatDock/Panel.tsx", async () => {
-  const { createElement } = await import("react");
-  return {
-    default: ({ dock, toolbarSlot, toolbarHost, closing }) => {
-      const { layout } = dock.surface;
-      return createElement(
-        "aside",
-        {
-          className: "chat-dock",
-          "data-open": layout.expanded,
-          "data-full": layout.mode === "fullscreen",
-          "data-closing": closing || undefined,
-          "aria-hidden": closing || undefined,
-          inert: closing,
-        },
-        toolbarSlot &&
-          createElement("span", {
-            key: "slot",
-            className: "chat-dock-toolbar",
-            ref: toolbarHost,
-          }),
-        createElement(
-          "button",
-          { key: "collapse", onClick: dock.collapse },
-          "收起面板",
-        ),
-      );
-    },
-  };
-});
-
-function mountChat(t, { messages = [] } = {}) {
+function mountChat(t, { messages = [], reducedMotion = false } = {}) {
   vi.stubGlobal("matchMedia", (query) => ({
-    matches: query.includes("min-width: 1051px"),
+    matches: query.includes("min-width: 1051px") && !reducedMotion,
     media: query,
     addEventListener() {},
     removeEventListener() {},
@@ -116,66 +84,53 @@ test("右侧面板展开时隐藏对话与轨迹标签，收起后恢复", async
   assert.equal(document.querySelector(".chat-dock"), null);
 
   fireEvent.click(docButton);
-  await act(async () => {
-    await new Promise((resolve) => setTimeout(resolve, 20));
-  });
-  assert.ok(document.querySelector('.chat-dock[data-open="true"]'));
+  await screen.findByRole("complementary", { name: "会话面板" });
   assert.equal(screen.queryByRole("tab", { name: "对话" }), null);
   assert.equal(screen.queryByRole("tab", { name: "轨迹" }), null);
-  // 展开后文档开关让位给面板顶栏的收起按钮，摘要入口移进面板顶条。
-  assert.equal(screen.queryByRole("button", { name: "会话文档" }), null);
-  await act(async () => {
-    await new Promise((resolve) => setTimeout(resolve, 20));
-  });
-  assert.ok(document.querySelector('.chat-dock [aria-label="会话摘要"]'));
-  assert.equal(
-    document.querySelector(".ai-chat-toolbar [aria-label='会话摘要']"),
-    null,
-  );
+  assert.equal(screen.getByRole("button", { name: "会话文档" }), docButton);
+  assert.equal(docButton.getAttribute("aria-expanded"), "true");
+  assert.ok(document.querySelector('.ai-chat-toolbar [aria-label="会话摘要"]'));
 
-  fireEvent.click(screen.getByRole("button", { name: "收起面板" }));
-  await act(async () => {
-    await new Promise((resolve) => setTimeout(resolve, 300));
-  });
-  assert.equal(document.querySelector(".chat-dock"), null);
+  fireEvent.click(docButton);
+  await waitFor(() => assert.ok(!document.querySelector(".chat-dock")));
   assert.ok(screen.getByRole("tab", { name: "对话" }));
   assert.ok(screen.getByRole("tab", { name: "轨迹" }));
   assert.ok(document.querySelector('.ai-chat-toolbar [aria-label="会话摘要"]'));
-  assert.equal(
-    document.querySelector(".chat-dock [aria-label='会话摘要']"),
-    null,
-  );
   const back = await screen.findByRole("button", { name: "会话文档" });
   assert.equal(back.getAttribute("title"), "会话文档");
   assert.equal(back.getAttribute("aria-expanded"), "false");
 });
 
-test("右侧面板收起时保留到缓动结束再卸载", async (t) => {
+test("收起时立即恢复视图标签，缓动结束后只卸载右侧面板", async (t) => {
   mountChat(t);
-  fireEvent.click(await screen.findByRole("button", { name: "会话文档" }));
-  await act(async () => {
-    await new Promise((resolve) => setTimeout(resolve, 20));
-  });
+  const toggle = await screen.findByRole("button", { name: "会话文档" });
+  fireEvent.click(toggle);
+  await screen.findByRole("button", { name: "会话摘要" });
   assert.ok(document.querySelector('.chat-dock[data-open="true"]'));
-  assert.ok(document.querySelector('.chat-dock [aria-label="会话摘要"]'));
 
-  fireEvent.click(screen.getByRole("button", { name: "收起面板" }));
+  fireEvent.click(toggle);
   const closing = document.querySelector(".chat-dock");
   assert.ok(closing);
   assert.equal(closing.dataset.open, "false");
   assert.equal(closing.dataset.closing, "true");
-  // 缓动期间工具栏和摘要入口仍留在面板顶条，对话/轨迹标签暂不出现。
-  assert.ok(document.querySelector('.chat-dock [aria-label="会话摘要"]'));
-  assert.equal(screen.queryByRole("tab", { name: "对话" }), null);
-  await act(async () => {
-    await new Promise((resolve) => setTimeout(resolve, 300));
-  });
-  assert.equal(document.querySelector(".chat-dock"), null);
-  assert.ok(screen.getByRole("tab", { name: "对话" }));
+  // 面板还在收起时，视图标签已就位，按钮不随面板卸载。
+  const tabs = screen.getByRole("tablist", { name: "会话视图" });
+  assert.equal(toggle.getAttribute("aria-expanded"), "false");
   assert.ok(document.querySelector('.ai-chat-toolbar [aria-label="会话摘要"]'));
-  fireEvent.click(screen.getByRole("button", { name: "会话文档" }));
-  await act(async () => {
-    await new Promise((resolve) => setTimeout(resolve, 20));
-  });
-  assert.ok(document.querySelector('.chat-dock[data-open="true"]'));
+  await waitFor(() => assert.ok(!document.querySelector(".chat-dock")));
+  assert.equal(screen.getByRole("tablist", { name: "会话视图" }), tabs);
+  assert.equal(screen.getByRole("button", { name: "会话文档" }), toggle);
+  fireEvent.click(toggle);
+  await screen.findByRole("complementary", { name: "会话面板" });
+});
+
+test("减少动态效果时收起面板直接恢复顶栏", async (t) => {
+  mountChat(t, { reducedMotion: true });
+  const toggle = await screen.findByRole("button", { name: "会话文档" });
+  fireEvent.click(toggle);
+  await screen.findByRole("complementary", { name: "会话面板" });
+  fireEvent.click(toggle);
+  assert.equal(document.querySelector(".chat-dock"), null);
+  assert.ok(screen.getByRole("tablist", { name: "会话视图" }));
+  assert.equal(screen.getByRole("button", { name: "会话文档" }), toggle);
 });

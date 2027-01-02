@@ -214,9 +214,6 @@ function Toolbar({ overview, files, started }: ChatSlotProps) {
   if (!overview || !started) return null;
   const { dock } = overview;
   const expanded = dock.surface.layout.expanded;
-  // In the side-by-side layout the dock's own collapse button takes this
-  // position; in the header (fullscreen, narrow, collapsed) the toggle stays.
-  if (overview.toolbarOverDock) return null;
   return (
     <Button
       variant="ghost"

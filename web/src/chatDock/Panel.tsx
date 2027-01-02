@@ -49,15 +49,11 @@ export default function Panel({
   dock,
   renderTab,
   editing,
-  toolbarSlot = false,
-  toolbarHost,
   closing = false,
 }: {
   dock: ChatDock;
   renderTab: TabRenderer;
   editing: boolean;
-  toolbarSlot?: boolean;
-  toolbarHost?: (node: HTMLElement | null) => void;
   closing?: boolean;
 }) {
   const { surface, intents } = dock;
@@ -153,10 +149,8 @@ export default function Panel({
             >
               <Icon />
             </button>
-            {toolbarSlot && (
-              <div className="chat-dock-toolbar" ref={toolbarHost} />
-            )}
             <button
+              data-dock-collapse
               aria-label="收起面板"
               disabled={editing}
               onClick={dock.collapse}

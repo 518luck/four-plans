@@ -20,8 +20,6 @@ function Dock({
     <Panel
       dock={dock}
       editing={slotProps.files.editing}
-      toolbarSlot={!!overview.toolbarOverDock}
-      toolbarHost={overview.dockChrome}
       closing={!!overview.dockClosing}
       renderTab={(tab) =>
         renderSlot("chat.tab", {

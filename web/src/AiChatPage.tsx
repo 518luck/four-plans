@@ -661,12 +661,14 @@ export default function AiChatPage({
     (space === "mascot" ? mascotConversation?.messages : detail?.messages) ??
     [];
   const [chatToolbar, setChatToolbar] = useState<HTMLElement | null>(null);
-  const [dockToolbar, setDockToolbar] = useState<HTMLElement | null>(null);
-  const desktopDock = useMediaQuery("(min-width: 1051px)", { noSsr: true });
+  const animateSideDock = useMediaQuery(
+    "(min-width: 1051px) and (prefers-reduced-motion: no-preference)",
+    { noSsr: true },
+  );
   const dock = useDock(session?.id ?? "");
   const dockExpanded = dock.surface.layout.expanded;
   const dockFullscreen = dock.surface.layout.mode === "fullscreen";
-  const dockAnimates = desktopDock && !dockFullscreen;
+  const dockAnimates = animateSideDock && !dockFullscreen;
   const [dockClosing, setDockClosing] = useState(false);
   const wasDockExpanded = useRef(dockExpanded);
   const justCollapsed =
@@ -680,11 +682,6 @@ export default function AiChatPage({
     return () => window.clearTimeout(timer);
   }, [dockClosing]);
   const closingDock = !dockExpanded && (dockClosing || justCollapsed);
-  // Move the toolbar into the dock's strip only where the dock is a top-aligned
-  // side column; fullscreen and narrow layouts keep it in the chat header.
-  const toolbarOverDock =
-    desktopDock && (dockExpanded || closingDock) && !dockFullscreen;
-  const dockToolbarActive = toolbarOverDock && !!dockToolbar?.isConnected;
   const chatFiles = useChatFiles(
     dock,
     pluginSession ?? "",
@@ -2025,26 +2022,23 @@ export default function AiChatPage({
             {session.title}
           </span>
         )}
-        {section === "chat" &&
-          started &&
-          !dock.surface.layout.expanded &&
-          !closingDock && (
-            <Tabs
-              className="ai-chat-view-tabs"
-              value={traceOpen ? "trajectory" : "chat"}
-              onValueChange={(value) => {
-                setTraceOpen(value === "trajectory");
-                if (value === "trajectory") setTraceVisited(true);
-              }}
-            >
-              <TabsList variant="line" aria-label="会话视图">
-                <TabsTrigger value="chat">对话</TabsTrigger>
-                <TabsTrigger value="trajectory" disabled={!!loadingId}>
-                  轨迹
-                </TabsTrigger>
-              </TabsList>
-            </Tabs>
-          )}
+        {section === "chat" && started && !dockExpanded && (
+          <Tabs
+            className="ai-chat-view-tabs"
+            value={traceOpen ? "trajectory" : "chat"}
+            onValueChange={(value) => {
+              setTraceOpen(value === "trajectory");
+              if (value === "trajectory") setTraceVisited(true);
+            }}
+          >
+            <TabsList variant="line" aria-label="会话视图">
+              <TabsTrigger value="chat">对话</TabsTrigger>
+              <TabsTrigger value="trajectory" disabled={!!loadingId}>
+                轨迹
+              </TabsTrigger>
+            </TabsList>
+          </Tabs>
+        )}
         {section === "mascot" && (
           <MascotChatProfile
             name={mascotName}
@@ -2563,9 +2557,7 @@ export default function AiChatPage({
           <ChatPlugins
             uploadHost={uploadHost}
             sessionId={section === "chat" && !currentId ? "" : pluginSession}
-            toolbar={
-              dockToolbarActive && dockToolbar ? dockToolbar : chatToolbar
-            }
+            toolbar={chatToolbar}
             started={started}
             trajectory={traceVisible}
             overview={{
@@ -2577,8 +2569,6 @@ export default function AiChatPage({
               active: pending?.id,
               failedId: failed?.progress?.id,
               stop,
-              dockChrome: setDockToolbar,
-              toolbarOverDock,
               dockClosing: closingDock,
               locate: (id, trajectory = false) => {
                 if (
