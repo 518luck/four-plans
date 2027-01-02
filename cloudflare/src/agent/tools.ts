@@ -6,7 +6,6 @@ import { ToolArgsError } from "@deepseek-ai/dsh-tools";
 import { createToolResultMessage, ToolCallId } from "@deepseek-ai/dsh-llm";
 import type { AgentTool, TurnMessage, ToolResult } from "./messages.ts";
 import type { AssistantMessage, ToolCall } from "./stream.ts";
-import { displayJsonValue, displayToolText } from "../chatSessions/display.ts";
 import { AgentError } from "./messages.ts";
 import { HttpError } from "../domain.ts";
 import { logger } from "../../../shared/logger.ts";
@@ -197,7 +196,7 @@ export function installTools(
       agent.ctx.tools.register({
         name: tool.name,
         description: tool.description,
-        parameters: JSON.parse(displayJsonValue(tool.parameters)),
+        parameters: tool.parameters,
         host: "independent",
         isConcurrencySafe: () => !sequential,
         output: {
@@ -286,21 +285,12 @@ export function installTools(
             }
           }
           if (result.terminate) terminated++;
-          // Validation violations contain schema paths and constraints only,
-          // never argument values, so they stay visible when another field
-          // needs redaction.
-          if (
-            !argsError &&
-            result.isError &&
-            displayJsonValue(args).includes("[已隐藏]")
-          )
-            result = errorResult("工具调用失败，含敏感参数的错误详情已隐藏");
           outcomes.set(exec.callId, {
             result,
             durationMs: Date.now() - started,
           });
           const safe = result.content.flatMap((block) =>
-            block.type === "text" ? [displayToolText(block.text)] : [],
+            block.type === "text" ? [block.text] : [],
           );
           if (argsError) throw argsError;
           if (result.isError)

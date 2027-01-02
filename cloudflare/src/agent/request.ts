@@ -7,8 +7,8 @@ import type { RequestHooks } from "@deepseek-ai/dsh-llm-pi-ai";
 import type { TurnContext } from "./messages.ts";
 import type { AssistantMessage } from "./stream.ts";
 
-// The durable log holds redacted arguments. Keep replay data on this turn's
-// private DSH messages only, so the provider can verify tool continuations.
+// Keep replay data on this turn's private DSH messages only, so the provider
+// can verify tool continuations.
 export function assistantInput(reply: AssistantMessage, replayState: unknown) {
   const content: ContentBlock[] = [];
   for (const part of reply.content) {

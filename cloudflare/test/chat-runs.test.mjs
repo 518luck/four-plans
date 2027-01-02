@@ -1448,7 +1448,7 @@ test("DSH 主动停止只保留收到的前缀，标记中断且不重放迟到�
   );
 });
 
-test("DSH 工具参数和返回内容脱敏，失败结果关联原调用", async (t) => {
+test("DSH 工具参数和返回内容保留原文，失败结果关联原调用", async (t) => {
   const run = await recorded(t, {
     respond: (body, call) =>
       call === 1
@@ -1467,11 +1467,14 @@ test("DSH 工具参数和返回内容脱敏，失败结果关联原调用", asyn
   await waitRun(run.f, a);
   const events = run.events(session.id);
   const call = events.find((e) => e.type === "tool/call");
-  assert.equal(JSON.parse(call.data.arguments).api_key, "[已隐藏]");
+  assert.equal(
+    JSON.parse(call.data.arguments).api_key,
+    "test-secret-do-not-log",
+  );
   const result = events.find((e) => e.type === "tool/result");
   assert.equal(result.data.message.isError, true);
   assert.deepEqual(result.sourceEventSeqs, [call.seq]);
-  assert.doesNotMatch(JSON.stringify(events), /test-secret-do-not-log/);
+  assert.match(JSON.stringify(events), /test-secret-do-not-log/);
 });
 
 test("DSH 无回复失败只保存尝试和错误，下一轮仍能恢复", async (t) => {

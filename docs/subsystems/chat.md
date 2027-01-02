@@ -255,12 +255,12 @@ DSH 的 [llm-retry 插件](../../cloudflare/src/agent/runtime.ts)固定挂载在
 - `agent/turn-stopping` 等待 [D1 事务](../../cloudflare/src/aiChat.ts)提交消息、用量、上下文、轨迹和业务变更。写入失败会中止当前循环，保留队列。提交成功后等已在上传的消息入队，再按队首准备最新历史、模型和工具。DSH 在 `agent/pre-step` 之前固定选型和工具，必须提前准备。四格计划不取出消息，也不自行启动下一轮。
 - `agent/pre-step` 核对 DSH 领取的输入和业务请求 ID，随后才登记排队消息、通知浏览器接续。准备失败会在 `step/start` 前抛错，由 DSH 退还领取的消息，上一轮的成功记录保持不变。取消或模型错误可能跳过收尾事件。此时在 `whenIdle()` 后按模型错误和停止信号记录失败或中断，不提交正式回复。
 - 上游按原生顺序记录收件箱变更、轮次、步骤、用户消息、请求头及上下文。每次 `agent/request` 根据历史、摘要和当前工具结果重新计算有效输入与回复预算。手填的文本模型仅在本轮通过供应商校验后补入活动模型目录，不修改账号配置。
-- [模型流](../../cloudflare/src/agent/stream.ts)通过按会话隔离的 `llm/stream` 调用官方下游分发。适配器返回的流经脱敏后交给会话，原始 SDK 事件只用于当前轮的轨迹、用量与工具执行。原生 AssistantStreamAttempt 负责实时发布、持久化、取消后的前缀和未完成调用恢复。轨迹直接接收模型增量和定稿、DSH `tool/call` 和 `tool/result`、工具执行回调的进度，省去中间的 AgentEvent 转换。
-- [字段脱敏](../../cloudflare/src/chatSessions/display.ts)与现有轨迹共用。只有完整参数经检查且与 Pi 解析结果一致时，才保留其原始分片。用户消息记录提示词清单和已接收的附件引用，二进制内容单独存放。工具结果收录面向模型的文本，不收录私有 details。私密思考、签名、系统上下文和供应商连接配置不进入模型输出记录。网页的压缩摘要和工具临时进度仍由原轨迹提供；旧记录中的标题调用（`generate_title`）仍可查看。非法参数不向订阅发送原始片段。调用前的校验会拒绝该调用，并将失败结果交给模型修正。含敏感字段的调用失败时，先隐藏可能回显参数的诊断，再写入会话、轨迹及模型续轮。
+- [模型流](../../cloudflare/src/agent/stream.ts)通过按会话隔离的 `llm/stream` 调用官方下游分发。适配器返回的流原样交给会话，原始 SDK 事件用于当前轮的轨迹、用量与工具执行。原生 AssistantStreamAttempt 负责实时发布、持久化、取消后的前缀和未完成调用恢复。轨迹直接接收模型增量和定稿、DSH `tool/call` 和 `tool/result`、工具执行回调的进度，省去中间的 AgentEvent 转换。
+- 工具参数、工具结果和错误诊断原样进入轨迹与会话，不再遮盖 `api_key`、`token`、文件名或命令名等字段；模型续轮可以据此修正调用。只有完整参数经检查且与 Pi 解析结果一致时，才保留其原始分片。用户消息记录提示词清单和已接收的附件引用，二进制内容单独存放。工具结果收录面向模型的文本，不收录私有 details。私密思考、签名、系统上下文和供应商连接配置不进入模型输出记录。网页的压缩摘要和工具临时进度仍由原轨迹提供；旧记录中的标题调用（`generate_title`）仍可查看。非法参数不向订阅发送原始片段。调用前的校验会拒绝该调用，并将失败结果交给模型修正。应用日志仍按[日志规范](../code-standards.md#应用日志)脱敏，不影响模型收到的内容。
 
 [依赖](../../cloudflare/package.json)固定使用官方 Cordis 4.3.0 和 DSH 0.4.0-rc.2。[Wrangler](../../cloudflare/wrangler.jsonc) 将 rrule 指向同版本的默认导出入口。[pnpm 配置](../../pnpm-workspace.yaml)禁用 Worker 不使用的 koffi 原生构建，并应用十一处 DSH 版本补丁。dsh-llm 从静态 JSON 导入版本，JSONL 句柄通过 release 方法声明写锁类型，避免引入 POSIX 依赖。查询、附件、默认模型、Agent 循环、Pi 供应商适配器、工作区、SQLite 存储和 API Gateway 的补丁见下文。升级时复核随包源码入口、补丁和构建产物。
 
-[会话测试](../../cloudflare/test/chat-sessions.test.mjs)覆盖重启回放、模型去重、分支继承、互斥写入、中断修复、损坏日志、服务级刷新和批量回滚。[后台生成测试](../../cloudflare/test/chat-runs.test.mjs)通过真实 Worker 接口发起模拟供应商请求，检查隔离的 Durable Object 数据库、跨轮恢复、DSH 订阅和重连、重复工具 ID、各类重试、取消、脱敏、失败恢复和会话删除结果。
+[会话测试](../../cloudflare/test/chat-sessions.test.mjs)覆盖重启回放、模型去重、分支继承、互斥写入、中断修复、损坏日志、服务级刷新和批量回滚。[后台生成测试](../../cloudflare/test/chat-runs.test.mjs)通过真实 Worker 接口发起模拟供应商请求，检查隔离的 Durable Object 数据库、跨轮恢复、DSH 订阅和重连、重复工具 ID、各类重试、取消、参数与输出保留、失败恢复和会话删除结果。
 
 #### DSH 会话查询
 

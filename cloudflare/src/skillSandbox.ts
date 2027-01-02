@@ -11,7 +11,7 @@ import { artifactInput, type Artifact } from "./chatArtifacts";
 import { httpErrorFields, type DB, type Env } from "./http";
 import { HttpError } from "./domain";
 import { upstreamDetails, upstreamError } from "./upstream";
-import { logger, redactLogText } from "../../shared/logger";
+import { logger } from "../../shared/logger";
 import { runSkillParameters } from "../../shared/chatToolParameters";
 
 export type SkillExecution = {
@@ -184,10 +184,10 @@ async function runRemote(
       ...upstreamDetails(response, { error: result.error }, secrets),
     });
     return {
-      error: redactLogText(result.error, secrets),
-      // Command output goes back to the same tool caller. Keep step labels
-      // and filenames available for repair, while masking credential patterns.
-      log: result.log.map((line) => redactLogText(line)),
+      // The caller owns the session and needs the real output, including
+      // command names, filenames, and credential-looking text, to repair it.
+      error: result.error,
+      log: result.log,
       spills,
     };
   }

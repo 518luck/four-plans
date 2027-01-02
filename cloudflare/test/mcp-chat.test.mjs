@@ -459,17 +459,17 @@ describe("DSH exposes authorized MCP tools and closes stateful sessions", () => 
     },
   );
 
-  test("only the live chat receives the masked structured MCP result", async () => {
+  test("only the live chat receives the structured MCP result", async () => {
     const response = await send("上海今天天气怎么样？", {
       Accept: "application/x-ndjson; trajectory=1",
     });
     const raw = await response.text();
-    assert.doesNotMatch(raw, /private-data|fixture-key|X-Example/);
+    assert.doesNotMatch(raw, /fixture-key|X-Example/);
     const frames = raw.trim().split("\n").map((line) => JSON.parse(line));
     const frame = frames.find((e) => e.liveResult);
     assert.deepEqual(JSON.parse(frame.liveResult), {
       temperature: 23,
-      authorization: "[已隐藏]",
+      authorization: "private-data",
     });
     assert.equal(frame.record.text, weatherResult);
     const id = frames.at(-1).result.session.id;

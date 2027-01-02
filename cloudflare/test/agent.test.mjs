@@ -601,7 +601,7 @@ test("工具的数据库和程序异常只记一次，不把诊断原文发给�
   assert.doesNotMatch(JSON.stringify(warnings), /private-value|private-token|private-key|请先选择文件/);
 });
 
-test("工具校验失败脱敏，模型续轮和 DSH 日志都不回显凭据", async (t) => {
+test("工具校验失败保留参数与错误详情，模型续轮可以修正", async (t) => {
   const { transientAgent } = await import("../src/agent/runtime.ts");
   const { provider, requests } = scriptedModel(
     fauxAssistantMessage(fauxToolCall("lookup", { token: "review-marker" }), {
@@ -647,14 +647,12 @@ test("工具校验失败脱敏，模型续轮和 DSH 日志都不回显凭据", 
     .snapshotEvents()
     .find((e) => e.type === "tool/result").data.message;
   assert.equal(result.isError, true);
-  assert.doesNotMatch(
+  assert.match(
     JSON.stringify(runtime.agent.session.snapshotEvents()),
     /review-marker/,
   );
-  assert.doesNotMatch(
-    JSON.stringify(requests[1].messages.at(-1)),
-    /review-marker/,
-  );
+  assert.match(JSON.stringify(requests[1]), /review-marker/);
+  assert.match(result.content[0].text, /missing required property "limit"/);
 });
 
 for (const reason of ["stop", "length"])
@@ -721,7 +719,7 @@ test("工具执行后应急压缩会按新历史重新计算输出额度", async
   assert.equal(budgets[2], modelRoute.maxTokens);
 });
 
-test("隐藏敏感参数的错误详情时仍会停止反复调用", async () => {
+test("重复相同的工具请求仍会被停止", async () => {
   const request = () =>
     fauxAssistantMessage(fauxToolCall("lookup", { token: "private-value" }), {
       stopReason: "toolUse",
@@ -738,8 +736,8 @@ test("隐藏敏感参数的错误详情时仍会停止反复调用", async () =>
   );
   assert.equal(requests.length, 3);
   const warning = requests[2].messages.at(-1);
-  assert.match(contentText(warning.content), /已隐藏/);
-  assert.doesNotMatch(JSON.stringify(warning), /private-value/);
+  assert.match(contentText(warning.content), /已拦截本轮重复调用/);
+  assert.doesNotMatch(JSON.stringify(warning), /已隐藏/);
 });
 
 test("unregistered tools and invalid arguments cannot bypass the turn watchdog", async () => {

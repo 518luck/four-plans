@@ -1,5 +1,4 @@
 import { isWebTool, webReferences } from "../../shared/chatOverview";
-import { displayJsonValue, displayToolText } from "./chatSessions/display";
 import type { AgentTool, ToolResult } from "./agent/messages";
 import {
   contentText,
@@ -18,7 +17,7 @@ import type {
 // Only pass display data across the boundary. Never serialize a Pi message,
 // provider options, system context or an MCP connection wholesale.
 function displayJson(value: unknown) {
-  const json = displayJsonValue(value);
+  const json = JSON.stringify(value);
   return limited(json ?? "");
 }
 function limited(text: string) {
@@ -37,7 +36,7 @@ function resultText(value: unknown) {
     value.content
       .flatMap((block) => {
         if (block?.type !== "text" || typeof block.text !== "string") return [];
-        return [displayToolText(block.text)];
+        return [block.text];
       })
       .join("\n"),
   );

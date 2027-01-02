@@ -683,6 +683,42 @@ test("非法的输出文件响应不会保存或发布", async (t) => {
   );
 });
 
+test("模型收到的沙盒错误和日志保留命令名与文件名", async (t) => {
+  const warnings = [];
+  const { requests } = await setup(
+    t,
+    [
+      {
+        name: "run_skill",
+        args: {
+          commands: [["python3", "build.py"]],
+          outputs: ["报告.docx"],
+        },
+      },
+    ],
+    {
+      install: false,
+      handleStructuredLogs({ level, message }) {
+        if (level === "warn") warnings.push(message);
+      },
+      service: async () =>
+        Response.json({
+          log: [
+            "python3\nbuild.py: 无法写入 报告.docx\nAPI_KEY=sk-fixture-secret",
+          ],
+          error: "退出码 1，python3 build.py: 报告.docx 不存在",
+        }),
+    },
+  );
+  const text = requests[1].messages.at(-1).content;
+  assert.match(text, /python3 build\.py: 报告\.docx 不存在/);
+  assert.match(text, /build\.py: 无法写入 报告\.docx/);
+  assert.match(text, /sk-fixture-secret/);
+  assert.doesNotMatch(text, /REDACTED|已隐藏/);
+  assert.equal(warnings.length, 1);
+  assert.doesNotMatch(warnings[0], /sk-fixture-secret|报告\.docx|build\.py/);
+});
+
 test("invalid command arrays and unsafe output paths cannot reach the sandbox", async (t) => {
   const { requests, assistantMessage } = await setup(t, [
     { name: "run_skill", args: { commands: [[]], outputs: ["ok.txt"] } },

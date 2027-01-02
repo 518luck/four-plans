@@ -4,7 +4,6 @@ import {
   type StreamChunk,
 } from "@deepseek-ai/dsh-llm";
 import type { toStreamChunks } from "@deepseek-ai/dsh-llm-pi-ai";
-import { displayJsonValue } from "../chatSessions/display.ts";
 
 export type AssistantMessageEvent =
   Parameters<typeof toStreamChunks>[0] extends AsyncIterable<infer E>
@@ -85,12 +84,12 @@ export async function* chatChunks(
     if (chunk.type === "block-end") {
       ended.add(chunk.index);
       if (chunk.block.type === "tool-call") {
-        const safe = displayJsonValue(JSON.parse(chunk.block.arguments));
+        const safe = JSON.stringify(JSON.parse(chunk.block.arguments));
         const parts = buffered.get(chunk.index) ?? [];
         buffered.delete(chunk.index);
         const raw = parts.map((p) => p.argumentsDelta).join("");
         let args = safe;
-        if (raw && !safe.includes("[已隐藏]")) {
+        if (raw) {
           try {
             if (JSON.stringify(JSON.parse(raw)) === safe) args = raw;
           } catch {
@@ -159,7 +158,7 @@ export async function* chatChunks(
               type: "tool-call",
               id: ToolCallId(part.id),
               name: part.name,
-              arguments: displayJsonValue(
+              arguments: JSON.stringify(
                 part.argumentsError ? {} : part.arguments,
               ),
             },
