@@ -35,8 +35,7 @@ Worker（四格计划 Cloudflare 部署）：
 | --- | --- |
 | `OPEN_ARTIFACTS_ORIGIN` | 私有 Host 的内部地址，例如 `http://127.0.0.1:4900` 或内网 HTTPS 地址。只用于 Worker 服务端转发，不返回前端。未设置、格式非源地址或 Host 不可达时入口仍显示，点击后通过浮动提示说明未配置或不可用。 |
 | `OPEN_ARTIFACTS_PUBLIC_ORIGIN` | 门户对外源，必须等于 Host 的 `OA_APP_ORIGIN`。内部 MCP 请求转到 Host 内部地址时用它设置 `X-Forwarded-Host`。 |
-| `OPEN_ARTIFACTS_MCP_TOKEN` | Host 为门户签发的长期 agent 令牌，AI 的 `Artifact` 工具用它连接 `/mcp`。由 `node scripts/open-artifacts-mcp-token.mjs --user <owner email> --print` 生成后设为 Worker secret。 |
-| `OPEN_ARTIFACTS_OWNER_KEY` | 与 Host 的 `OA_OWNER_KEY` 相同。用来在服务端建立 Host 浏览器会话，让编辑器自动登录；单用户自部署使用。 |
+| `OPEN_ARTIFACTS_SSO_SECRET` | Worker 与 Host `four-plans-sso` 插件共享的密钥（至少 24 字符）。Worker 用它签发每个门户用户的 Host 身份请求头；生产环境设为 Worker secret，并与 Host 使用同一个值。 |
 
 Host（独立 Node 进程，生产可用 Docker 包装）：
 
@@ -48,11 +47,13 @@ Host（独立 Node 进程，生产可用 Docker 包装）：
 | `OA_TRUST_PROXY` | 设为 `1`。Worker 转发时设置 `X-Forwarded-Host` / `X-Forwarded-Proto`，Host 仅应监听回环或私有网络，不能直接暴露到公网。 |
 | `OA_DATA_DIR` | Host 的目录数据库和作品文件目录，独立于四格计划的数据。 |
 | `OA_SIGNING_KEYS` | 生产域名必须配置。本机回环会自动生成到数据目录。 |
-| `OA_OWNER_KEY` | 与 Worker 的 `OPEN_ARTIFACTS_OWNER_KEY` 相同。本机由启动脚本生成到数据目录的 `four-plans-owner-key`，不需要手动设置。 |
-| `OA_OWNERS`、`OA_AUTH`、`OA_SIGNUP` 等 | Host 自己的账号与登录配置。浏览器登录 Host 后，嵌入页沿用其原有角色。门户不会获得额外 API 权限。 |
+| `OA_SIGNUP` | 设为 `open`（本机脚本默认设置），这样门户用户首次访问时会自动创建自己的 Host 账号。Host 只应经门户代理访问。 |
+| `OA_PLUGINS` | 加载 [four-plans-sso 插件](../scripts/open-artifacts-sso-plugin.mjs)，配置 `secret: {"env":"OPEN_ARTIFACTS_SSO_SECRET"}`；本机脚本自动合并，保留已有插件。 |
+| `OA_OAUTH_CLIENTS` | 预注册门户内部客户端 `four-plans-portal`，`redirect_uris` 为 `<门户源>/api/open-artifacts/oauth-callback`；本机脚本自动合并。 |
+| `OA_OWNERS`、`OA_AUTH` 等 | Host 自己的管理员与登录配置。门户用户通过 SSO 插件登录，不依赖 owner key。 |
 
 
-本地 Vite 把这些路径交给 Worker，开发脚本把 `OPEN_ARTIFACTS_ORIGIN`、`OPEN_ARTIFACTS_PUBLIC_ORIGIN`、内部 MCP 令牌和 owner key 传给 Wrangler。生产还需独立部署 Host、配置内容域名、持久化目录、签名密钥、上述内部凭据和 Worker 可达的 Host 地址。发布门户不会自动部署 Host。
+本地 Vite 把这些路径交给 Worker，开发脚本把 `OPEN_ARTIFACTS_ORIGIN`、`OPEN_ARTIFACTS_PUBLIC_ORIGIN` 和 `OPEN_ARTIFACTS_SSO_SECRET` 传给 Wrangler。生产还需独立部署 Host、配置内容域名、持久化目录、签名密钥、SSO 插件、门户 OAuth 客户端和共享密钥，以及 Worker 可达的 Host 地址。发布门户不会自动部署 Host。
 
 ### 本机启动
 
@@ -69,7 +70,7 @@ OPEN_ARTIFACTS_ORIGIN=http://127.0.0.1:4900 pnpm dev
 
 完成首次 `setup` 后，也可以只运行 `pnpm dev`：本地源码已构建、`4900` 没有进程且没有配置自定义 Host 地址时，[开发脚本](../scripts/dev.mjs)会自动启动 Host 并随开发服务退出；已经在监听的本机 Host 会被复用。页面上的「作品服务不可用」表示 Worker 已配置但连不上 Host，先确认 `4900` 有进程在监听，再点「重试」。
 
-本机启动时，`scripts/open-artifacts-host.mjs` 会在数据目录生成 `four-plans-owner-key`（缺省 `OA_OWNER_KEY`）和 `four-plans-mcp-token.json`（内部 MCP 令牌），`dev.mjs` 把它们和 `OPEN_ARTIFACTS_PUBLIC_ORIGIN` 一起传给 Worker。**用户只需登录四格计划**：浏览器没有 Host 会话时，Worker 会在服务端用 owner key 登录 Host，并把 Host 的 `oa_*` Cookie 下发给浏览器；AI 通过内部令牌调用 `/mcp`。进入作品后由 Host 处理画布、单元格、历史与导出。窗口回到前台时会刷新状态。
+本机启动时，`scripts/open-artifacts-host.mjs` 会在数据目录生成 `four-plans-sso-secret`，加载 [four-plans-sso 插件](../scripts/open-artifacts-sso-plugin.mjs)，并合并 Host 的 `OA_PLUGINS` 与 `OA_OAUTH_CLIENTS`；`dev.mjs` 把该密钥和 `OPEN_ARTIFACTS_PUBLIC_ORIGIN` 传给 Worker。**用户只需登录四格计划**：Worker 为每个门户用户建立自己的 Host 身份、Host 会话和 MCP 令牌，全程在后台完成，不出现 Host 登录页或 OAuth 授权页。进入作品后由 Host 处理画布、单元格、历史与导出。窗口回到前台时会刷新状态。
 
 ## 创建与保存
 
@@ -92,14 +93,16 @@ OPEN_ARTIFACTS_ORIGIN=http://127.0.0.1:4900 pnpm dev
 - 「恢复副本」保留上游 ZIP 中的正文、内嵌素材、评论和历史。外部链接文件、原 ID、分享权限、置顶和原目录记录不随副本恢复。原作保持不变。已存在的 Yjs 文档、附件和导出文件沿用原存储。
 - 整站恢复使用上游 `deploy/backup.sh` 生成的目录库、作品和密钥备份，按上游说明停服并恢复到空目录。需另配 Host 侧 `BACKUP_S3`、R2 凭据和定时任务。手动作品归档不会启用整站备份。
 
-## 聊天改写与内部认证
+## 聊天改写与按用户内部认证
 
-自部署的单用户场景不再要求门户用户单独登录 Host 或点击 MCP 的 OAuth 授权页。门户在服务端完成两件事：
+每个登录四格计划的用户都由 Worker 在后台映射为独立的 Host 用户。用户不需要登录 Host，也不需要在 MCP 页面授权。
 
-- **AI 调用 Host MCP**：[open-artifacts-mcp-token.mjs](../scripts/open-artifacts-mcp-token.mjs) 用 Host 自己的数据库签发一个长期 agent 令牌（`harness = mcp`，scope 为 `artifacts.read`、`artifacts.write`，并写入对应 `oauth_grants`）。Host 启动脚本在启动 Host 前确保令牌存在，`dev.mjs` 把 `OPEN_ARTIFACTS_MCP_TOKEN` 传给 Worker。聊天扩展在 `OPEN_ARTIFACTS_ORIGIN` 和令牌都就绪时，直接在内存中合并一个名为 `artifacts` 的内部 MCP 服务（`.../mcp`、`Authorization: Bearer ...`、仅 `Artifact` 工具），不读取用户 MCP 设置里的 `artifacts` 条目。请求经 `mcpTools` 转到 Host 内部地址并带上门户的 `X-Forwarded-Host`，避免 Host 返回 421。
-- **浏览器里的 Host 编辑器**：`scripts/open-artifacts-host.mjs` 生成并复用 `four-plans-owner-key`（0600），启动 Host 时设为 `OA_OWNER_KEY`；`dev.mjs` 把它作为 `OPEN_ARTIFACTS_OWNER_KEY` 传给 Worker。浏览器请求没有 Host 的 `oa_*` Cookie 时，[Worker 代理](../cloudflare/src/openArtifacts.ts)调用 Host 的 `/auth/owner-key` 在服务端登录，把 `oa_*` Cookie 附加到响应；`/api/open-artifacts` 状态读取也会在未登录时先自动登录。已有的 Host 会话 Cookie 会被复用。
-
-这些凭据按**单用户自部署**设计：门户的登录用户等同于 Host owner。多用户部署需要为每个用户映射独立的 Host 身份，不能共用 owner key 和内部令牌。生产部署请把 `OA_OWNER_KEY` 设为与 Worker 的 `OPEN_ARTIFACTS_OWNER_KEY` 相同；在 Host 环境执行 `node scripts/open-artifacts-mcp-token.mjs --user <owner email> --print` 得到令牌，设为 Worker secret `OPEN_ARTIFACTS_MCP_TOKEN`，并把 `OPEN_ARTIFACTS_PUBLIC_ORIGIN` 设为门户对外源。未配置内部令牌时，仍可在「更多 → 插件 → MCP」手动添加 `artifacts` 服务并使用 OAuth 授权，供外部或多人 Host 使用；单机自部署不需要这一步。
+- **身份映射**：Host 加载 [four-plans-sso 插件](../scripts/open-artifacts-sso-plugin.mjs)。Worker 验证门户会话后，在转发给 Host 的请求上写入共享密钥与 `x-four-plans-user`、`x-four-plans-email`、`x-four-plans-name`（分别是 `portal-user-<门户用户ID>`、`user-<ID>@four-plans.local` 和 URL 编码的用户名）。插件校验共享密钥后返回身份，Host 的 `OA_SIGNUP=open` 会为首次访问的门户用户自动创建自己的 Host 账号（provider 为 `plugin:four-plans-sso`）。Worker 会移除客户端传入的同名请求头，Host 必须只经门户 Worker 访问。
+- **Host 会话**：Worker 在 D1 的 `open_artifacts_users` 中保存每个门户用户自己的 Host 会话 Cookie（加密）。代理请求始终用该用户的 Cookie 和 SSO 请求头覆盖浏览器带来的 Host Cookie，因此同一浏览器切换门户用户不会串号；Host 返回的新 Cookie 会更新存储。
+- **Host MCP 令牌**：需要时，Worker 以该门户用户的 Host 会话向 Host 提交 OAuth 批准（预注册的内部客户端 `four-plans-portal`，PKCE），换取该用户的 MCP 访问令牌和刷新令牌，加密存入 `open_artifacts_users.mcp_tokens`。过期先刷新，刷新失败后重新自动批准。聊天扩展用该用户令牌注入 `artifacts` MCP 服务，[mcpTools](../cloudflare/src/mcpTools.ts)把请求转到 Host 内部地址并带门户 `X-Forwarded-Host`。用户不需要在「更多 → 插件 → MCP」中配置 `artifacts`。
+- **隔离**：每个令牌只属于对应的 Host 用户；工具守卫仍只允许当前会话已关联的作品和受控的创建/写入。一个门户用户不能读取另一个用户的 Host 作品。删除、分享和导出仍在作品页或界面完成。
+- **配置**：本机脚本生成 `four-plans-sso-secret` 并配置 `OA_PLUGINS`、`OA_OAUTH_CLIENTS`、`OA_SIGNUP=open`，`dev.mjs` 把 `OPEN_ARTIFACTS_SSO_SECRET` 和 `OPEN_ARTIFACTS_PUBLIC_ORIGIN` 传给 Worker。生产环境在 Host 侧设置相同的 `OPEN_ARTIFACTS_SSO_SECRET`、插件与 OAuth 客户端，在 Worker 侧设置 `OPEN_ARTIFACTS_PUBLIC_ORIGIN` 和 `OPEN_ARTIFACTS_SSO_SECRET` 两个 secret。OAuth 客户端注册的 `redirect_uris` 必须是 `<门户对外源>/api/open-artifacts/oauth-callback`。
+- **门户账号模型**：四格计划当前的 `users` 表仍限制为单个账号（`id=1`），但 Host 身份、会话和令牌都按门户 `users.id` 隔离存储；门户以后支持多用户注册时，每个新用户会自动获得独立的 Host 账号与凭据，Host 认证逻辑无需改动。
 
 聊天在普通会话里为模型提供最近 20 件已关联作品的索引；会话还没有作品时也保留 `Artifact` 工具，供 AI 新建。工具按调用检查会话关联与参数：只允许 read（含读取类型说明的 `reference/` 文件）、history、带逐文件 if_match 的 publish、创建三种内置类型（publish 带 `type_url` 和 `title`），以及 call 中的表格 read/update/batch/refresh 和设计、幻灯片的 check；不开放任意 call、删除、分享或移动。AI 创建的作品由 Worker 写入 `ai_chat_host_artifacts` 关联当前会话；新聊天首条消息创建的作品先挂在待关联列表里，随会话行在提交时一起写入 D1。冲突后可重读同一作品，仍有重试上限。结果过长时保留可解析的 JSON 并标明截断。用户手改与模型修改涉及同一字段时，提示词要求先确认，Host 负责比较文件版本。表格的公式由 Host 的表格引擎重算，AI 通过 read/update/batch/refresh 填写单元格与公式；删除、分享、导出仍由用户在作品页或界面完成。
 

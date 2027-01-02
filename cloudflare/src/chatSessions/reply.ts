@@ -105,8 +105,11 @@ async function accept(
           database: account.env.DB,
           bucket: account.env.FILES,
           openArtifactsOrigin: account.env.OPEN_ARTIFACTS_ORIGIN,
-          openArtifactsMcpToken: account.env.OPEN_ARTIFACTS_MCP_TOKEN,
           openArtifactsPublicOrigin: account.env.OPEN_ARTIFACTS_PUBLIC_ORIGIN,
+          openArtifactsSsoSecret: account.env.OPEN_ARTIFACTS_SSO_SECRET,
+          // ChatHost is registered for the portal's only account DO (`user:1`);
+          // the Host identity and MCP token are still keyed by this user id.
+          portalUserId: 1,
           sessionToken,
           sandbox: account.env.SKILL_SANDBOX,
           side,

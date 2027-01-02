@@ -126,31 +126,17 @@ if (useLocalHost && (built || localListening))
 if (useLocalHost && !process.env.OPEN_ARTIFACTS_PUBLIC_ORIGIN)
   process.env.OPEN_ARTIFACTS_PUBLIC_ORIGIN =
     process.env.OA_APP_ORIGIN || "http://127.0.0.1:5178";
-if (useLocalHost && !process.env.OPEN_ARTIFACTS_MCP_TOKEN) {
+if (useLocalHost && !process.env.OPEN_ARTIFACTS_SSO_SECRET) {
   const dataDir =
     process.env.OA_DATA_DIR ||
     path.join(root, ".cache/open-artifacts-host/data");
   try {
-    const stored = JSON.parse(
-      await readFile(path.join(dataDir, "four-plans-mcp-token.json"), "utf8"),
-    );
-    if (typeof stored.accessToken === "string" && stored.accessToken)
-      process.env.OPEN_ARTIFACTS_MCP_TOKEN = stored.accessToken;
-  } catch {
-    // No internal token: a configured OAuth MCP entry or the sign-in page still applies.
-  }
-}
-if (useLocalHost && !process.env.OPEN_ARTIFACTS_OWNER_KEY) {
-  const dataDir =
-    process.env.OA_DATA_DIR ||
-    path.join(root, ".cache/open-artifacts-host/data");
-  try {
-    const ownerKey = (
-      await readFile(path.join(dataDir, "four-plans-owner-key"), "utf8")
+    const secret = (
+      await readFile(path.join(dataDir, "four-plans-sso-secret"), "utf8")
     ).trim();
-    if (ownerKey.length >= 24) process.env.OPEN_ARTIFACTS_OWNER_KEY = ownerKey;
+    if (secret.length >= 24) process.env.OPEN_ARTIFACTS_SSO_SECRET = secret;
   } catch {
-    // No owner key file: fall back to the Host sign-in flow.
+    // No SSO secret: fall back to the manual Host sign-in / OAuth flow.
   }
 }
 if (!process.env.OPEN_ARTIFACTS_ORIGIN)

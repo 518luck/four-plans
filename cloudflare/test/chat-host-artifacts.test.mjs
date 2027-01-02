@@ -50,25 +50,22 @@ function hostMock(options = {}) {
         : new Uint8Array(await request.arrayBuffer());
     calls.push({ url, method: request.method, headers, body });
     const hostSignedIn = headers.cookie?.includes("oa_session=host-session");
-    if (url.pathname === "/auth/owner-key" && options.ownerKey) {
-      const form = new URLSearchParams(new TextDecoder().decode(body));
-      if (form.get("key") !== options.ownerKey)
-        return Response.json({ error: "wrong key" }, { status: 403 });
-      return new Response(null, {
-        status: 303,
-        headers: {
-          location: "/",
-          "set-cookie": "oa_session=host-session; Path=/; HttpOnly",
-        },
+    const sso = Boolean(
+      options.ssoSecret && headers["x-four-plans-sso"] === options.ssoSecret,
+    );
+    if (url.pathname === "/api/open-artifacts.auth.me") {
+      const headersOut = new Headers({ "content-type": "application/json" });
+      if (options.requireHostCookie && !hostSignedIn && !sso)
+        return Response.json({ principal: { kind: "anonymous" } });
+      if (sso && !hostSignedIn)
+        headersOut.append(
+          "set-cookie",
+          "oa_session=host-session; Path=/; HttpOnly",
+        );
+      return new Response(JSON.stringify({ principal }), {
+        headers: headersOut,
       });
     }
-    if (url.pathname === "/api/open-artifacts.auth.me")
-      return Response.json({
-        principal:
-          options.requireHostCookie && !hostSignedIn
-            ? { kind: "anonymous" }
-            : principal,
-      });
     if (url.pathname === "/api/open-artifacts.artifacts.import") {
       if (importMode === "login")
         return Response.json({ error: "sign in" }, { status: 401 });
@@ -214,16 +211,14 @@ test("配置状态读取 Host 登录身份，未登录或不可用时如实报�
   });
 });
 
-test("配置 owner key 时为门户自动建立 Host 会话，不需要用户登录 Host", async (t) => {
-  const ownerKey = "owner-key-for-test-1234567890abcdef";
-  const mock = hostMock({
-    ownerKey,
-    requireHostCookie: true,
-  });
+test("按门户用户通过 SSO 自动建立独立 Host 会话，并忽略浏览器里的其他 Host Cookie", async (t) => {
+  const secret = "host-sso-secret-for-test-1234567890abcdef";
+  const mock = hostMock({ ssoSecret: secret, requireHostCookie: true });
   const f = await fixture(t, {
     bindings: {
       OPEN_ARTIFACTS_ORIGIN: host,
-      OPEN_ARTIFACTS_OWNER_KEY: ownerKey,
+      OPEN_ARTIFACTS_PUBLIC_ORIGIN: origin,
+      OPEN_ARTIFACTS_SSO_SECRET: secret,
     },
     outboundService: (request) => mock.handler(request),
   });
@@ -236,20 +231,26 @@ test("配置 owner key 时为门户自动建立 Host 会话，不需要用户登
     signedIn: true,
     user: "Owner",
   });
-  assert.match(
-    status.headers.get("set-cookie") ?? "",
-    /oa_session=host-session/,
+  const me = mock.calls.find(
+    (call) => call.url.pathname === "/api/open-artifacts.auth.me",
   );
-  const signIn = mock.calls.find(
-    (call) => call.url.pathname === "/auth/owner-key",
+  assert.equal(me.headers["x-four-plans-sso"], secret);
+  assert.equal(me.headers["x-four-plans-user"], "portal-user-1");
+  assert.equal(me.headers["x-four-plans-email"], "user-1@four-plans.local");
+  assert.equal(decodeURIComponent(me.headers["x-four-plans-name"]), "测试空间");
+  const page = await f.send(
+    "GET",
+    "/a/art_000000000000000000000001",
+    undefined,
+    { Cookie: f.cookie + "; oa_session=someone-else" },
   );
-  assert.equal(signIn.method, "POST");
-  assert.equal(signIn.headers["x-forwarded-host"], "local.test");
-  assert.equal(signIn.headers.origin, undefined);
-  const page = await f.send("GET", "/a/art_000000000000000000000001");
   assert.equal(page.status, 200);
-  assert.match(await page.text(), /Artifact/);
-  assert.match(page.headers.get("set-cookie") ?? "", /oa_session=host-session/);
+  const pageCall = mock.calls
+    .filter((call) => call.url.pathname.startsWith("/a/"))
+    .at(-1);
+  assert.match(pageCall.headers.cookie, /oa_session=host-session/);
+  assert.doesNotMatch(pageCall.headers.cookie, /someone-else/);
+  assert.equal(pageCall.headers["x-four-plans-sso"], secret);
 });
 
 test("同一会话创建多份幻灯片并按作品 ID 重开，标题更新互不覆盖，跨会话不可访问", async (t) => {

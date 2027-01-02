@@ -370,6 +370,26 @@ async function unseal(
   }
 }
 
+/** Seals a Host credential for one portal user (same vault key as MCP OAuth). */
+export function sealHostCredential(
+  db: Pick<D1Database, "prepare">,
+  userId: number,
+  label: string,
+  plain: string,
+): Promise<string> {
+  return seal(db, userId, label, plain);
+}
+
+/** Opens a Host credential sealed with {@link sealHostCredential}. */
+export function unsealHostCredential(
+  db: Pick<D1Database, "prepare">,
+  userId: number,
+  label: string,
+  sealed: string,
+): Promise<string> {
+  return unseal(db, userId, label, sealed);
+}
+
 export async function resolveUserId(
   db: Pick<D1Database, "prepare">,
   username: string | undefined,

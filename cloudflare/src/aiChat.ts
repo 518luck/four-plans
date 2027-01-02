@@ -47,6 +47,7 @@ import { AgentError } from "./agent/messages";
 import { runAgent } from "./agent/loop";
 import { prepareChatAgent, type ChatAnswer } from "./chatAgent";
 import { chatExtensions } from "./chatExtensions";
+import { ensureHostMcpToken } from "./openArtifactsAuth";
 import {
   hostArtifactBindingStatement,
   type HostArtifactBinding,
@@ -388,6 +389,9 @@ type ChatSource = {
   openArtifactsOrigin?: string;
   openArtifactsMcpToken?: string;
   openArtifactsPublicOrigin?: string;
+  openArtifactsSsoSecret?: string;
+  /** Numeric portal user id; the account DO currently serves user 1 only. */
+  portalUserId?: number;
 } & (
   | {
       sessionToken: string;
@@ -638,10 +642,45 @@ export async function prepareAiChatMessage(
   const artifacts: Artifact[] = [];
   const includeProductSkill =
     includeContext && "sessionToken" in source && !source.side;
+  // The Host MCP token belongs to the portal user, never to the deployment.
+  let artifactsMcpToken = source.openArtifactsMcpToken;
+  if (
+    !artifactsMcpToken &&
+    source.openArtifactsOrigin &&
+    source.openArtifactsPublicOrigin &&
+    source.openArtifactsSsoSecret &&
+    source.portalUserId
+  ) {
+    const profile = await db
+      .prepare("SELECT username FROM users WHERE id = ?")
+      .bind(source.portalUserId)
+      .first<{ username: string }>();
+    if (profile) {
+      try {
+        artifactsMcpToken =
+          (await ensureHostMcpToken(
+            db,
+            {
+              OPEN_ARTIFACTS_ORIGIN: source.openArtifactsOrigin,
+              OPEN_ARTIFACTS_PUBLIC_ORIGIN: source.openArtifactsPublicOrigin,
+              OPEN_ARTIFACTS_SSO_SECRET: source.openArtifactsSsoSecret,
+            },
+            { id: source.portalUserId, username: profile.username },
+            now.toISOString(),
+          )) ?? undefined;
+      } catch (error) {
+        logger.warn({
+          event: "open_artifacts.mcp_token_failed",
+          userId: source.portalUserId,
+          ...errorFields(error),
+        });
+      }
+    }
+  }
   const extensions = chatExtensions(db, {
     bucket: source.bucket,
     openArtifactsOrigin: source.openArtifactsOrigin,
-    openArtifactsMcpToken: source.openArtifactsMcpToken,
+    openArtifactsMcpToken: artifactsMcpToken,
     openArtifactsPublicOrigin: source.openArtifactsPublicOrigin,
     discussionOnly,
     includeProductSkill,

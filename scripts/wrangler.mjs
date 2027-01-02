@@ -83,22 +83,16 @@ export function wranglerDevArgs(host, port) {
       `OPEN_ARTIFACTS_ORIGIN:${process.env.OPEN_ARTIFACTS_ORIGIN}`,
     );
   }
-  if (process.env.OPEN_ARTIFACTS_MCP_TOKEN) {
-    args.push(
-      "--var",
-      `OPEN_ARTIFACTS_MCP_TOKEN:${process.env.OPEN_ARTIFACTS_MCP_TOKEN}`,
-    );
-  }
   if (process.env.OPEN_ARTIFACTS_PUBLIC_ORIGIN) {
     args.push(
       "--var",
       `OPEN_ARTIFACTS_PUBLIC_ORIGIN:${process.env.OPEN_ARTIFACTS_PUBLIC_ORIGIN}`,
     );
   }
-  if (process.env.OPEN_ARTIFACTS_OWNER_KEY) {
+  if (process.env.OPEN_ARTIFACTS_SSO_SECRET) {
     args.push(
       "--var",
-      `OPEN_ARTIFACTS_OWNER_KEY:${process.env.OPEN_ARTIFACTS_OWNER_KEY}`,
+      `OPEN_ARTIFACTS_SSO_SECRET:${process.env.OPEN_ARTIFACTS_SSO_SECRET}`,
     );
   }
   const hasDevVars = existsSync(path.join(root, "cloudflare/.dev.vars"));

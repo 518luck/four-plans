@@ -21,15 +21,24 @@ export async function currentUser(
   request: Request,
   now: string,
 ): Promise<string | null> {
+  return (await currentUserIdentity(db, request, now))?.username ?? null;
+}
+
+/** The signed-in portal user's numeric id and username. */
+export async function currentUserIdentity(
+  db: Pick<D1Database, "prepare">,
+  request: Request,
+  now: string,
+): Promise<{ id: number; username: string } | null> {
   const token = cookieToken(request);
   if (!/^[0-9a-f]{64}$/.test(token)) return null;
   const row = await db
     .prepare(
-      "SELECT u.username FROM sessions s JOIN users u ON u.id=s.user_id WHERE s.token_hash=? AND s.expires_at>?",
+      "SELECT u.id, u.username FROM sessions s JOIN users u ON u.id=s.user_id WHERE s.token_hash=? AND s.expires_at>?",
     )
     .bind(await hash(token), now)
-    .first<Row>();
-  return row ? String(row.username) : null;
+    .first<{ id: number; username: string }>();
+  return row ? { id: Number(row.id), username: String(row.username) } : null;
 }
 
 // HTTP authentication is checked on each request. Notify the account DO

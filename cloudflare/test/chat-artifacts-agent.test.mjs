@@ -1357,7 +1357,7 @@ describe("Agent and the existing /api/settings/mcp chat path", () => {
       title: "读书会海报",
     });
   });
-  test("an internal Host token exposes Artifact without user MCP configuration", async (t) => {
+  test("the worker provisions a Host MCP token per portal user without user MCP configuration", async (t) => {
     const completion = (deltas, finishReason) => {
       const chunks = deltas.map((delta, index) => {
         const choice = {
@@ -1374,19 +1374,71 @@ describe("Agent and the existing /api/settings/mcp chat path", () => {
     const artifact = scriptedServers();
     const server = await createFakeArtifactServer({
       artifactId: ARTIFACT_ID,
-      token: "internal-token",
+      token: "user-token",
     });
     server.artifacts.set(artifact.id, artifact);
     t.onTestFinished(() => server.close());
     const chatModel = "deepseek-flash";
     const requests = [];
+    const hostCalls = [];
+    const ssoSecret = "host-sso-secret-for-test-1234567890abcdef";
     const f = await fixture(t, {
       bindings: {
         OPEN_ARTIFACTS_ORIGIN: server.origin,
-        OPEN_ARTIFACTS_MCP_TOKEN: "internal-token",
+        OPEN_ARTIFACTS_PUBLIC_ORIGIN: "http://127.0.0.1:5178",
+        OPEN_ARTIFACTS_SSO_SECRET: ssoSecret,
       },
       outboundService: async (request) => {
-        if (new URL(request.url).hostname === "127.0.0.1") {
+        const url = new URL(request.url);
+        if (url.hostname === "127.0.0.1") {
+          if (url.pathname === "/api/open-artifacts.auth.me") {
+            hostCalls.push({
+              path: url.pathname,
+              headers: Object.fromEntries(request.headers),
+            });
+            return Response.json(
+              { principal: { kind: "user", name: "测试空间" } },
+              {
+                headers: {
+                  "set-cookie": "oa_session=host-session; Path=/; HttpOnly",
+                },
+              },
+            );
+          }
+          if (url.pathname === "/oauth/authorize") {
+            hostCalls.push({
+              path: url.pathname,
+              headers: Object.fromEntries(request.headers),
+            });
+            const form = new URLSearchParams(await request.text());
+            assert.equal(form.get("decision"), "approve");
+            assert.equal(form.get("client_id"), "four-plans-portal");
+            assert.match(
+              request.headers.get("cookie") ?? "",
+              /oa_session=host-session/,
+            );
+            return new Response(null, {
+              status: 303,
+              headers: {
+                location:
+                  "http://127.0.0.1:5178/api/open-artifacts/oauth-callback?code=test-code&state=" +
+                  form.get("state"),
+              },
+            });
+          }
+          if (url.pathname === "/oauth/token") {
+            const form = new URLSearchParams(await request.text());
+            assert.equal(form.get("client_id"), "four-plans-portal");
+            assert.equal(form.get("grant_type"), "authorization_code");
+            assert.equal(form.get("code"), "test-code");
+            return Response.json({
+              access_token: "user-token",
+              refresh_token: "user-refresh",
+              expires_in: 3600,
+              token_type: "Bearer",
+              scope: "artifacts.read artifacts.write",
+            });
+          }
           const body =
             request.method === "GET" || request.method === "HEAD"
               ? undefined
@@ -1474,11 +1526,29 @@ describe("Agent and the existing /api/settings/mcp chat path", () => {
     );
     assert.equal(
       server.requests.find((entry) => entry.url === "/mcp")?.authorization,
-      "Bearer internal-token",
+      "Bearer user-token",
     );
     assert.deepEqual(
       server.calls.map(({ arguments: args }) => args.action),
       ["read"],
     );
+    const me = hostCalls.find(
+      (call) => call.path === "/api/open-artifacts.auth.me",
+    );
+    assert.equal(me.headers["x-four-plans-user"], "portal-user-1");
+    assert.equal(me.headers["x-four-plans-email"], "user-1@four-plans.local");
+    assert.equal(me.headers["x-four-plans-sso"], ssoSecret);
+    const authorize = hostCalls.find(
+      (call) => call.path === "/oauth/authorize",
+    );
+    assert.equal(authorize.headers["x-four-plans-user"], "portal-user-1");
+    const stored = await f.db
+      .prepare(
+        "SELECT session_cookie, mcp_tokens FROM open_artifacts_users WHERE user_id = 1",
+      )
+      .first();
+    assert.ok(stored?.session_cookie);
+    assert.ok(stored?.mcp_tokens);
+    assert.equal(stored.mcp_tokens.includes("user-token"), false);
   });
 });

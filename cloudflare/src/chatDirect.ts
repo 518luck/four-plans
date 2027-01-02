@@ -6,6 +6,7 @@ import { input, cookieToken } from "./auth";
 import { type DB, apiError } from "./http";
 import { messageLimit } from "./chatSessions/originals";
 import { sendAiChatMessage } from "./aiChat";
+import { currentUserIdentity } from "./routes/account";
 
 export function directInput(request: Request) {
   return input(
@@ -136,6 +137,10 @@ export async function directResponse(
     if (session) account.writers.delete(session);
   };
   const database = account.env.DB;
+  const portalUser =
+    scheduledTask === undefined
+      ? await currentUserIdentity(db, request, now.toISOString())
+      : null;
   const source =
     scheduledTask !== undefined
       ? { scheduledTask, database, bucket: account.env.FILES }
@@ -145,8 +150,9 @@ export async function directResponse(
           database,
           bucket: account.env.FILES,
           openArtifactsOrigin: account.env.OPEN_ARTIFACTS_ORIGIN,
-          openArtifactsMcpToken: account.env.OPEN_ARTIFACTS_MCP_TOKEN,
           openArtifactsPublicOrigin: account.env.OPEN_ARTIFACTS_PUBLIC_ORIGIN,
+          openArtifactsSsoSecret: account.env.OPEN_ARTIFACTS_SSO_SECRET,
+          portalUserId: portalUser?.id,
           reserveDaily: (today: string) => {
             if (session === today) return;
             account.reserve(today);

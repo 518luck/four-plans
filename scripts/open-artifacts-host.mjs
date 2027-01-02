@@ -23,7 +23,6 @@ import { chmod, readFile, writeFile } from "node:fs/promises";
 import { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import { fileURLToPath } from "node:url";
-import { ensureOpenArtifactsMcpToken } from "./open-artifacts-mcp-token.mjs";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const lock = JSON.parse(
@@ -125,33 +124,72 @@ async function serve() {
     OA_TRUST_PROXY: process.env.OA_TRUST_PROXY || "1",
   };
   if (!env.OA_OWNERS?.trim()) env.OA_OWNERS = "you@example.com";
+  if (!env.OA_SIGNUP?.trim()) env.OA_SIGNUP = "open";
   mkdirSync(env.OA_DATA_DIR, { recursive: true });
-  if (!env.OA_OWNER_KEY) {
-    const ownerKeyFile = path.join(env.OA_DATA_DIR, "four-plans-owner-key");
+  const ssoSecretFile = path.join(env.OA_DATA_DIR, "four-plans-sso-secret");
+  let ssoSecret = env.OPEN_ARTIFACTS_SSO_SECRET?.trim();
+  if (!ssoSecret) {
     try {
-      const saved = (await readFile(ownerKeyFile, "utf8")).trim();
-      if (saved.length >= 24) env.OA_OWNER_KEY = saved;
+      const saved = (await readFile(ssoSecretFile, "utf8")).trim();
+      if (saved.length >= 24) ssoSecret = saved;
     } catch {
-      // No saved key yet.
+      // No saved secret yet.
     }
-    if (!env.OA_OWNER_KEY) {
-      env.OA_OWNER_KEY = randomBytes(32).toString("base64url");
-      await writeFile(ownerKeyFile, env.OA_OWNER_KEY + "\n", { mode: 0o600 });
-      await chmod(ownerKeyFile, 0o600);
-      console.log("Generated the internal Host owner key file.");
+    if (!ssoSecret) {
+      ssoSecret = randomBytes(32).toString("base64url");
+      await writeFile(ssoSecretFile, ssoSecret + "\n", { mode: 0o600 });
+      await chmod(ssoSecretFile, 0o600);
+      console.log("Generated the host SSO shared secret file.");
     }
   }
-  try {
-    const issued = await ensureOpenArtifactsMcpToken({
-      env,
-      log: (line) => console.log(line),
+  env.OPEN_ARTIFACTS_SSO_SECRET = ssoSecret;
+
+  // Sign every portal user in with their own Host account via the trusted SSO
+  // plugin. Keep any operator-provided plugins.
+  let plugins = [];
+  if (env.OA_PLUGINS) {
+    try {
+      plugins = JSON.parse(env.OA_PLUGINS);
+    } catch {
+      plugins = [];
+    }
+  } else if (env.OA_PLUGINS_FILE) {
+    try {
+      plugins = JSON.parse(await readFile(env.OA_PLUGINS_FILE, "utf8"));
+    } catch {
+      plugins = [];
+    }
+  }
+  if (!Array.isArray(plugins)) plugins = [];
+  const ssoPlugin = path.join(root, "scripts/open-artifacts-sso-plugin.mjs");
+  if (!plugins.some((entry) => entry?.use === ssoPlugin))
+    plugins.push({
+      use: ssoPlugin,
+      config: { secret: { env: "OPEN_ARTIFACTS_SSO_SECRET" } },
     });
-    if (issued) console.log(`内部 MCP 令牌就绪：${issued.tokenId}`);
-  } catch (error) {
-    console.error(
-      `内部 MCP 令牌准备失败：${error instanceof Error ? error.message : error}`,
-    );
+  env.OA_PLUGINS = JSON.stringify(plugins);
+
+  // Pre-register the portal's OAuth client; the Worker approves it server-side
+  // as each portal user when it needs an MCP token.
+  let clients = [];
+  if (env.OA_OAUTH_CLIENTS) {
+    try {
+      clients = JSON.parse(env.OA_OAUTH_CLIENTS);
+    } catch {
+      clients = [];
+    }
   }
+  if (!Array.isArray(clients)) clients = [];
+  const redirectUri =
+    appOrigin.replace(/\/+$/, "") + "/api/open-artifacts/oauth-callback";
+  if (!clients.some((client) => client?.client_id === "four-plans-portal"))
+    clients.push({
+      client_id: "four-plans-portal",
+      client_name: "Four Plans",
+      redirect_uris: [redirectUri],
+    });
+  env.OA_OAUTH_CLIENTS = JSON.stringify(clients);
+
   const child = spawn(
     process.execPath,
     [path.join(source, "packages/host/src/node/main.ts"), "serve"],

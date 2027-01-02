@@ -4,12 +4,13 @@ import { input } from "../auth";
 import { findSession } from "../aiChat";
 import { HttpError, bad, text } from "../domain";
 import type { ApiEnv } from "../http";
+import { fetchOpenArtifacts, openArtifactsOrigin } from "../openArtifacts";
 import {
-  fetchOpenArtifacts,
-  openArtifactsOrigin,
-  signInOpenArtifactsOwner,
-  withHostCookie,
-} from "../openArtifacts";
+  hostIdentityHeaders,
+  loadHostSession,
+  rememberHostCookies,
+} from "../openArtifactsAuth";
+import { currentUserIdentity } from "./account";
 import { upstreamDetails, upstreamError } from "../upstream";
 import {
   CHAT_HOST_ARTIFACT_DEFAULT_TITLES,
@@ -191,13 +192,38 @@ openArtifactsRoutes.get("/open-artifacts", async (c) => {
   };
   if (!openArtifactsOrigin(c.env)) return c.json(status);
   status.configured = true;
+  const now = new Date(c.env.TEST_NOW || Date.now()).toISOString();
+  const user = await currentUserIdentity(c.var.db, c.req.raw, now);
+  const sso =
+    user &&
+    c.env.OPEN_ARTIFACTS_PUBLIC_ORIGIN &&
+    c.env.OPEN_ARTIFACTS_SSO_SECRET
+      ? {
+          user,
+          headers: hostIdentityHeaders(user, c.env.OPEN_ARTIFACTS_SSO_SECRET),
+          cookie: await loadHostSession(c.var.db, user.id),
+        }
+      : null;
   let setCookies: string[] = [];
-  async function readMe(request: Request) {
+  async function readMe() {
     const response = await fetchOpenArtifacts(
-      request,
+      c.req.raw,
       c.env,
       "/api/open-artifacts.auth.me",
+      {},
+      sso ? { headers: sso.headers, cookie: sso.cookie } : undefined,
     );
+    const cookies = response.headers.getSetCookie();
+    if (sso && cookies.length) {
+      const stored = await rememberHostCookies(
+        c.var.db,
+        sso.user.id,
+        cookies,
+        now,
+      );
+      if (stored) sso.cookie = stored;
+      setCookies = cookies.filter((value) => /^(?:__Host-)?oa_/.test(value));
+    }
     if (!response.ok) return;
     const me = (await response.json().catch(() => null)) as {
       principal?: { kind?: unknown; name?: unknown };
@@ -210,14 +236,7 @@ openArtifactsRoutes.get("/open-artifacts", async (c) => {
         : null;
   }
   try {
-    await readMe(c.req.raw);
-    if (!status.signedIn && c.env.OPEN_ARTIFACTS_OWNER_KEY) {
-      const signedIn = await signInOpenArtifactsOwner(c.req.raw, c.env);
-      if (signedIn) {
-        setCookies = signedIn.setCookies;
-        await readMe(withHostCookie(c.req.raw, signedIn.cookie));
-      }
-    }
+    await readMe();
   } catch {
     // A stopped Host is reported to the entry as unavailable, not as signed out.
   }

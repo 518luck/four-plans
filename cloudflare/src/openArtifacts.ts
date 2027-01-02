@@ -1,13 +1,18 @@
 import { parseOpenArtifactsOrigin } from "../../shared/chatHostArtifacts";
-import { currentUser } from "./routes/account";
+import { currentUserIdentity } from "./routes/account";
 import { errorFields, logger } from "../../shared/logger";
 import type { Env } from "./http";
+import {
+  hostIdentityHeaders,
+  loadHostSession,
+  rememberHostCookies,
+} from "./openArtifactsAuth";
 
 /**
  * The private Open Artifacts Host sits behind this Worker on the same public
  * origin. `OPEN_ARTIFACTS_ORIGIN` is the Host's internal address; it is not
  * exposed to the browser. Only the Host's app-origin paths are forwarded, so
- * the portal keeps the Host's own sign-in, origin checks, CSP and frame rules.
+ * the portal keeps the Host's origin checks, CSP and frame rules.
  */
 export function openArtifactsOrigin(
   env: Pick<Env, "OPEN_ARTIFACTS_ORIGIN">,
@@ -37,6 +42,10 @@ function forwardedHeaders(request: Request): Headers {
     "x-forwarded-for",
     "forwarded",
     "cf-connecting-ip",
+    "x-four-plans-sso",
+    "x-four-plans-user",
+    "x-four-plans-email",
+    "x-four-plans-name",
   ])
     headers.delete(name);
   // The Host shares the public origin, but only owns its own cookies.
@@ -52,71 +61,38 @@ function forwardedHeaders(request: Request): Headers {
   return headers;
 }
 
-/** Calls one Host app-origin path as the browser that made `request`. */
+/** Extra authentication applied to a Host request for one portal user. */
+export type HostAuth = {
+  headers?: HeadersInit;
+  /** `null` removes any Host cookie from the incoming browser request. */
+  cookie?: string | null;
+};
+
+/** Calls one Host app-origin path as the browser (or portal user) that made `request`. */
 export function fetchOpenArtifacts(
   request: Request,
   env: Pick<Env, "OPEN_ARTIFACTS_ORIGIN">,
   path: string,
   init: RequestInit = {},
+  auth?: HostAuth,
 ): Promise<Response> {
   const origin = openArtifactsOrigin(env);
   if (!origin) throw new Error("Open Artifacts Host is not configured");
   const headers = forwardedHeaders(request);
   new Headers(init.headers).forEach((value, key) => headers.set(key, value));
+  if (auth) {
+    if (auth.cookie) headers.set("cookie", auth.cookie);
+    else headers.delete("cookie");
+    if (auth.headers)
+      new Headers(auth.headers).forEach((value, key) =>
+        headers.set(key, value),
+      );
+  }
   return fetch(new URL(path, origin), {
     ...init,
     headers,
     redirect: "manual",
   });
-}
-
-function hasHostCookie(request: Request): boolean {
-  return /(?:^|;\s*)(?:__Host-)?oa_/.test(request.headers.get("cookie") ?? "");
-}
-
-/**
- * Signs the server itself in as the Host owner for single-user self-hosting.
- * The resulting Host cookies are handed to the browser, so portal users never
- * see a separate Host sign-in. Only use when no valid Host session exists.
- */
-export async function signInOpenArtifactsOwner(
-  request: Request,
-  env: Pick<Env, "OPEN_ARTIFACTS_ORIGIN" | "OPEN_ARTIFACTS_OWNER_KEY">,
-): Promise<{ cookie: string; setCookies: string[] } | null> {
-  const origin = openArtifactsOrigin(env);
-  const key = env.OPEN_ARTIFACTS_OWNER_KEY?.trim();
-  if (!origin || !key) return null;
-  const headers = forwardedHeaders(request);
-  headers.delete("cookie");
-  headers.delete("origin");
-  headers.delete("sec-fetch-site");
-  headers.delete("sec-fetch-mode");
-  headers.delete("sec-fetch-dest");
-  headers.set("content-type", "application/x-www-form-urlencoded");
-  const response = await fetch(new URL("/auth/owner-key", origin), {
-    method: "POST",
-    headers,
-    body: new URLSearchParams({
-      key,
-      name: "Four Plans",
-      return_to: "/",
-    }).toString(),
-    redirect: "manual",
-  });
-  if (response.status < 300 || response.status >= 400) return null;
-  const setCookies = response.headers
-    .getSetCookie()
-    .filter((cookie) => /^(?:__Host-)?oa_/.test(cookie));
-  const cookie = setCookies.map((value) => value.split(";", 1)[0]).join("; ");
-  if (!cookie) return null;
-  return { cookie, setCookies };
-}
-
-/** A copy of the browser request carrying the server-obtained Host cookies. */
-export function withHostCookie(request: Request, cookie: string): Request {
-  const headers = new Headers(request.headers);
-  headers.set("cookie", cookie);
-  return new Request(request, { headers });
 }
 
 /**
@@ -132,44 +108,42 @@ export async function proxyOpenArtifacts(
   const origin = openArtifactsOrigin(env);
   if (!origin) return null;
   const db = env.DB.withSession("first-primary");
-  if (
-    !(await currentUser(
-      db,
-      request,
-      new Date(env.TEST_NOW || Date.now()).toISOString(),
-    ))
-  )
+  const now = new Date(env.TEST_NOW || Date.now()).toISOString();
+  const user = await currentUserIdentity(db, request, now);
+  if (!user)
     return Response.json(
       { error: "请先登录", code: "unauthorized" },
       { status: 401 },
     );
-  const target = new URL(url.pathname + url.search, origin);
+  // With SSO configured the Host never trusts the browser's Host cookie:
+  // every request carries this portal user's own session and signed identity.
+  const sso =
+    env.OPEN_ARTIFACTS_PUBLIC_ORIGIN && env.OPEN_ARTIFACTS_SSO_SECRET
+      ? {
+          headers: hostIdentityHeaders(user, env.OPEN_ARTIFACTS_SSO_SECRET),
+          cookie: await loadHostSession(db, user.id),
+        }
+      : undefined;
   try {
-    const autoLogin =
-      !url.pathname.startsWith("/auth/") && !url.pathname.startsWith("/oauth/");
-    let hostRequest = request;
-    let signInCookies: string[] = [];
-    if (autoLogin && env.OPEN_ARTIFACTS_OWNER_KEY && !hasHostCookie(request)) {
-      const signedIn = await signInOpenArtifactsOwner(request, env);
-      if (signedIn) {
-        hostRequest = withHostCookie(request, signedIn.cookie);
-        signInCookies = signedIn.setCookies;
-      }
-    }
-    const response = await fetch(target, {
-      method: request.method,
-      headers: forwardedHeaders(hostRequest),
-      redirect: "manual",
-      ...(request.method === "GET" || request.method === "HEAD"
-        ? {}
-        : { body: request.body as BodyInit }),
-    });
+    const response = await fetchOpenArtifacts(
+      request,
+      env,
+      url.pathname + url.search,
+      {
+        method: request.method,
+        ...(request.method === "GET" || request.method === "HEAD"
+          ? {}
+          : { body: request.body as BodyInit }),
+      },
+      sso,
+    );
     const headers = new Headers(response.headers);
     const cookies = headers.getSetCookie();
     headers.delete("set-cookie");
     for (const cookie of cookies)
       if (/^(?:__Host-)?oa_/.test(cookie)) headers.append("set-cookie", cookie);
-    for (const cookie of signInCookies) headers.append("set-cookie", cookie);
+    if (sso && cookies.length)
+      await rememberHostCookies(db, user.id, cookies, now);
     return new Response(response.body, {
       status: response.status,
       statusText: response.statusText,
