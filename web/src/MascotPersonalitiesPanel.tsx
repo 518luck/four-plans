@@ -95,7 +95,7 @@ export default function MascotPersonalitiesPanel({
       ) : !settings ? (
         <PageLoading>正在加载性格…</PageLoading>
       ) : matches.length ? (
-        <ul className="ai-chat-catalog" aria-label="系统性格">
+        <ul className="ai-chat-catalog is-grid" aria-label="系统性格">
           {matches.map(({ value, label, Icon, voice, proactive }) => (
             <ChatCatalogCard
               kind="System Prompt"
