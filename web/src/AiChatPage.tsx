@@ -664,12 +664,26 @@ export default function AiChatPage({
   const [dockToolbar, setDockToolbar] = useState<HTMLElement | null>(null);
   const desktopDock = useMediaQuery("(min-width: 1051px)", { noSsr: true });
   const dock = useDock(session?.id ?? "");
+  const dockExpanded = dock.surface.layout.expanded;
+  const dockFullscreen = dock.surface.layout.mode === "fullscreen";
+  const dockAnimates = desktopDock && !dockFullscreen;
+  const [dockClosing, setDockClosing] = useState(false);
+  const wasDockExpanded = useRef(dockExpanded);
+  const justCollapsed =
+    dockAnimates && wasDockExpanded.current && !dockExpanded;
+  if (justCollapsed && !dockClosing) setDockClosing(true);
+  if ((dockExpanded || !dockAnimates) && dockClosing) setDockClosing(false);
+  wasDockExpanded.current = dockExpanded;
+  useEffect(() => {
+    if (!dockClosing) return;
+    const timer = window.setTimeout(() => setDockClosing(false), 240);
+    return () => window.clearTimeout(timer);
+  }, [dockClosing]);
+  const closingDock = !dockExpanded && (dockClosing || justCollapsed);
   // Move the toolbar into the dock's strip only where the dock is a top-aligned
   // side column; fullscreen and narrow layouts keep it in the chat header.
   const toolbarOverDock =
-    desktopDock &&
-    dock.surface.layout.expanded &&
-    dock.surface.layout.mode !== "fullscreen";
+    desktopDock && (dockExpanded || closingDock) && !dockFullscreen;
   const dockToolbarActive = toolbarOverDock && !!dockToolbar?.isConnected;
   const chatFiles = useChatFiles(
     dock,
@@ -2562,6 +2576,7 @@ export default function AiChatPage({
               stop,
               dockChrome: setDockToolbar,
               toolbarOverDock,
+              dockClosing: closingDock,
               locate: (id, trajectory = false) => {
                 if (
                   !chatFiles.editing &&

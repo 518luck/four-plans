@@ -13,7 +13,8 @@ function Dock({
   const layout = overview?.dock.surface.layout;
   const expanded = !!layout?.expanded;
   const floats = layout?.floats?.length ?? 0;
-  if (!overview || (!expanded && floats === 0)) return null;
+  if (!overview || (!expanded && floats === 0 && !overview.dockClosing))
+    return null;
   const { dock } = overview;
   return (
     <Panel

@@ -76,6 +76,8 @@ export type Overview = {
   dockChrome?: (node: HTMLElement | null) => void;
   /** Desktop side-by-side layout: the toolbar is hosted in the dock's strip. */
   toolbarOverDock?: boolean;
+  /** Keep the dock mounted while its width animates closed. */
+  dockClosing?: boolean;
 };
 type Props = ChatSlotProps & {
   sessionId: string;
