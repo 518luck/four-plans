@@ -1332,6 +1332,7 @@
   grid-column: 1 / -1;
   align-items: center;
   gap: 9px;
+  width: 100%;
   min-width: 0;
   padding-inline: var(--workspace-gutter);
   border-bottom: 1px solid var(--sidebar-edge);

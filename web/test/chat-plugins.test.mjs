@@ -125,6 +125,14 @@ test("同一会话的两个插件共享 DSH Store，重新打开会话时释放�
 
 test("新聊天发送第一条消息后才显示摘要和文档，打开入口不请求会话", async (t) => {
   const { root, toolbar, main } = mount(t);
+  // The panel's exit animation is covered separately; keep this test on the
+  // immediate layout when reduced motion is requested.
+  vi.stubGlobal("matchMedia", (query) => ({
+    matches: query.includes("prefers-reduced-motion"),
+    media: query,
+    addEventListener() {},
+    removeEventListener() {},
+  }));
   const fetch = vi
     .spyOn(globalThis, "fetch")
     .mockResolvedValue(Response.json([]));

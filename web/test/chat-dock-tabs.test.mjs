@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { createElement } from "react";
+import { act, createElement } from "react";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { test, vi } from "vitest";
 import AiChatPage from "../src/AiChatPage.tsx";
@@ -8,7 +8,7 @@ import AiChatPage from "../src/AiChatPage.tsx";
 vi.mock("../src/chatDock/Panel.tsx", async () => {
   const { createElement } = await import("react");
   return {
-    default: ({ dock, toolbarHost }) => {
+    default: ({ dock, toolbarHost, closing, motion }) => {
       const { layout } = dock.surface;
       return createElement(
         "aside",
@@ -16,6 +16,10 @@ vi.mock("../src/chatDock/Panel.tsx", async () => {
           className: "chat-dock",
           "data-open": layout.expanded,
           "data-full": layout.mode === "fullscreen",
+          "data-closing": closing || undefined,
+          "data-motion": motion ?? undefined,
+          "aria-hidden": closing || undefined,
+          inert: closing,
         },
         createElement("div", { key: "toolbar", ref: toolbarHost }),
         createElement(
@@ -28,13 +32,20 @@ vi.mock("../src/chatDock/Panel.tsx", async () => {
   };
 });
 
-test("右侧面板展开时隐藏对话与轨迹标签，收起后恢复", async (t) => {
+function mountChat(t, { reduced = false, messages = [] } = {}) {
   vi.stubGlobal("matchMedia", (query) => ({
-    matches: query.includes("min-width: 1051px"),
+    matches:
+      query.includes("min-width: 1051px") ||
+      (reduced && query.includes("prefers-reduced-motion")),
     media: query,
     addEventListener() {},
     removeEventListener() {},
   }));
+  localStorage.clear();
+  t.onTestFinished(() => {
+    localStorage.clear();
+    sessionStorage.clear();
+  });
   const now = "2027-01-01T00:00:00.000Z";
   const provider = {
     id: "test",
@@ -55,24 +66,7 @@ test("右侧面板展开时隐藏对话与轨迹标签，收起后恢复", async
     createdAt: now,
     updatedAt: now,
   };
-  const messages = [
-    {
-      id: "m1",
-      role: "user",
-      content: "问题",
-      model: "deepseek-flash",
-      createdAt: now,
-    },
-    {
-      id: "m2",
-      role: "assistant",
-      content: "回答",
-      model: "deepseek-flash",
-      createdAt: now,
-    },
-  ];
   sessionStorage.setItem("chat:selection:test", session.id);
-  t.onTestFinished(() => sessionStorage.clear());
   vi.spyOn(globalThis, "fetch").mockImplementation(async (url) => {
     const path = String(url);
     if (path.startsWith("/api/chat/sessions?"))
@@ -91,6 +85,28 @@ test("右侧面板展开时隐藏对话与轨迹标签，收起后恢复", async
       onMascotChange: () => {},
     }),
   );
+  return { session };
+}
+
+test("右侧面板展开时隐藏对话与轨迹标签，收起后恢复", async (t) => {
+  mountChat(t, {
+    messages: [
+      {
+        id: "m1",
+        role: "user",
+        content: "问题",
+        model: "deepseek-flash",
+        createdAt: "2027-01-01T00:00:00.000Z",
+      },
+      {
+        id: "m2",
+        role: "assistant",
+        content: "回答",
+        model: "deepseek-flash",
+        createdAt: "2027-01-01T00:00:00.000Z",
+      },
+    ],
+  });
   const docButton = await screen.findByRole("button", { name: "会话文档" });
   await screen.findByRole("tab", { name: "对话" });
   assert.ok(screen.getByRole("tab", { name: "轨迹" }));
@@ -118,4 +134,47 @@ test("右侧面板展开时隐藏对话与轨迹标签，收起后恢复", async
   const back = await screen.findByRole("button", { name: "会话文档" });
   assert.equal(back.getAttribute("title"), "会话文档");
   assert.equal(back.getAttribute("aria-expanded"), "false");
+});
+
+test("右侧面板收起时先播放退出动画再卸载，重新展开会取消退出", async (t) => {
+  mountChat(t);
+  fireEvent.click(await screen.findByRole("button", { name: "会话文档" }));
+  await waitFor(() =>
+    assert.ok(document.querySelector('.chat-dock[data-open="true"]')),
+  );
+  const opened = document.querySelector(".chat-dock");
+  assert.equal(opened.dataset.motion, "enter");
+  assert.equal(opened.dataset.closing, undefined);
+
+  fireEvent.click(screen.getByRole("button", { name: "收起面板" }));
+  const closing = document.querySelector(".chat-dock");
+  assert.ok(closing);
+  assert.equal(closing.dataset.open, "false");
+  assert.equal(closing.dataset.closing, "true");
+  assert.equal(closing.dataset.motion, "exit");
+  assert.equal(closing.getAttribute("aria-hidden"), "true");
+  assert.equal(closing.inert, true);
+  assert.ok(screen.getByRole("tab", { name: "对话" }));
+
+  await act(async () => {
+    await new Promise((resolve) => setTimeout(resolve, 400));
+  });
+  assert.equal(document.querySelector(".chat-dock"), null);
+  fireEvent.click(await screen.findByRole("button", { name: "会话文档" }));
+  await waitFor(() =>
+    assert.ok(document.querySelector('.chat-dock[data-open="true"]')),
+  );
+  assert.equal(document.querySelector(".chat-dock").dataset.motion, "enter");
+});
+
+test("减少动态效果时右侧面板立即开关，不保留退出节点", async (t) => {
+  mountChat(t, { reduced: true });
+  fireEvent.click(await screen.findByRole("button", { name: "会话文档" }));
+  await waitFor(() =>
+    assert.ok(document.querySelector('.chat-dock[data-open="true"]')),
+  );
+  assert.equal(document.querySelector(".chat-dock").dataset.motion, undefined);
+  fireEvent.click(screen.getByRole("button", { name: "收起面板" }));
+  assert.equal(document.querySelector(".chat-dock"), null);
+  assert.ok(screen.getByRole("tab", { name: "对话" }));
 });
