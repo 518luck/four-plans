@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test, vi } from "vitest";
 import { createElement, act, StrictMode, useState } from "react";
 import { createRoot } from "react-dom/client";
-import { fireEvent, screen } from "@testing-library/react";
+import { fireEvent, screen, waitFor } from "@testing-library/react";
 import {
   createSnapshotStore,
   defineStore,
@@ -1212,4 +1212,73 @@ test("摘要列出会话文档", async (t) => {
       (node) => node.getAttribute("aria-label") === "会话文档",
     ),
   );
+});
+
+test("摘要加载完成且为空时隐藏入口，出现内容后恢复", async (t) => {
+  const { root, toolbar, main } = mount(t);
+  vi.stubGlobal("matchMedia", (query) => ({
+    matches: query.includes("min-width: 1280px"),
+    media: query,
+    addEventListener() {},
+    removeEventListener() {},
+  }));
+  const sessionId = "a".repeat(24);
+  const doc = {
+    id: "b".repeat(24),
+    title: "写作稿",
+    revision: 1,
+    updatedAt: "2027-01-01T00:00:00.000Z",
+  };
+  let docs = [];
+  vi.spyOn(globalThis, "fetch").mockImplementation(async (path) => {
+    const target = String(path);
+    if (target === "/api/chat/sessions/" + sessionId + "/docs")
+      return Response.json(docs);
+    if (target.includes("/overview"))
+      return Response.json({
+        turnIds: [],
+        runs: [],
+        outputs: [],
+        nextCursor: null,
+      });
+    if (target.endsWith("/originals")) return Response.json([]);
+    return Response.json({});
+  });
+  const live = [];
+  const stream = { subscribe: () => () => {}, snapshot: () => live };
+  let dock;
+  function Draft() {
+    const current = useDock("");
+    dock = current;
+    const { layout } = current.surface;
+    return createElement(ChatPlugins, {
+      sessionId,
+      toolbar,
+      messages: [],
+      started: true,
+      files: {},
+      overview: {
+        dock: {
+          ...current,
+          renderTabs: (render) =>
+            render(layout.tabs[layout.nodes[layout.activePaneId].activeTabId]),
+        },
+        stream,
+        sides: { items: [] },
+      },
+    });
+  }
+  const button = () => toolbar.querySelector('button[aria-label="会话摘要"]');
+  await act(async () => root.render(createElement(Draft)));
+  assert.ok(button());
+  await act(async () => button().click());
+  await waitFor(() => assert.equal(button(), null));
+  assert.equal(main.querySelector(".chat-summary-aside"), null);
+  // A document created from the library updates the local index, so the entry returns.
+  docs = [doc];
+  await act(async () => dock.rememberDoc(doc));
+  assert.ok(button());
+  await act(async () => button().click());
+  assert.ok(main.querySelector(".chat-summary-aside"));
+  await screen.findByText("写作稿");
 });

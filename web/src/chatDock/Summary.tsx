@@ -44,6 +44,23 @@ import { mergeDocList } from "../chatDocs/plugin";
 const emptyDocs: ChatDocSummary[] = [];
 const emptyDocsSnapshot = () => emptyDocs;
 const noDocsSubscribe = () => () => {};
+const emptyLive: ReturnType<TraceStream["snapshot"]> = [];
+const emptyLiveSnapshot = () => emptyLive;
+const noLiveSubscribe = () => () => {};
+
+function collectSummary(
+  messages: ChatSlotProps["messages"],
+  history: OverviewPage,
+  live: ReturnType<TraceStream["snapshot"]>,
+) {
+  const tasks = new Map(history.runs.map((r) => [r.id, r]));
+  for (const run of live)
+    if (!tasks.has(run.id)) tasks.set(run.id, overviewRun(run));
+  return {
+    tasks,
+    ...summarize(messages, [...tasks.values()], history.outputs),
+  };
+}
 
 export type Overview = {
   assistant?: string;
@@ -110,8 +127,17 @@ function useSummary(
     outputs: [],
     nextCursor: null,
   });
+  const [historyLoaded, setHistoryLoaded] = useState(false);
   const [error, fail] = useState(false);
   const [retry, refresh] = useState(0);
+  const docIndex = overview?.dock.docIndex;
+  const docs = useSyncExternalStore(
+    docIndex?.subscribe ?? noDocsSubscribe,
+    docIndex?.getSnapshot ?? emptyDocsSnapshot,
+  );
+  const [docsRetry, setDocsRetry] = useState(0);
+  const [docsFailed, setDocsFailed] = useState(false);
+  const [docsLoaded, setDocsLoaded] = useState(false);
   // A different tab can finish and mark a task as seen between polls.
   // Revalidate on return, deferring the request while the summary is closed.
   useEffect(() => {
@@ -140,10 +166,49 @@ function useSummary(
     ? messages.flatMap((m) => m.attachments?.map((a) => a.path) ?? []).join(",")
     : "";
   useEffect(() => {
+    if (!docIndex || !enabled) return;
+    const controller = new AbortController();
+    setDocsFailed(false);
+    setDocsLoaded(false);
+    void request<ChatDocSummary[]>(
+      "/api/chat/sessions/" + encodeURIComponent(sessionId) + "/docs",
+      { signal: controller.signal },
+    ).then(
+      (rows) => {
+        if (controller.signal.aborted) return;
+        // A list read can finish after a rename, autosave or creation in another pane.
+        if (Array.isArray(rows))
+          docIndex.set(mergeDocList(docIndex.getSnapshot(), rows));
+        setDocsLoaded(true);
+      },
+      (e) => {
+        if (controller.signal.aborted) return;
+        setDocsFailed(true);
+        setDocsLoaded(true);
+        const id = toast.add({
+          type: "error",
+          title: e instanceof ApiError ? e.message : "文档列表读取失败",
+          actionProps: {
+            children: "重试",
+            onClick: () => {
+              toast.close(id);
+              setDocsRetry((n) => n + 1);
+            },
+          },
+          timeout: 6500,
+        });
+      },
+    );
+    return () => controller.abort();
+  }, [sessionId, docIndex, docsRetry, enabled]);
+  useEffect(() => {
     if (!enabled) return;
     if (cache.current.sessionId !== sessionId) cache.current = { sessionId };
     const saved = cache.current;
-    if (saved.revision === revision && saved.files === files) return;
+    if (saved.revision === revision && saved.files === files) {
+      setHistoryLoaded(true);
+      return;
+    }
     const controller = new AbortController();
     const { signal } = controller;
     const url = "/api/chat/sessions/" + sessionId;
@@ -201,14 +266,40 @@ function useSummary(
       available(entries);
     }
     fail(false);
-    void Promise.all([paths(), load()]).catch((error) => {
-      if (signal.aborted) return;
-      if (!(error instanceof ApiError))
-        logger.warn({ event: "chat.overview_failed", ...errorFields(error) });
-      fail(true);
-    });
+    setHistoryLoaded(false);
+    void Promise.all([paths(), load()])
+      .then(() => {
+        if (!signal.aborted) setHistoryLoaded(true);
+      })
+      .catch((error) => {
+        if (signal.aborted) return;
+        setHistoryLoaded(true);
+        if (!(error instanceof ApiError))
+          logger.warn({ event: "chat.overview_failed", ...errorFields(error) });
+        fail(true);
+      });
     return () => controller.abort();
   }, [sessionId, revision, files, enabled]);
+  const stream = overview?.stream;
+  const live = useSyncExternalStore(
+    stream?.subscribe ?? noLiveSubscribe,
+    stream?.snapshot ?? emptyLiveSnapshot,
+  );
+  const content = collectSummary(messages, history, live);
+  const hasContent =
+    content.tasks.size +
+      content.outputs.size +
+      content.attachments.size +
+      content.sources.size +
+      content.changes.length +
+      docs.length +
+      (overview?.sides?.items?.length ?? 0) >
+    0;
+  const empty =
+    historyLoaded && docsLoaded && !hasContent && !error && !docsFailed;
+  useEffect(() => {
+    if (empty) setOpen(false);
+  }, [empty]);
   return {
     enabled,
     open,
@@ -221,6 +312,9 @@ function useSummary(
     originals,
     error,
     refresh,
+    docs,
+    docsFailed,
+    empty,
   };
 }
 
@@ -256,7 +350,7 @@ export function SummaryScope({
 
 function Entry({ overview, files, started }: Props) {
   const state = useContext(SummaryContext);
-  if (!overview || !state || !started) return null;
+  if (!overview || !state || !started || state.empty) return null;
   const { dock } = overview;
   const { open, setOpen, visible, canShow, panelId, toggle } = state;
   if (state.docked) {
@@ -314,7 +408,12 @@ function Side({ summary, overview, started }: ChatSlotProps) {
     noSsr: true,
   });
   const eligible =
-    !!state && state.canShow && !state.docked && !!overview && !!started;
+    !!state &&
+    state.canShow &&
+    !state.docked &&
+    !state.empty &&
+    !!overview &&
+    !!started;
   const open = eligible && !!state?.open;
   // Keep the card mounted while it slides out; contextual hides (the dock
   // opening or the trajectory view) take effect at once.
@@ -472,61 +571,27 @@ function Body({
 }: Props & { overview: Overview }) {
   const { stream, locate, active } = overview;
   const live = useSyncExternalStore(stream.subscribe, stream.snapshot);
-  const { history, originals, error, refresh, setOpen, presentation } =
-    useContext(SummaryContext)!;
+  const {
+    history,
+    originals,
+    error,
+    refresh,
+    setOpen,
+    presentation,
+    docs,
+    docsFailed,
+  } = useContext(SummaryContext)!;
   const inAside = useContext(InSummaryAside);
-  const docIndex = overview.dock.docIndex;
-  const docs = useSyncExternalStore(
-    docIndex?.subscribe ?? noDocsSubscribe,
-    docIndex?.getSnapshot ?? emptyDocsSnapshot,
-  );
-  const [docsRetry, setDocsRetry] = useState(0);
-  const [docsFailed, setDocsFailed] = useState(false);
-  useEffect(() => {
-    if (!docIndex || !sessionId) return;
-    const controller = new AbortController();
-    setDocsFailed(false);
-    void request<ChatDocSummary[]>(
-      "/api/chat/sessions/" + encodeURIComponent(sessionId) + "/docs",
-      { signal: controller.signal },
-    ).then(
-      (rows) => {
-        if (controller.signal.aborted || !Array.isArray(rows)) return;
-        // A list read can finish after a rename, autosave or creation in another pane.
-        docIndex.set(mergeDocList(docIndex.getSnapshot(), rows));
-      },
-      (e) => {
-        if (controller.signal.aborted) return;
-        setDocsFailed(true);
-        const id = toast.add({
-          type: "error",
-          title: e instanceof ApiError ? e.message : "文档列表读取失败",
-          actionProps: {
-            children: "重试",
-            onClick: () => {
-              toast.close(id);
-              setDocsRetry((n) => n + 1);
-            },
-          },
-          timeout: 6500,
-        });
-      },
-    );
-    return () => controller.abort();
-  }, [sessionId, docIndex, docsRetry]);
   // On phones the card overlays the chat; close it so the located message and
   // its landing highlight are visible.
   const go = (id: string, trace?: boolean) => {
     if (inAside && presentation === "overlay") setOpen(false);
     locate(id, trace);
   };
-  const tasks = new Map(history.runs.map((r) => [r.id, r]));
-  for (const run of live)
-    if (!tasks.has(run.id)) tasks.set(run.id, overviewRun(run));
-  const { outputs, attachments, sources, changes } = summarize(
+  const { tasks, outputs, attachments, sources, changes } = collectSummary(
     messages,
-    [...tasks.values()],
-    history.outputs,
+    history,
+    live,
   );
   // A refreshed overview can include replies read in another tab before
   // this tab has their messages. The trajectory can fetch those turns.

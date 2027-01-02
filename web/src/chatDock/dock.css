@@ -324,6 +324,12 @@
 .chat-summary-aside[data-state="closing"] {
   pointer-events: none;
 }
+/* A summary slot that renders no content must not leave an empty card shell. */
+.chat-summary-aside:has(> [data-slot="chat.summary"]:empty),
+.chat-summary-aside:has(> [data-slot="chat.summary"] > [data-slot-item]:empty),
+.chat-summary-aside:has(> [data-slot="chat.summary"] > [data-slot-error]) {
+  display: none;
+}
 .chat-summary-aside[data-presentation="overlay"] {
   width: min(320px, calc(100% - 16px));
   box-shadow:
