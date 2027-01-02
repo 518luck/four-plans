@@ -63,6 +63,8 @@ OA_OWNERS=you@example.com node scripts/open-artifacts-host.mjs serve
 OPEN_ARTIFACTS_ORIGIN=http://127.0.0.1:4900 pnpm dev
 ```
 
+完成首次 `setup` 后，也可以只运行 `pnpm dev`：本地源码已构建、`4900` 没有进程且没有配置自定义 Host 地址时，[开发脚本](../scripts/dev.mjs)会自动启动 Host 并随开发服务退出；已经在监听的本机 Host 会被复用。页面上的「作品服务不可用」表示 Worker 已配置但连不上 Host，先确认 `4900` 有进程在监听，再点「重试」。
+
 先登录四格计划，再在同一浏览器打开 Host 提供的登录页。首次使用时妥善保管 Host 的所有者密钥。返回聊天，选择已发送过消息的会话，点右栏「＋」。进入作品后，由 Host 处理画布、单元格、历史与导出。窗口回到前台时会刷新登录状态。
 
 ## 创建与保存
