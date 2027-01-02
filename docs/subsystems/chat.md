@@ -215,7 +215,7 @@
 - [公共入口](../../web/src/chatHostArtifacts/plugin.tsx)按类型注册 DockKit 标签，按作品 ID 区分同类作品。[面板](../../web/src/chatHostArtifacts/HostArtifactFrame.tsx)嵌入完整的同源 Shell，切换摘要等标签时保留挂载。收到 `shell_hello` 会校验来源、窗口、作品 ID 和类型，再同步标题。
 - [Worker 代理](../../cloudflare/src/openArtifacts.ts)检查门户登录，仅转发 Host 自己的 Cookie。[作品路由](../../cloudflare/src/routes/chatHostArtifacts.ts)通过官方导入接口创建新作品，[迁移 0074](../../cloudflare/migrations/0074_chat_host_artifacts.sql)在 D1 记录所属会话、账号、类型、标题和时间。跨会话读取返回 404。
 - [归档菜单](../../web/src/chatHostArtifacts/Archives.tsx)触发 Host 导出并保存原始 ZIP 到私有 R2。恢复副本会导入新 ID 并关联当前会话，保留原作。日常编辑不触发归档。
-- [聊天扩展](../../cloudflare/src/chatExtensions.ts)给模型提供会话作品索引。[工具检查](../../cloudflare/src/chatArtifacts/agent/guard.ts)限定可操作的作品和版本条件。冲突后允许重读该文件，再用新版本重试。
+- [聊天扩展](../../cloudflare/src/chatExtensions.ts)给模型提供会话作品索引；普通聊天即使还没有作品也保留 `Artifact` 工具，模型可用 `publish(type_url,title)` 新建设计、幻灯片或电子表格，创建结果解析出作品 ID 后写入 `ai_chat_host_artifacts` 关联当前会话；新聊天首条消息的关联先挂在待写入列表，随会话行在提交时一起落库。消息提交后创作目录重新读取「此会话的作品」。[工具检查](../../cloudflare/src/chatArtifacts/agent/guard.ts)限定可操作的作品、类型、参数和版本条件：允许 read（含类型说明的 `reference/` 文件）、history、带逐文件 if_match 的局部 publish、三种内置类型的新建，以及表格的 call（read/update/batch/refresh）和 check；不开放任意 call、删除、分享或移动。冲突后允许重读该文件，再用新版本重试。
 - [Host 接口测试](../../cloudflare/test/chat-host-artifacts.test.mjs)、[Agent 测试](../../cloudflare/test/chat-artifacts-agent.test.mjs)、[目录、输出与多标签](../../web/test/chat-artifacts-design.test.mjs)、[面板生命周期](../../web/test/chat-slides.test.mjs)覆盖身份、隔离、保存冲突、归档与重开。真实 Host 验收见[操作说明](../OPEN-ARTIFACTS-HOST.md)。
 
 ### Resources

@@ -47,6 +47,10 @@ import { AgentError } from "./agent/messages";
 import { runAgent } from "./agent/loop";
 import { prepareChatAgent, type ChatAnswer } from "./chatAgent";
 import { chatExtensions } from "./chatExtensions";
+import {
+  hostArtifactBindingStatement,
+  type HostArtifactBinding,
+} from "./chatArtifacts/agent/guard";
 import { requireAiChatRole, resolveChatRole } from "./aiChatRoles";
 import { loadChatContext } from "./chatCompaction";
 import { resolveOpening } from "./chatOpening";
@@ -547,6 +551,9 @@ export async function prepareAiChatMessage(
   const globalModel = globalTextModel(settings);
   const compression = settings.featureModels?.compaction ?? globalModel;
   const id = dailyId ?? current?.id ?? randomToken(12);
+  // A new chat has no session row until commit; the guard still lets the model
+  // create Host artifacts during this turn and holds their bindings here.
+  const pendingHostArtifacts: HostArtifactBinding[] = [];
   const requestedEffort =
     body.reasoningEffort === undefined &&
     space === "chat" &&
@@ -653,6 +660,14 @@ export async function prepareAiChatMessage(
           }
         : undefined,
     imageInput: chatModel.imageInput,
+    hostArtifacts:
+      space === "chat"
+        ? {
+            sessionId: current?.id ?? id,
+            exists: !!current,
+            pending: pendingHostArtifacts,
+          }
+        : undefined,
     ...identity,
     sessionId: current?.id,
     settings,
@@ -862,7 +877,12 @@ export async function prepareAiChatMessage(
           requestId,
         ),
     );
-    const writes = [saveSession];
+    const writes = [
+      saveSession,
+      ...pendingHostArtifacts.map((artifact) =>
+        hostArtifactBindingStatement(db, id, artifact, stamp),
+      ),
+    ];
     if (context?.checkpoint) {
       writes.push(
         db

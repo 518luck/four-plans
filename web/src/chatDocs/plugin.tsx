@@ -149,6 +149,7 @@ export function Library({
           sessionId={sessionId}
           dock={dock}
           editing={editing}
+          refreshKey={messages.at(-1)?.id ?? ""}
         >
           <CreateDocument
             library={library}

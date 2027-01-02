@@ -228,3 +228,32 @@ test("输出按最新在前列出会话文件，重名取最新版本，点击�
     }),
   );
 });
+
+test("对话提交后重新读取本会话的作品列表", async () => {
+  const sessionId = "c".repeat(24);
+  const dock = createDock(sessionId);
+  let lists = 0;
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (url) => {
+      if (url === "/api/open-artifacts") return Response.json(signedIn);
+      expect(url).toBe("/api/chat/sessions/" + sessionId + "/host-artifacts");
+      lists++;
+      return Response.json({ artifacts: [] });
+    }),
+  );
+  const props = {
+    sessionId,
+    dock,
+    library: dock.documents(),
+    editing: false,
+  };
+  const view = render(
+    createElement(HostArtifactLibrary, { ...props, refreshKey: "m1" }),
+  );
+  await waitFor(() => expect(lists).toBe(1));
+  view.rerender(
+    createElement(HostArtifactLibrary, { ...props, refreshKey: "m2" }),
+  );
+  await waitFor(() => expect(lists).toBe(2));
+});

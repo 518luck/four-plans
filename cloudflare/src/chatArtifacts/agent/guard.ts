@@ -1,5 +1,12 @@
 import type { AgentTool, ToolResult } from "../../agent/messages";
 import { errorFields, logger } from "../../../../shared/logger";
+import {
+  CHAT_HOST_ARTIFACT_DEFAULT_TITLES,
+  CHAT_HOST_ARTIFACT_ID as CHAT_ARTIFACT_ID,
+  CHAT_HOST_ARTIFACT_TITLE_MAX,
+  isChatHostArtifactType,
+  type ChatHostArtifactType,
+} from "../../../../shared/chatHostArtifacts";
 
 /**
  * Agent-side scope for the Open Artifacts Host's native `Artifact` tool.
@@ -9,20 +16,34 @@ import { errorFields, logger } from "../../../../shared/logger";
  * `publish`, `delete`, `share` and `call` share one tool name. `connectMcpTools`
  * therefore exposes more than the current chat session owns. Wrap the tool
  * returned by the existing MCP client with this guard, so a chat turn may only
- * read or partially rewrite an artifact linked to its session, and every write
- * names the exact target files with their expected sha256.
+ * read, create or partially rewrite an artifact linked to its session, and
+ * every write names the exact target files with their expected sha256.
  */
 
-/** Host artifact ids, the same shape as upstream `ARTIFACT_ID`. */
-import { CHAT_HOST_ARTIFACT_ID as CHAT_ARTIFACT_ID } from "../../../../shared/chatHostArtifacts";
-
 const SHA256 = /^[0-9a-f]{64}$/i;
+const TYPE_URL = /^open-artifacts:\/\/type\/([^/?#]+)$/;
+const CREATE_KEYS = ["action", "type_url", "title", "open"];
+const TYPE_READ_KEYS = ["action", "type_url", "path"];
+const CALL_KEYS = ["action", "url", "name", "args"];
+const WORKBOOK_CALLS = new Set(["read", "update", "batch", "refresh"]);
+const CHECK_CALLS = new Set(["check"]);
+const CREATE_HINT =
+  '新建设计、幻灯片或电子表格请直接调用 Artifact {action:"publish", type_url:"open-artifacts://type/design|slides|sheets", title:"名称"}；不要调用 quickstart、list 或 open。';
+
+/** The artifact fields the portal writes when the agent creates an artifact. */
+export interface HostArtifactBinding {
+  artifactId: string;
+  type: ChatHostArtifactType;
+  title: string;
+}
 
 export interface ArtifactSessionScope {
   /** The current ordinary chat session; undefined for tasks without one. */
   sessionId?: string;
   /** Whether the artifact is linked to that session in `ai_chat_host_artifacts`. */
   isBound(artifactId: string): boolean | Promise<boolean>;
+  /** Associates an artifact the Host created for this turn with the session. */
+  bind?(artifact: HostArtifactBinding): void | Promise<void>;
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -46,13 +67,68 @@ export function artifactIdOfUrl(value: unknown): string | null {
   }
 }
 
+/** Parses the type references an agent may create or read instructions for. */
+export function artifactTypeOfTypeUrl(
+  value: unknown,
+): ChatHostArtifactType | null {
+  if (typeof value !== "string") return null;
+  const match = TYPE_URL.exec(value.trim());
+  return match && isChatHostArtifactType(match[1]) ? match[1] : null;
+}
+
+function hostArtifactTitle(value: unknown, type: ChatHostArtifactType): string {
+  const title = typeof value === "string" ? value.trim() : "";
+  return (title || CHAT_HOST_ARTIFACT_DEFAULT_TITLES[type]).slice(
+    0,
+    CHAT_HOST_ARTIFACT_TITLE_MAX,
+  );
+}
+
 function refused(message: string): ToolResult {
   return { isError: true, content: [{ type: "text", text: message }] };
 }
 
+function resultText(result: ToolResult): string {
+  return result.content
+    .filter(
+      (item): item is { type: "text"; text: string } => item.type === "text",
+    )
+    .map((item) => item.text)
+    .join("\n");
+}
+
+/** Reads the new artifact id out of the upstream create result. */
+export function createdHostArtifact(
+  result: ToolResult,
+  type: ChatHostArtifactType,
+  requestedTitle: unknown,
+): HostArtifactBinding | null {
+  if (result.isError) return null;
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(resultText(result));
+  } catch {
+    return null;
+  }
+  if (!isRecord(parsed)) return null;
+  const view = typeof parsed.view_url === "string" ? parsed.view_url : "";
+  const fromView = /\/a\/(art_[a-z0-9]{10,40})(?:[/?#]|$)/.exec(view)?.[1];
+  const artifactId = artifactIdOfUrl(parsed.url) ?? fromView ?? null;
+  if (!artifactId) return null;
+  return {
+    artifactId,
+    type,
+    title: hostArtifactTitle(
+      typeof parsed.title === "string" ? parsed.title : requestedTitle,
+      type,
+    ),
+  };
+}
+
 /**
  * The reasons a call is refused before it reaches the Host, or null when the
- * call is a read/history/partial publish on an artifact owned by the session.
+ * call is a read/history/create/partial publish or an allowed workbook call on
+ * an artifact owned by the session.
  */
 export async function artifactCallProblem(
   args: unknown,
@@ -64,8 +140,57 @@ export async function artifactCallProblem(
     return "作品工具需要对象参数，本次调用未发送到作品服务。";
 
   const action = args.action ?? "publish";
-  if (action !== "read" && action !== "history" && action !== "publish")
-    return `当前聊天只允许读取作品、查看历史或带 if_match 的局部写入，不能执行「${action}」。请让用户在作品页面完成分享、删除或移动等操作。`;
+
+  // Creating a supported artifact: no existing artifact is touched.
+  if (action === "publish" && args.url === undefined) {
+    if (!scope.bind)
+      return "当前聊天不能新建作品，请从会话右侧的创作目录创建。";
+    const type = artifactTypeOfTypeUrl(args.type_url);
+    if (!type)
+      return `只能新建当前会话支持的设计、幻灯片或电子表格。${CREATE_HINT}`;
+    if (Object.keys(args).some((key) => !CREATE_KEYS.includes(key)))
+      return "创建作品只接受 type_url、title 和 open，不能附带文件或其他操作。";
+    if (args.title !== undefined) {
+      if (typeof args.title !== "string") return "作品标题必须是文本。";
+      if (args.title.trim().length > CHAT_HOST_ARTIFACT_TITLE_MAX)
+        return `作品标题不能超过 ${CHAT_HOST_ARTIFACT_TITLE_MAX} 字。`;
+    }
+    if (
+      args.open !== undefined &&
+      !["after_first_write", "now", "never"].includes(String(args.open))
+    )
+      return 'open 只能是 "after_first_write"、"now" 或 "never"。';
+    return null;
+  }
+
+  // A type's instructions are not tied to an existing artifact.
+  if (action === "read" && args.url === undefined) {
+    if (!artifactTypeOfTypeUrl(args.type_url))
+      return "只能读取当前会话支持的作品类型说明。";
+    if (Object.keys(args).some((key) => !TYPE_READ_KEYS.includes(key)))
+      return "读取类型说明只接受 type_url 与 path。";
+    const path = args.path;
+    if (
+      path !== undefined &&
+      (typeof path !== "string" ||
+        !/^reference\/[^/]+(?:\/[^/]+)*$/.test(path) ||
+        path.split("/").includes(".."))
+    )
+      return "只能读取类型说明中的 reference/ 文件。";
+    return null;
+  }
+
+  if (
+    action !== "read" &&
+    action !== "history" &&
+    action !== "publish" &&
+    action !== "call"
+  )
+    return `当前聊天只允许 read、history、publish、call，不能执行「${action}」。删除、分享、移动请在作品页面操作。${
+      action === "quickstart" || action === "list" || action === "open"
+        ? CREATE_HINT
+        : ""
+    }`;
 
   const artifactId = artifactIdOfUrl(args.url);
   if (!artifactId)
@@ -83,6 +208,19 @@ export async function artifactCallProblem(
   }
   if (!bound)
     return "这个作品没有关联到当前聊天会话，不能读取或修改。请从当前会话的幻灯片、设计或表格入口打开它。";
+
+  if (action === "call") {
+    if (
+      typeof args.name !== "string" ||
+      (!WORKBOOK_CALLS.has(args.name) && !CHECK_CALLS.has(args.name))
+    )
+      return "当前聊天只允许表格的 read、update、batch、refresh，以及设计或幻灯片的 check；其他 call 动作请让用户在作品页面完成。";
+    if (Object.keys(args).some((key) => !CALL_KEYS.includes(key)))
+      return "call 只接受 url、name 和 args，不能附带其他操作参数。";
+    if (args.args !== undefined && !isRecord(args.args))
+      return "call 的 args 必须是对象。";
+    return null;
+  }
 
   const allowed =
     action === "publish"
@@ -138,15 +276,40 @@ export function guardArtifactTool(
     async execute(id, args, signal, onUpdate) {
       const problem = await artifactCallProblem(args, scope);
       if (problem) return refused(problem);
-      return tool.execute(
-        id,
-        {
-          ...args,
-          url: "open-artifacts://artifact/" + artifactIdOfUrl(args.url),
-        },
-        signal,
-        onUpdate,
-      );
+      const record = isRecord(args) ? args : {};
+      const action = record.action ?? "publish";
+      const artifactId = artifactIdOfUrl(record.url);
+      const forwarded: Record<string, unknown> = artifactId
+        ? {
+            ...record,
+            url: "open-artifacts://artifact/" + artifactId,
+          }
+        : record;
+      const result = await tool.execute(id, forwarded, signal, onUpdate);
+      if (action !== "publish" || record.url !== undefined || result.isError)
+        return result;
+      const type = artifactTypeOfTypeUrl(record.type_url);
+      const created = type
+        ? createdHostArtifact(result, type, record.title)
+        : null;
+      if (!type || !created || !scope.bind)
+        return refused(
+          "作品已创建，但创建结果无法识别，未能关联到当前聊天会话。",
+        );
+      try {
+        await scope.bind(created);
+      } catch (error) {
+        logger.warn({
+          event: "chat_artifacts.agent_bind_failed",
+          sessionId: scope.sessionId,
+          artifactId: created.artifactId,
+          ...errorFields(error),
+        });
+        return refused(
+          "作品已创建，但没能关联到当前聊天会话。请稍后重试或到作品库中打开。",
+        );
+      }
+      return result;
     },
   };
 }
@@ -191,13 +354,59 @@ export async function isHostArtifactBound(
   return Boolean(row);
 }
 
+/** One D1 write that associates a Host artifact with an ordinary chat session. */
+export function hostArtifactBindingStatement(
+  db: Pick<D1Database, "prepare">,
+  sessionId: string,
+  artifact: HostArtifactBinding,
+  stamp = new Date().toISOString(),
+) {
+  return db
+    .prepare(
+      `INSERT OR IGNORE INTO ai_chat_host_artifacts
+         (artifact_id, session_id, user_id, type, title, created_at, updated_at)
+       VALUES (?, ?, 1, ?, ?, ?, ?)`,
+    )
+    .bind(
+      artifact.artifactId,
+      sessionId,
+      artifact.type,
+      hostArtifactTitle(artifact.title, artifact.type),
+      stamp,
+      stamp,
+    );
+}
+
 /** The scope the chat extension passes to `guardArtifactTools`. */
 export function hostArtifactScope(
   db: Pick<D1Database, "prepare">,
   sessionId: string | undefined,
+  options: { exists?: boolean; pending?: HostArtifactBinding[] } = {},
 ): ArtifactSessionScope {
+  const exists = options.exists ?? true;
+  const { pending } = options;
   return {
     sessionId,
-    isBound: (artifactId) => isHostArtifactBound(db, sessionId, artifactId),
+    isBound: (artifactId) => {
+      if (pending?.some((item) => item.artifactId === artifactId)) return true;
+      if (!exists) return false;
+      return isHostArtifactBound(db, sessionId, artifactId);
+    },
+    bind: async (artifact) => {
+      if (
+        !sessionId ||
+        !CHAT_ARTIFACT_ID.test(artifact.artifactId) ||
+        !isChatHostArtifactType(artifact.type)
+      )
+        throw new Error("invalid host artifact binding");
+      if (!exists) {
+        if (!pending) throw new Error("missing pending host artifacts");
+        pending.push(artifact);
+        return;
+      }
+      await hostArtifactBindingStatement(db, sessionId, artifact).run();
+      if (!(await isHostArtifactBound(db, sessionId, artifact.artifactId)))
+        throw new Error("host artifact binding was not saved");
+    },
   };
 }

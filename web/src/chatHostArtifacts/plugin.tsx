@@ -70,12 +70,15 @@ export function HostArtifactLibrary({
   library,
   editing,
   children,
+  refreshKey = "",
 }: {
   sessionId: string;
   dock: ChatDock;
   library: TabProps["tab"]["id"];
   editing: boolean;
   children?: ReactNode;
+  /** Refetches the list when a chat turn commits, e.g. after the agent creates one. */
+  refreshKey?: string;
 }) {
   const status = useOpenArtifactsStatus();
   const { artifactIndex } = dock;
@@ -128,7 +131,7 @@ export function HostArtifactLibrary({
         });
       });
     return () => controller.abort();
-  }, [sessionId, artifactIndex, signedIn, retry]);
+  }, [sessionId, artifactIndex, signedIn, retry, refreshKey]);
   async function create(type: ChatHostArtifactType) {
     if (busy || editing) return;
     if (status && !status.configured) {

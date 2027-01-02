@@ -177,7 +177,7 @@ describe("Agent rewrite guard", () => {
     ]) {
       assert.match(
         await problem({ action, url: ARTIFACT_URL }),
-        /只允许读取作品、查看历史或带 if_match 的局部写入/,
+        /当前聊天只允许/,
         action,
       );
     }
@@ -227,6 +227,222 @@ describe("Agent rewrite guard", () => {
       }),
       /不能通过写入删除文件/,
     );
+  });
+
+  test("creates only supported artifact types and allows bounded workbook calls", async () => {
+    const scope = {
+      sessionId: "session-a",
+      isBound: (id) => id === ARTIFACT_ID,
+      bind: async () => {},
+    };
+    const problem = (args, ownScope = scope) =>
+      artifactCallProblem(args, ownScope);
+
+    for (const type of ["design", "slides", "sheets"]) {
+      assert.equal(
+        await problem({
+          action: "publish",
+          type_url: "open-artifacts://type/" + type,
+          title: "读书会材料",
+        }),
+        null,
+        type,
+      );
+    }
+    assert.match(
+      await problem({
+        action: "publish",
+        type_url: "open-artifacts://type/docs",
+        title: "文档",
+      }),
+      /只能新建/,
+    );
+    assert.match(
+      await problem({
+        action: "publish",
+        type_url: "open-artifacts://type/slides",
+        title: "x".repeat(201),
+      }),
+      /不能超过 200 字/,
+    );
+    assert.match(
+      await problem({
+        action: "publish",
+        type_url: "open-artifacts://type/slides",
+        title: "越权",
+        files: { "project/deck.json": "{}" },
+      }),
+      /只接受 type_url、title 和 open/,
+    );
+    assert.match(
+      await problem(
+        {
+          action: "publish",
+          type_url: "open-artifacts://type/slides",
+          title: "无会话绑定",
+        },
+        { ...scope, bind: undefined },
+      ),
+      /不能新建作品/,
+    );
+
+    assert.equal(
+      await problem({
+        action: "read",
+        type_url: "open-artifacts://type/sheets",
+        path: "reference/core.md",
+      }),
+      null,
+    );
+    assert.match(
+      await problem({
+        action: "read",
+        type_url: "open-artifacts://type/docs",
+        path: "reference/core.md",
+      }),
+      /只能读取当前会话支持的作品类型说明/,
+    );
+    assert.match(
+      await problem({
+        action: "read",
+        type_url: "open-artifacts://type/sheets",
+        path: "reference/../secret.md",
+      }),
+      /reference\/ 文件/,
+    );
+
+    for (const name of ["read", "update", "batch", "refresh", "check"]) {
+      assert.equal(
+        await problem({
+          action: "call",
+          url: ARTIFACT_URL,
+          name,
+          args: { payload: {} },
+        }),
+        null,
+        name,
+      );
+    }
+    assert.match(
+      await problem({
+        action: "call",
+        url: ARTIFACT_URL,
+        name: "export",
+        args: {},
+      }),
+      /只允许表格的 read、update、batch、refresh/,
+    );
+    assert.match(
+      await problem({
+        action: "call",
+        url: ARTIFACT_URL,
+        name: "update",
+        args: {},
+        library_folder: "fld_x",
+      }),
+      /call 只接受 url、name 和 args/,
+    );
+  });
+
+  test("binds a newly created artifact only after the Host succeeds", async () => {
+    const bindings = [];
+    const calls = [];
+    const createdId = "art_created000000000001";
+    const tool = {
+      name: artifactToolName,
+      label: "Artifact",
+      description: "Artifact",
+      parameters: { type: "object" },
+      execute: async (_id, args) => {
+        calls.push(args);
+        return {
+          content: [
+            text(
+              JSON.stringify({
+                url: "open-artifacts://artifact/" + createdId,
+                view_url: "http://127.0.0.1:9/a/" + createdId,
+                instructions: "use project/canvas.json",
+              }),
+            ),
+          ],
+        };
+      },
+    };
+    const [guarded] = guardArtifactTools([tool], {
+      sessionId: "session-a",
+      isBound: () => false,
+      bind: async (artifact) => {
+        bindings.push(artifact);
+      },
+    });
+    const created = await guarded.execute(
+      "c1",
+      {
+        action: "publish",
+        type_url: "open-artifacts://type/design",
+        title: "读书会海报",
+      },
+      new AbortController().signal,
+      () => {},
+    );
+    assert.equal(created.isError, undefined);
+    assert.deepEqual(calls, [
+      {
+        action: "publish",
+        type_url: "open-artifacts://type/design",
+        title: "读书会海报",
+      },
+    ]);
+    assert.deepEqual(bindings, [
+      { artifactId: createdId, type: "design", title: "读书会海报" },
+    ]);
+
+    const failed = guardArtifactTool(
+      {
+        ...tool,
+        execute: async () => ({
+          isError: true,
+          content: [text("host refused")],
+        }),
+      },
+      {
+        sessionId: "session-a",
+        isBound: () => false,
+        bind: async (artifact) => {
+          bindings.push(artifact);
+        },
+      },
+    );
+    const refusedCreation = await failed.execute(
+      "c2",
+      {
+        action: "publish",
+        type_url: "open-artifacts://type/slides",
+        title: "未创建",
+      },
+      new AbortController().signal,
+      () => {},
+    );
+    assert.equal(refusedCreation.isError, true);
+    assert.equal(bindings.length, 1);
+  });
+
+  test("keeps pending bindings for a new chat and reads them during the same turn", async () => {
+    const pending = [];
+    const scope = hostArtifactScope(
+      { prepare: () => ({ bind: () => ({ first: async () => null }) }) },
+      "session-new",
+      { exists: false, pending },
+    );
+    const created = {
+      artifactId: "art_created000000000002",
+      type: "sheets",
+      title: "预算表",
+    };
+    assert.equal(await scope.isBound(created.artifactId), false);
+    await scope.bind(created);
+    assert.deepEqual(pending, [created]);
+    assert.equal(await scope.isBound(created.artifactId), true);
   });
 
   test("blocks a call before it reaches the Host and keeps other MCP tools", async () => {
@@ -1022,5 +1238,123 @@ describe("Agent and the existing /api/settings/mcp chat path", () => {
       })),
       [{ action: "read", path: "project/deck.json", url: ARTIFACT_URL }],
     );
+  });
+
+  test("a new chat can create and bind a design through the Artifact tool", async (t) => {
+    const completion = (deltas, finishReason) => {
+      const chunks = deltas.map((delta, index) => {
+        const choice = {
+          index: 0,
+          delta,
+          finish_reason: index === deltas.length - 1 ? finishReason : null,
+        };
+        return `data: ${JSON.stringify({ id: "completion", model: chatModel, choices: [choice] })}\n\n`;
+      });
+      return new Response(chunks.join("") + "data: [DONE]\n\n", {
+        headers: { "Content-Type": "text/event-stream" },
+      });
+    };
+    const server = await createFakeArtifactServer();
+    t.onTestFinished(() => server.close());
+    const chatModel = "deepseek-flash";
+    const requests = [];
+    const f = await fixture(t, {
+      outboundService: async (request) => {
+        if (new URL(request.url).hostname === "127.0.0.1") {
+          const body =
+            request.method === "GET" || request.method === "HEAD"
+              ? undefined
+              : await request.text();
+          const headers = new Headers(request.headers);
+          headers.delete("host");
+          headers.delete("content-length");
+          const forwarded = await fetch(request.url, {
+            method: request.method,
+            headers,
+            body,
+          });
+          return new Response(forwarded.body, {
+            status: forwarded.status,
+            headers: forwarded.headers,
+          });
+        }
+        const body = await request.json();
+        assert.equal(new URL(request.url).hostname, "chat.local.test");
+        requests.push(body);
+        const last = body.messages.at(-1);
+        if (last.role === "tool")
+          return completion([{ content: "已创建《读书会海报》。" }], "stop");
+        return completion(
+          [
+            {
+              tool_calls: [
+                {
+                  index: 0,
+                  id: "call_create",
+                  type: "function",
+                  function: {
+                    name: artifactToolName,
+                    arguments: JSON.stringify({
+                      action: "publish",
+                      type_url: "open-artifacts://type/design",
+                      title: "读书会海报",
+                    }),
+                  },
+                },
+              ],
+            },
+          ],
+          "tool_calls",
+        );
+      },
+    });
+    await f.setup();
+    await disableChatTitles(f);
+    const provider = await f.send("PUT", "/api/settings/llm-providers", {
+      id: "fixture",
+      name: "测试供应商",
+      protocol: "openai",
+      apiKey: "fixture-key",
+      baseUrl: "https://chat.local.test",
+      defaultModel: chatModel,
+    });
+    assert.equal(provider.status, 200, await provider.clone().text());
+    const config = await f.send("PUT", "/api/settings/mcp", {
+      mcpServers: {
+        artifacts: { url: server.url, allowedTools: ["Artifact"] },
+      },
+    });
+    assert.equal(config.status, 200, await config.clone().text());
+
+    const reply = await f.send("POST", "/api/chat/send", {
+      providerId: "fixture",
+      model: chatModel,
+      includeContext: false,
+      content: "帮我设计一张读书会海报",
+    });
+    assert.equal(reply.status, 200, await reply.clone().text());
+    const answer = await reply.json();
+    assert.equal(answer.assistantMessage.content, "已创建《读书会海报》。");
+    assert.ok(
+      JSON.stringify(requests[0]).includes("open-artifacts://type/design"),
+    );
+    assert.deepEqual(
+      server.calls.map(({ arguments: args }) => args.action),
+      ["publish"],
+    );
+    assert.equal(server.calls[0].arguments.title, "读书会海报");
+    const created = [...server.artifacts.values()][0];
+    assert.ok(created, "the fake Host created an artifact");
+    const row = await f.db
+      .prepare(
+        "SELECT artifact_id, type, title FROM ai_chat_host_artifacts WHERE session_id=?",
+      )
+      .bind(answer.session.id)
+      .first();
+    assert.deepEqual(row, {
+      artifact_id: created.id,
+      type: "design",
+      title: "读书会海报",
+    });
   });
 });

@@ -4,6 +4,7 @@ import { extractTextContent as contentText } from "@deepseek-ai/dsh-llm/message"
 import { connectMcpTools } from "../src/mcpTools.ts";
 import { withExtensions } from "../src/agent/extensions.ts";
 import { runAgent } from "../src/agent/loop.ts";
+import { guardArtifactTools } from "../src/chatArtifacts/agent/guard.ts";
 import {
   artifactToolName,
   assistantMessage,
@@ -528,6 +529,111 @@ describe.skipIf(!available)(
       });
       assert.deepEqual(failure.error, rawFailed.json.error);
       await connection.close();
+    });
+
+    test("the guarded Artifact tool creates a design and fills a new sheet", async () => {
+      const connection = await connectMcpTools(
+        {
+          mcpServers: {
+            artifacts: {
+              url: `${host.origin}/mcp`,
+              headers: { Authorization: `Bearer ${token}` },
+              allowedTools: ["Artifact"],
+            },
+          },
+        },
+        new AbortController().signal,
+      );
+      try {
+        const bindings = [];
+        const [guarded] = guardArtifactTools(connection.tools, {
+          sessionId: "session-a",
+          isBound: (artifactId) =>
+            bindings.some((item) => item.artifactId === artifactId),
+          bind: async (artifact) => {
+            bindings.push(artifact);
+          },
+        });
+        const design = await guarded.execute(
+          "c1",
+          {
+            action: "publish",
+            type_url: "open-artifacts://type/design",
+            title: "真实 Host 设计",
+          },
+          new AbortController().signal,
+          () => {},
+        );
+        assert.ok(!design.isError, design.content[0].text.slice(0, 500));
+        const designJson = JSON.parse(design.content[0].text);
+        assert.match(designJson.url, /^open-artifacts:\/\/artifact\/art_/);
+        assert.equal(bindings.length, 1);
+        assert.equal(bindings[0].artifactId, designJson.url.split("/").at(-1));
+        assert.equal(bindings[0].type, "design");
+        assert.equal(bindings[0].title, "真实 Host 设计");
+
+        const sheet = await guarded.execute(
+          "c2",
+          {
+            action: "publish",
+            type_url: "open-artifacts://type/sheets",
+            title: "真实 Host 预算表",
+          },
+          new AbortController().signal,
+          () => {},
+        );
+        assert.ok(!sheet.isError, sheet.content[0].text.slice(0, 500));
+        const sheetUrl = JSON.parse(sheet.content[0].text).url;
+        assert.equal(bindings.length, 2);
+        assert.equal(bindings[1].type, "sheets");
+        const read = await guarded.execute(
+          "c3",
+          {
+            action: "call",
+            url: sheetUrl,
+            name: "read",
+            args: {},
+          },
+          new AbortController().signal,
+          () => {},
+        );
+        assert.ok(!read.isError, read.content[0].text.slice(0, 500));
+        const state = JSON.parse(read.content[0].text);
+        assert.equal(typeof state.revision, "number");
+        const sheetName = state.sheets?.[0]?.name ?? "Sheet1";
+        const update = await guarded.execute(
+          "c4",
+          {
+            action: "call",
+            url: sheetUrl,
+            name: "update",
+            args: {
+              payload: {
+                kind: "applyEdits",
+                base: state.revision,
+                edits: [
+                  {
+                    kind: "writeCells",
+                    sheet: sheetName,
+                    topLeft: "A1",
+                    rows: [
+                      ["项目", "金额"],
+                      ["场地费", 600],
+                    ],
+                  },
+                ],
+              },
+            },
+          },
+          new AbortController().signal,
+          () => {},
+        );
+        assert.ok(!update.isError, update.content[0].text.slice(0, 500));
+        const updated = JSON.parse(update.content[0].text);
+        assert.ok(updated.revision > state.revision);
+      } finally {
+        await connection.close();
+      }
     });
   },
 );
