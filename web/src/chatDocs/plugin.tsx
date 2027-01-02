@@ -220,7 +220,6 @@ function Toolbar({ overview, files, started }: ChatSlotProps) {
     <Button
       variant="ghost"
       size="icon-sm"
-      data-docs-toggle=""
       aria-label="会话文档"
       title={expanded ? "收起侧边栏" : "会话文档"}
       aria-expanded={expanded}
