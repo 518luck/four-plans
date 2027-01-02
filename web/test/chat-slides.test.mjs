@@ -10,6 +10,7 @@ import { HostArtifactFrame } from "../src/chatHostArtifacts/HostArtifactFrame";
 import { HostArtifactTabTitle } from "../src/chatHostArtifacts/TabTitle";
 import { resetOpenArtifactsStatus } from "../src/chatHostArtifacts/status";
 import { docsPlugin } from "../src/chatDocs/plugin";
+import { toast } from "../src/components/ui/toast";
 
 const sessionA = "a".repeat(24);
 const sessionB = "b".repeat(24);
@@ -160,7 +161,8 @@ test("同一会话可创建多份幻灯片，每次都按新作品 ID 打开标�
   ).toHaveLength(2);
 });
 
-test("未配置时仍显示创作入口并在点击后提示，不读取作品列表；未登录时提供 Host 登录页", async () => {
+test("未配置时仍显示创作入口并在点击后用 Toast 提示，不读取作品列表；未登录时提供 Host 登录页", async () => {
+  const notify = vi.spyOn(toast, "add").mockImplementation(() => "toast-id");
   const unconfigured = vi.fn(async (url) => {
     if (url === "/api/open-artifacts")
       return Response.json({
@@ -194,10 +196,10 @@ test("未配置时仍显示创作入口并在点击后提示，不读取作品�
     unconfigured.mock.calls.filter(([url]) => url === "/api/open-artifacts"),
   ).toHaveLength(1);
   fireEvent.click(screen.getByRole("button", { name: "幻灯片" }));
-  expect((await screen.findByRole("alert")).textContent).toContain(
-    "作品服务尚未配置",
+  expect(notify).toHaveBeenCalledWith(
+    expect.objectContaining({ type: "error", title: "作品服务尚未配置" }),
   );
-  expect(screen.queryByRole("button", { name: "刷新列表" })).toBeNull();
+  expect(screen.queryByRole("alert")).toBeNull();
   expect(
     unconfigured.mock.calls.filter(([url]) => url === "/api/open-artifacts"),
   ).toHaveLength(1);

@@ -860,9 +860,15 @@ export default function AiChatPage({
     openSection("more");
   }
 
-  function report(cause: unknown, show: (message: string) => void = setError) {
+  function report(cause: unknown, show?: (message: string) => void) {
     if (cause instanceof ApiError && cause.status === 401) onUnauthorized();
-    else show((cause as Error).message);
+    else if (show) show((cause as Error).message);
+    else
+      toast.add({
+        type: "error",
+        title: (cause as Error).message,
+        timeout: 6500,
+      });
   }
 
   function clearComposer() {
@@ -1418,7 +1424,13 @@ export default function AiChatPage({
       setStopping(false);
       if (cause instanceof ApiError && cause.code === "already_completed")
         return;
-      report(cause, (message) => setError("停止生成失败 · " + message));
+      report(cause, (message) =>
+        toast.add({
+          type: "error",
+          title: "停止生成失败 · " + message,
+          timeout: 6500,
+        }),
+      );
     }
   }
 
@@ -1507,7 +1519,11 @@ export default function AiChatPage({
           event: "clipboard.copy_failed",
           ...errorFields(error, [message.content]),
         });
-        setError("复制失败，请选中文字手动复制");
+        toast.add({
+          type: "error",
+          title: "复制失败，请选中文字手动复制",
+          timeout: 6500,
+        });
       }
     }
 
@@ -1889,9 +1905,6 @@ export default function AiChatPage({
                       }}
                     />
                   </div>
-                )}
-                {historyAction?.id === id && error && (
-                  <p role="alert">{error}</p>
                 )}
               </div>
             ))}

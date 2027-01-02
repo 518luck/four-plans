@@ -62,6 +62,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Spinner } from "@/components/ui/spinner";
+import { toast } from "@/components/ui/toast";
 import { CHAT_DOC_MAX_INSTRUCTION } from "../../../shared/chatDocs";
 import { imageTypes } from "../../../shared/chatAttachments.mts";
 import ChatMarkdown from "../ChatMarkdown";
@@ -131,7 +132,14 @@ function AskBox({
       const text = await askDoc(url, anchor, instruction, controller.signal);
       if (controller.signal.aborted || !valid()) return;
       const doc = editor.schema.nodeFromJSON(markdownContent(text));
-      if (isBlankPage(doc)) return onError("模型返回了空白内容，请重新生成。");
+      if (isBlankPage(doc)) {
+        toast.add({
+          type: "error",
+          title: "模型返回了空白内容，请重新生成。",
+          timeout: 6500,
+        });
+        return;
+      }
       if (suggesting) {
         // OA's revision marks track inline text. Preview precisely the text
         // that will be proposed, without block formatting.
@@ -141,9 +149,12 @@ function AskBox({
       } else setPreview({ text, doc });
     } catch (error) {
       if (!controller.signal.aborted)
-        onError(
-          error instanceof Error ? error.message : "未能生成修改，请重试。",
-        );
+        toast.add({
+          type: "error",
+          title:
+            error instanceof Error ? error.message : "未能生成修改，请重试。",
+          timeout: 6500,
+        });
     } finally {
       pending.current = null;
       setBusy(false);

@@ -1,12 +1,8 @@
 import type { Context } from "@deepseek-ai/cordis";
 import { lazy, useState, useSyncExternalStore } from "react";
-import {
-  Ellipsis,
-  File,
-  PanelRightClose,
-  PanelRightOpen,
-} from "lucide-react";
+import { Ellipsis, File, PanelRightClose, PanelRightOpen } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { toast } from "@/components/ui/toast";
 import LazySection from "../LazySection";
 import type { ChatDock } from "../chatDock/dock";
 import type { ChatSlotProps, TabProps } from "../chatPlugins/host";
@@ -86,16 +82,18 @@ export function CreateDocument({
   disabled: boolean;
 }) {
   const [busy, setBusy] = useState(false);
-  const [error, fail] = useState("");
   async function create() {
     setBusy(true);
-    fail("");
     try {
       const { createDoc } = await import("./store");
       const doc = await createDoc(docsUrl(sessionId));
       dock.openDoc(doc, library);
     } catch (e) {
-      fail(e instanceof ApiError ? e.message : "创建文档失败，请重试");
+      toast.add({
+        type: "error",
+        title: e instanceof ApiError ? e.message : "创建文档失败，请重试",
+        timeout: 6500,
+      });
     } finally {
       setBusy(false);
     }
@@ -117,11 +115,6 @@ export function CreateDocument({
         </CreationTileIcon>
         文档
       </Button>
-      {error && (
-        <div role="alert" className="mt-1 text-xs text-destructive">
-          {error}
-        </div>
-      )}
     </div>
   );
 }

@@ -8,6 +8,7 @@ import {
 } from "react";
 import { LoaderCircle, LogIn } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { toast } from "@/components/ui/toast";
 import type { ChatDock } from "../chatDock/dock";
 import type { TabProps } from "../chatPlugins/host";
 import { ApiError } from "../api";
@@ -83,17 +84,11 @@ export function HostArtifactLibrary({
     artifactIndex.getSnapshot,
   );
   const [busy, setBusy] = useState<ChatHostArtifactType>();
-  const [error, setError] = useState("");
-  const [listError, setListError] = useState("");
   const [retry, reload] = useState(0);
   const signedIn = status?.signedIn;
   useEffect(() => {
-    if (!signedIn) {
-      setListError("");
-      return;
-    }
+    if (!signedIn) return;
     const controller = new AbortController();
-    setListError("");
     listHostArtifacts(sessionId, controller.signal)
       .then(({ artifacts }) => {
         if (controller.signal.aborted) return;
@@ -118,22 +113,38 @@ export function HostArtifactLibrary({
         );
       })
       .catch((cause) => {
-        if (!controller.signal.aborted)
-          setListError(
-            cause instanceof ApiError ? cause.message : "作品列表读取失败",
-          );
+        if (controller.signal.aborted) return;
+        const id = toast.add({
+          type: "error",
+          title: cause instanceof ApiError ? cause.message : "作品列表读取失败",
+          actionProps: {
+            children: "重试",
+            onClick: () => {
+              toast.close(id);
+              reload((n) => n + 1);
+            },
+          },
+          timeout: 6500,
+        });
       });
     return () => controller.abort();
   }, [sessionId, artifactIndex, signedIn, retry]);
   async function create(type: ChatHostArtifactType) {
     if (busy || editing) return;
-    setError("");
     if (status && !status.configured) {
-      setError("作品服务尚未配置");
+      toast.add({
+        type: "error",
+        title: "作品服务尚未配置",
+        timeout: 6500,
+      });
       return;
     }
     if (status && !status.available) {
-      setError("作品服务暂时不可用，请稍后重试");
+      toast.add({
+        type: "error",
+        title: "作品服务暂时不可用，请稍后重试",
+        timeout: 6500,
+      });
       return;
     }
     if (status && !status.signedIn) {
@@ -150,9 +161,14 @@ export function HostArtifactLibrary({
         cause.code === "open_artifacts_login_required"
       )
         await loadOpenArtifactsStatus();
-      setError(
-        cause instanceof ApiError ? cause.message : "创建作品失败，请稍后重试",
-      );
+      toast.add({
+        type: "error",
+        title:
+          cause instanceof ApiError
+            ? cause.message
+            : "创建作品失败，请稍后重试",
+        timeout: 6500,
+      });
     } finally {
       setBusy(undefined);
     }
@@ -198,23 +214,6 @@ export function HostArtifactLibrary({
             登录后使用设计、幻灯片和表格
           </Button>
         )
-      )}
-      {error && (
-        <div role="alert" className="mt-1 text-xs text-destructive">
-          {error}
-        </div>
-      )}
-      {listError && (
-        <div role="alert" className="mt-1 text-xs text-destructive">
-          {listError}
-          <Button
-            variant="ghost"
-            size="sm"
-            onClick={() => reload((n) => n + 1)}
-          >
-            刷新列表
-          </Button>
-        </div>
       )}
       {signedIn && items.length > 0 && (
         <section className="mt-6">

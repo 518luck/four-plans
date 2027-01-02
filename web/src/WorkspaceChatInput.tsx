@@ -1,6 +1,7 @@
 import type { ChatFile } from "../../shared/chatAttachments.mts";
 import type { ProductPage } from "../../shared/productContext";
 import { Button } from "@/components/ui/button";
+import { toast } from "@/components/ui/toast";
 import {
   useCallback,
   useEffect,
@@ -281,7 +282,11 @@ export default function WorkspaceChatInput({
       setReply(null);
       if (cause instanceof ApiError && cause.status === 401) onUnauthorized();
       else {
-        setError((cause as Error).message);
+        toast.add({
+          type: "error",
+          title: (cause as Error).message,
+          timeout: 6500,
+        });
         onMascotChange({ action: "failure" });
       }
     } finally {

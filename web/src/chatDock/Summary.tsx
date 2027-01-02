@@ -28,6 +28,7 @@ import {
   Download,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { toast } from "@/components/ui/toast";
 import type { Context } from "@deepseek-ai/cordis";
 import { useMediaQuery } from "@base-ui/react/unstable-use-media-query";
 import type { ChatSlotProps, TabProps } from "../chatPlugins/host";
@@ -477,12 +478,12 @@ function Body({
     docIndex?.subscribe ?? noDocsSubscribe,
     docIndex?.getSnapshot ?? emptyDocsSnapshot,
   );
-  const [docsError, setDocsError] = useState("");
   const [docsRetry, setDocsRetry] = useState(0);
+  const [docsFailed, setDocsFailed] = useState(false);
   useEffect(() => {
     if (!docIndex || !sessionId) return;
     const controller = new AbortController();
-    setDocsError("");
+    setDocsFailed(false);
     void request<ChatDocSummary[]>(
       "/api/chat/sessions/" + encodeURIComponent(sessionId) + "/docs",
       { signal: controller.signal },
@@ -493,8 +494,20 @@ function Body({
         docIndex.set(mergeDocList(docIndex.getSnapshot(), rows));
       },
       (e) => {
-        if (!controller.signal.aborted)
-          setDocsError(e instanceof ApiError ? e.message : "文档列表读取失败");
+        if (controller.signal.aborted) return;
+        setDocsFailed(true);
+        const id = toast.add({
+          type: "error",
+          title: e instanceof ApiError ? e.message : "文档列表读取失败",
+          actionProps: {
+            children: "重试",
+            onClick: () => {
+              toast.close(id);
+              setDocsRetry((n) => n + 1);
+            },
+          },
+          timeout: 6500,
+        });
       },
     );
     return () => controller.abort();
@@ -581,12 +594,6 @@ function Body({
             </div>
           ))}
         </Group>
-      )}
-      {docsError && (
-        <div role="alert">
-          {docsError}
-          <button onClick={() => setDocsRetry((n) => n + 1)}>重试</button>
-        </div>
       )}
       {!!(attachments.size + sources.size) && (
         <Group title="来源">
@@ -736,7 +743,7 @@ function Body({
       ) : (
         !outputs.size &&
         !docs.length &&
-        !docsError &&
+        !docsFailed &&
         !attachments.size &&
         !sources.size &&
         !changes.length &&

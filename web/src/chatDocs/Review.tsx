@@ -31,6 +31,8 @@ import {
   DropdownMenuRadioItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { toast } from "@/components/ui/toast";
+import { ApiError } from "../api";
 import { askDoc, askRange } from "./ask";
 import type { Mode } from "./ModeSwitcher";
 import { appendReply, commentClient } from "./reviewComments";
@@ -240,7 +242,14 @@ export default function Review({
     setError("");
     reply(editor, mention)
       .catch((e) => {
-        if (!controller.signal.aborted)
+        if (controller.signal.aborted) return;
+        if (e instanceof ApiError)
+          toast.add({
+            type: "error",
+            title: e.message,
+            timeout: 6500,
+          });
+        else
           setError(e instanceof Error ? e.message : "未能生成修改，请重试。");
       })
       .finally(() => {

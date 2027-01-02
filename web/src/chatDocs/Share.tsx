@@ -11,6 +11,7 @@ import {
   DropdownMenuItem,
   DropdownMenuSeparator,
 } from "@/components/ui/dropdown-menu";
+import { toast } from "@/components/ui/toast";
 import { toMarkdown } from "./markdown";
 import { request } from "../api";
 
@@ -186,7 +187,11 @@ export default function Share({
       if (ext === "pdf") print(await exportFile(ydoc, "html"));
       else download(await exportFile(ydoc, ext));
     } catch {
-      notify("导出未完成，请确认图片可以加载后重试");
+      toast.add({
+        type: "error",
+        title: "导出未完成，请确认图片可以加载后重试",
+        timeout: 6500,
+      });
     }
   }
   async function copy() {
@@ -195,7 +200,11 @@ export default function Share({
       await navigator.clipboard.writeText(await file.text());
       notify("已复制为 Markdown");
     } catch {
-      notify("无法写入剪贴板，请下载文档");
+      toast.add({
+        type: "error",
+        title: "无法写入剪贴板，请下载文档",
+        timeout: 6500,
+      });
     }
   }
   async function share() {
@@ -205,7 +214,11 @@ export default function Share({
       else await navigator.share({ text: await data.files[0].text() });
     } catch (e) {
       if (!(e instanceof DOMException && e.name === "AbortError"))
-        notify("分享失败，请下载文档后分享");
+        toast.add({
+          type: "error",
+          title: "分享失败，请下载文档后分享",
+          timeout: 6500,
+        });
     }
   }
   return (

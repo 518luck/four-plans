@@ -7,6 +7,7 @@ import {
   PopoverTrigger,
 } from "@/components/ui/popover";
 import { Button } from "@/components/ui/button";
+import { toast } from "@/components/ui/toast";
 import { ApiError, request } from "../api";
 import { item } from "./client";
 import type {
@@ -27,13 +28,11 @@ export function Archives({
 }) {
   const [archives, setArchives] = useState<ChatHostArtifactArchive[]>([]);
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
   const base = item(artifact.sessionId, artifact.artifactId);
   const path = (name: string) => base + "/archives/" + encodeURIComponent(name);
   async function run(action: "list" | "save" | "restore", name = "") {
     if (busy) return;
     setBusy(true);
-    setError("");
     try {
       if (action === "list")
         setArchives(
@@ -57,9 +56,12 @@ export function Archives({
         onRestore(copy);
       }
     } catch (cause) {
-      setError(
-        cause instanceof ApiError ? cause.message : "归档操作失败，请重试",
-      );
+      toast.add({
+        type: "error",
+        title:
+          cause instanceof ApiError ? cause.message : "归档操作失败，请重试",
+        timeout: 6500,
+      });
     } finally {
       setBusy(false);
     }
@@ -90,11 +92,6 @@ export function Archives({
         >
           {busy ? "处理中…" : "创建归档"}
         </Button>
-        {error && (
-          <div role="alert" className="text-xs text-destructive">
-            {error}
-          </div>
-        )}
         <div className="max-h-56 overflow-auto">
           {archives.map((row) => (
             <div

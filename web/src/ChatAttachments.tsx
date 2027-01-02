@@ -10,6 +10,7 @@ import {
   AttachmentTrigger,
 } from "@/components/ui/attachment";
 import { Button } from "@/components/ui/button";
+import { toast } from "@/components/ui/toast";
 import {
   Dialog,
   DialogClose,
@@ -210,7 +211,6 @@ function ImagePreview({
 export function ChatAttachments(props: Props) {
   const body = useRef<HTMLTextAreaElement>(null);
   const [editor, setEditor] = useState<{ index: number; text: string }>();
-  const [error, setError] = useState("");
   const editable = "onChange" in props;
   const pending = "pending" in props;
   const local = "local" in props;
@@ -220,7 +220,6 @@ export function ChatAttachments(props: Props) {
   const media = preview === undefined ? undefined : props.files[preview];
   async function open(index: number) {
     if (pending) return;
-    setError("");
     const item = props.files[index];
     const kind = fileKind(item.name);
     if (kind === "image" || kind === "pdf") {
@@ -242,7 +241,11 @@ export function ChatAttachments(props: Props) {
       );
       setEditor({ index, text: file.text });
     } catch (e) {
-      setError((e as Error).message);
+      toast.add({
+        type: "error",
+        title: (e as Error).message,
+        timeout: 6500,
+      });
     }
   }
   const file = editor && props.files[editor.index];
@@ -359,7 +362,6 @@ export function ChatAttachments(props: Props) {
           );
         })}
       </AttachmentGroup>
-      {error && <p role="alert">{error}</p>}
       {media && (
         <ImagePreview
           file={media}

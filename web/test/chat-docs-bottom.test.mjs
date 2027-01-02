@@ -13,6 +13,7 @@ import {
 import { initSync } from "@open-agent-artifacts/markdown";
 import { Doc } from "yjs";
 import BottomBar from "../src/chatDocs/BottomBar.tsx";
+import { toast } from "../src/components/ui/toast.tsx";
 import {
   resolveSuggestion,
   startSuggesting,
@@ -290,14 +291,20 @@ test("从建议切回编辑后，全文和含待审修订的选区不能被改�
 });
 
 test("空 Markdown 结果不能清空原稿", async (t) => {
-  const { editor, onError } = setup(t, "<p>原稿</p>");
+  const { editor } = setup(t, "<p>原稿</p>");
+  const notify = vi.spyOn(toast, "add").mockImplementation(() => "toast-id");
   vi.stubGlobal(
     "fetch",
     vi.fn(async () => Response.json({ text: "<br>" })),
   );
   ask();
   await waitFor(() =>
-    expect(onError).toHaveBeenCalledWith(expect.stringContaining("空")),
+    expect(notify).toHaveBeenCalledWith(
+      expect.objectContaining({
+        type: "error",
+        title: expect.stringContaining("空"),
+      }),
+    ),
   );
   expect(screen.queryByRole("button", { name: "接受" })).toBeNull();
   expect(editor.getText()).toBe("原稿");

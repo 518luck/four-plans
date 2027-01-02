@@ -12,17 +12,13 @@ import { expect, test, vi } from "vitest";
 import { initSync } from "@open-agent-artifacts/markdown";
 import { getOadSchema } from "@open-agent-artifacts/editor/schema";
 import { prosemirrorJSONToYXmlFragment } from "y-prosemirror";
-import {
-  acquire,
-  createDoc,
-  decodeDoc,
-  snapshot,
-} from "../src/chatDocs/store";
+import { acquire, createDoc, decodeDoc, snapshot } from "../src/chatDocs/store";
 import { markdownContent, toMarkdown } from "../src/chatDocs/markdown";
 import { exportContent, exportFile } from "../src/chatDocs/Share";
 import Document from "../src/chatDocs/Document";
 import { CreateDocument, mergeDocList } from "../src/chatDocs/plugin";
 import { createDock } from "../src/chatDock/dock";
+import { toast } from "../src/components/ui/toast";
 import { markdownDoc } from "./chat-doc-fixture.mjs";
 
 initSync({
@@ -333,10 +329,33 @@ test("目录的文档入口新建空白文档并打开文档标签", async () =>
   body.destroy();
   await waitFor(() =>
     expect(
-      Object.values(
-        dock.store.getSnapshot().bySession.create.layout.tabs,
-      ).some((tab) => tab.kind === "doc" && tab.contentId === id),
+      Object.values(dock.store.getSnapshot().bySession.create.layout.tabs).some(
+        (tab) => tab.kind === "doc" && tab.contentId === id,
+      ),
     ).toBe(true),
   );
 });
 
+test("创建文档失败时用 Toast 提示", async () => {
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async () =>
+      Response.json({ error: "创建文档失败，请重试" }, { status: 500 }),
+    ),
+  );
+  const notify = vi.spyOn(toast, "add").mockImplementation(() => "toast-id");
+  render(
+    createElement(CreateDocument, {
+      sessionId: "a".repeat(24),
+      dock: createDock("demo"),
+      disabled: false,
+    }),
+  );
+  fireEvent.click(screen.getByRole("button", { name: "文档" }));
+  await waitFor(() =>
+    expect(notify).toHaveBeenCalledWith(
+      expect.objectContaining({ type: "error", title: "创建文档失败，请重试" }),
+    ),
+  );
+  expect(screen.queryByRole("alert")).toBeNull();
+});

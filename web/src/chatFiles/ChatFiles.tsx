@@ -3,6 +3,7 @@ import SelectField from "../SelectField";
 import { lazy, useMemo, useState, useEffect, type MouseEvent } from "react";
 import { Download } from "lucide-react";
 import { buttonVariants } from "@/components/ui/button";
+import { toast } from "@/components/ui/toast";
 import { ApiError, request } from "../api";
 import { artifactAddress, type FileResources } from "./resources";
 import LazySection from "../LazySection";
@@ -95,7 +96,6 @@ function FileContent({
   setEditing: (editing: boolean) => void;
   onUnauthorized: () => void;
 }) {
-  const [error, setError] = useState("");
   const [version, reset] = useState(0);
   const [revisions, versions] =
     useState<{ id: number; replacedAt: string }[]>();
@@ -107,13 +107,12 @@ function FileContent({
   const selected = revision ? url + "/versions/" + revision : url;
   const address = artifactAddress(selected);
   async function loadHistory() {
-    setError("");
     try {
       versions(
         await request<{ id: number; replacedAt: string }[]>(url + "/versions"),
       );
     } catch (e) {
-      setError((e as Error).message);
+      toast.add({ type: "error", title: (e as Error).message, timeout: 6500 });
     }
   }
   const { value: data, failure } = useResource<"chat-artifact">(address);
@@ -121,15 +120,13 @@ function FileContent({
     if (failure?.cause instanceof ApiError && failure.cause.status === 401)
       onUnauthorized();
   }, [failure, onUnauthorized]);
-  const message = error || failure?.message;
+  const message = failure?.message;
   function cancel() {
     setEditing(false);
-    setError("");
     reset((n) => n + 1);
   }
   async function save(exportBytes: () => Promise<ArrayBuffer>) {
     setSaving(true);
-    setError("");
     try {
       const bytes = await exportBytes();
       await saveArtifact(address, bytes);
@@ -145,9 +142,12 @@ function FileContent({
         });
       if (cause instanceof ApiError && cause.status === 401) onUnauthorized();
       else
-        setError(
-          cause instanceof ApiError ? cause.message : "未能导出文件，请重试",
-        );
+        toast.add({
+          type: "error",
+          title:
+            cause instanceof ApiError ? cause.message : "未能导出文件，请重试",
+          timeout: 6500,
+        });
     } finally {
       setSaving(false);
     }

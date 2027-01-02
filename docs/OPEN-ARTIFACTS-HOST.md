@@ -33,7 +33,7 @@ Worker（四格计划 Cloudflare 部署）：
 
 | 名称 | 说明 |
 | --- | --- |
-| `OPEN_ARTIFACTS_ORIGIN` | 私有 Host 的内部地址，例如 `http://127.0.0.1:4900` 或内网 HTTPS 地址。只用于 Worker 服务端转发，不返回前端。未设置、格式非源地址或 Host 不可达时入口仍显示，点击后提示未配置或不可用。 |
+| `OPEN_ARTIFACTS_ORIGIN` | 私有 Host 的内部地址，例如 `http://127.0.0.1:4900` 或内网 HTTPS 地址。只用于 Worker 服务端转发，不返回前端。未设置、格式非源地址或 Host 不可达时入口仍显示，点击后通过浮动提示说明未配置或不可用。 |
 
 Host（独立 Node 进程，生产可用 Docker 包装）：
 

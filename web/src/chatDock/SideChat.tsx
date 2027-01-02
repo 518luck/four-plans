@@ -10,6 +10,7 @@ import {
 import { createSnapshotStore } from "@deepseek-ai/dsh-client-store";
 import { ArrowUp, Square, CornerDownRight } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { toast } from "@/components/ui/toast";
 import {
   decidePlanProposal,
   deleteAiChatSession,
@@ -123,7 +124,12 @@ export function useSideChats(parent: string, dock: ChatDock, host: UploadHost) {
       open(side);
       return true;
     } catch (e) {
-      if (current.current === here) fail((e as Error).message);
+      if (current.current === here)
+        toast.add({
+          type: "error",
+          title: (e as Error).message,
+          timeout: 6500,
+        });
     } finally {
       if (current.current === here) working(false);
     }
@@ -144,7 +150,7 @@ export function useSideChats(parent: string, dock: ChatDock, host: UploadHost) {
           dock.intents.closeTab(tab.id);
       void refresh();
     } catch (e) {
-      fail((e as Error).message);
+      toast.add({ type: "error", title: (e as Error).message, timeout: 6500 });
     }
   }
   return {
@@ -210,7 +216,7 @@ export function SideThread({
       );
       if (proposal.state === "applied") onReloadBoard();
     } catch (e) {
-      fail((e as Error).message);
+      toast.add({ type: "error", title: (e as Error).message, timeout: 6500 });
     } finally {
       save(false);
     }
@@ -355,7 +361,12 @@ export function SideThread({
       signal.throwIfAborted();
       await follow(job, question, signal);
     } catch (e) {
-      if (!signal.aborted) fail((e as Error).message);
+      if (!signal.aborted)
+        toast.add({
+          type: "error",
+          title: (e as Error).message,
+          timeout: 6500,
+        });
     } finally {
       const entry = admissions.get(id);
       if (entry?.pending === pending) delete entry.pending;
@@ -452,7 +463,14 @@ export function SideThread({
             disabled={!pending}
             aria-label="停止侧边聊天"
             onClick={() =>
-              pending && void stopRun(pending.id).catch((e) => fail(e.message))
+              pending &&
+              void stopRun(pending.id).catch((e) =>
+                toast.add({
+                  type: "error",
+                  title: e.message,
+                  timeout: 6500,
+                }),
+              )
             }
           >
             <Square />

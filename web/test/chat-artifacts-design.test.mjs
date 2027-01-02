@@ -1,5 +1,5 @@
 import { afterEach, expect, test, vi } from "vitest";
-import { createElement } from "react";
+import { act, createElement } from "react";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { createDock } from "../src/chatDock/dock.ts";
 import {
@@ -7,6 +7,7 @@ import {
   hostArtifactsPlugin,
 } from "../src/chatHostArtifacts/plugin";
 import { resetOpenArtifactsStatus } from "../src/chatHostArtifacts/status";
+import { toast } from "../src/components/ui/toast";
 
 const sessionId = "c".repeat(24);
 const signedIn = {
@@ -97,6 +98,8 @@ test.each([
 test("作品列表请求失败可重试，创建时失去登录会显示登录入口", async () => {
   let attempts = 0,
     logged = true;
+  const notify = vi.spyOn(toast, "add").mockImplementation(() => "toast-id");
+  const close = vi.spyOn(toast, "close").mockImplementation(() => {});
   vi.stubGlobal(
     "fetch",
     vi.fn(async (url, options = {}) => {
@@ -123,9 +126,23 @@ test("作品列表请求失败可重试，创建时失去登录会显示登录�
       editing: false,
     }),
   );
-  fireEvent.click(await screen.findByRole("button", { name: "刷新列表" }));
+  await waitFor(() =>
+    expect(notify).toHaveBeenCalledWith(
+      expect.objectContaining({ type: "error", title: "目录出错" }),
+    ),
+  );
+  const listNotice = notify.mock.calls.find(
+    ([notice]) => notice.title === "目录出错",
+  )?.[0];
+  expect(listNotice.actionProps.children).toBe("重试");
+  expect(screen.queryByRole("alert")).toBeNull();
+  await act(async () => listNotice.actionProps.onClick());
+  expect(close).toHaveBeenCalledWith("toast-id");
   await waitFor(() => expect(attempts).toBe(2));
   fireEvent.click(screen.getByRole("button", { name: "设计" }));
   await screen.findByRole("button", { name: /登录后/ });
+  expect(notify).toHaveBeenCalledWith(
+    expect.objectContaining({ type: "error", title: "请登录" }),
+  );
   expect(screen.getByRole("button", { name: "设计" })).toBeTruthy();
 });

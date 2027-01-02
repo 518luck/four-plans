@@ -21,6 +21,7 @@ import {
 } from "../../../shared/chatDocs";
 import { fileKind } from "../../../shared/chatAttachments.mts";
 import { Button } from "@/components/ui/button";
+import { toast } from "@/components/ui/toast";
 import {
   Popover,
   PopoverTrigger,
@@ -124,7 +125,11 @@ function Workspace({
     try {
       await action();
     } catch (e) {
-      notify(e instanceof Error ? e.message : "操作失败，请重试");
+      toast.add({
+        type: "error",
+        title: e instanceof Error ? e.message : "操作失败，请重试",
+        timeout: 6500,
+      });
     } finally {
       lock(false);
     }
@@ -357,7 +362,11 @@ function Pages(props: PageProps) {
               try {
                 versions(await props.versions());
               } catch {
-                props.notify("无法打开历史版本");
+                toast.add({
+                  type: "error",
+                  title: "无法打开历史版本",
+                  timeout: 6500,
+                });
               }
             }}
           >
@@ -423,7 +432,11 @@ function Page({
         body: JSON.stringify(await importChatFile(file)),
       });
     } catch (e) {
-      notify(e instanceof Error ? e.message : "图片上传失败");
+      toast.add({
+        type: "error",
+        title: e instanceof Error ? e.message : "图片上传失败",
+        timeout: 6500,
+      });
       throw e;
     }
   }

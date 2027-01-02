@@ -210,7 +210,7 @@
 
 ### 会话作品
 
-聊天右栏的「＋」打开同一个目录。空目录在面板中水平居中显示「创作新内容」，文档、设计、幻灯片和电子表格四格共用 2×2 网格：图标为 28px 的浅色圆角方块，标签左对齐，标题、网格和说明沿同一列对齐。原有文档继续使用 Yjs。设计、幻灯片、电子表格使用[私有 Open Artifacts Host](../OPEN-ARTIFACTS-HOST.md)，源文件、编辑器、历史、素材和同步由上游维护；未配置或未登录时三格仍显示，点击后提示服务尚未配置或提供 Host 登录入口。
+聊天右栏的「＋」打开同一个目录。空目录在面板中水平居中显示「创作新内容」，文档、设计、幻灯片和电子表格四格共用 2×2 网格：图标为 28px 的浅色圆角方块，标签左对齐，标题、网格和说明沿同一列对齐。原有文档继续使用 Yjs。设计、幻灯片、电子表格使用[私有 Open Artifacts Host](../OPEN-ARTIFACTS-HOST.md)，源文件、编辑器、历史、素材和同步由上游维护；未配置或未登录时三格仍显示，点击后提示服务尚未配置或提供 Host 登录入口。作品列表、创建、归档和聊天页其他操作失败使用[浮动提示](../../web/src/components/ui/toast.tsx)，列表读取失败可在提示中重试；表单校验、页面或面板加载失败、聊天消息失败状态和文档保存冲突保留原位提示。
 
 - [公共入口](../../web/src/chatHostArtifacts/plugin.tsx)按类型注册 DockKit 标签，按作品 ID 区分同类作品。[面板](../../web/src/chatHostArtifacts/HostArtifactFrame.tsx)嵌入完整的同源 Shell，切换摘要等标签时保留挂载。收到 `shell_hello` 会校验来源、窗口、作品 ID 和类型，再同步标题。
 - [Worker 代理](../../cloudflare/src/openArtifacts.ts)检查门户登录，仅转发 Host 自己的 Cookie。[作品路由](../../cloudflare/src/routes/chatHostArtifacts.ts)通过官方导入接口创建新作品，[迁移 0074](../../cloudflare/migrations/0074_chat_host_artifacts.sql)在 D1 记录所属会话、账号、类型、标题和时间。跨会话读取返回 404。
