@@ -271,7 +271,8 @@ test("文档目录始终按 2×2 顺序显示文档、设计、幻灯片和电�
       sessionId: sessionA,
       tab: { kind: "docs", id: "library" },
       overview: { dock },
-      files: { editing: false },
+      messages: [],
+      files: { editing: false, show: () => {} },
     }),
   );
   const doc = await screen.findByRole("button", { name: "文档" });

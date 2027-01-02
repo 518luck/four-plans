@@ -1,7 +1,14 @@
 import { afterEach, expect, test, vi } from "vitest";
 import { act, createElement } from "react";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import {
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
 import { createDock } from "../src/chatDock/dock.ts";
+import { Library } from "../src/chatDocs/plugin.tsx";
 import {
   HostArtifactLibrary,
   hostArtifactsPlugin,
@@ -145,4 +152,79 @@ test("作品列表请求失败可重试，创建时失去登录会显示登录�
     expect.objectContaining({ type: "error", title: "请登录" }),
   );
   expect(screen.getByRole("button", { name: "设计" })).toBeTruthy();
+});
+
+test("输出按最新在前列出会话文件，重名取最新版本，点击打开文件标签", async () => {
+  const sessionId = "c".repeat(24);
+  const dock = createDock(sessionId);
+  const show = vi.fn();
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (url) => {
+      if (url === "/api/open-artifacts")
+        return Response.json({
+          configured: false,
+          available: false,
+          signedIn: false,
+          user: null,
+        });
+      throw new Error("unexpected " + url);
+    }),
+  );
+  const first = "1".repeat(24);
+  const second = "2".repeat(24);
+  const link = (id, name) =>
+    "[" +
+    name +
+    "](/api/chat/artifacts/" +
+    id +
+    "/" +
+    encodeURIComponent(name) +
+    ")";
+  const messages = [
+    {
+      id: first,
+      role: "assistant",
+      content:
+        link(first, "读书会执行单.docx") + "\n" + link(first, "预算表.xlsx"),
+    },
+    {
+      id: second,
+      role: "assistant",
+      content:
+        link(second, "读书会活动演示.pptx") +
+        "\n" +
+        link(second, "预算表.xlsx"),
+    },
+  ];
+  render(
+    createElement(Library, {
+      sessionId,
+      dock,
+      library: dock.documents(),
+      editing: false,
+      messages,
+      files: { show },
+    }),
+  );
+  const list = screen.getByRole("region", { name: "输出" });
+  const buttons = within(list).getAllByRole("button");
+  expect(buttons.map((button) => button.textContent)).toEqual([
+    "预算表.xlsx",
+    "读书会活动演示.pptx",
+    "读书会执行单.docx",
+  ]);
+  fireEvent.click(buttons[0]);
+  expect(show).toHaveBeenCalledTimes(1);
+  expect(show).toHaveBeenCalledWith(
+    expect.objectContaining({
+      name: "预算表.xlsx",
+      format: "xlsx",
+      url:
+        "/api/chat/artifacts/" +
+        second +
+        "/" +
+        encodeURIComponent("预算表.xlsx"),
+    }),
+  );
 });

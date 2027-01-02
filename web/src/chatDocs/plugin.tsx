@@ -13,6 +13,7 @@ import {
   creationTileClass,
   HostArtifactLibrary,
 } from "../chatHostArtifacts/plugin";
+import { SessionOutputs } from "./Outputs";
 
 const Document = lazy(() => import("./Document"));
 const docsUrl = (sessionId: string) =>
@@ -119,20 +120,29 @@ export function CreateDocument({
   );
 }
 
-function Library({
+export function Library({
   library,
   sessionId,
   dock,
   editing,
+  messages,
+  files,
 }: {
   sessionId: string;
   dock: ChatDock;
   editing: boolean;
   library: TabProps["tab"]["id"];
+  messages: ChatSlotProps["messages"];
+  files: Pick<ChatSlotProps["files"], "show">;
 }) {
   return (
     <div className="flex h-full overflow-auto px-6 py-10">
       <div className="m-auto w-full max-w-[244px] text-foreground">
+        <SessionOutputs
+          messages={messages}
+          editing={editing}
+          onOpen={files.show}
+        />
         <h3 className="px-2.5 text-xs text-muted-foreground">创作新内容</h3>
         <HostArtifactLibrary
           library={library}
@@ -149,7 +159,7 @@ function Library({
         </HostArtifactLibrary>
         <div className="mt-5 px-2.5">
           <p className="text-sm text-muted-foreground">
-            创建文档后，可在摘要中打开。
+            打开文件、Artifact 或页面，即可在此处查看。
           </p>
         </div>
       </div>
@@ -162,6 +172,7 @@ function DocTab({
   overview,
   sessionId,
   files,
+  messages,
 }: TabProps & { sessionId: string }) {
   if (!overview) return null;
   if (tab.kind === "docs")
@@ -171,6 +182,8 @@ function DocTab({
         sessionId={sessionId}
         dock={overview.dock}
         editing={files.editing}
+        messages={messages}
+        files={files}
       />
     ) : (
       <p className="flex h-full items-center justify-center p-6 text-sm text-muted">
