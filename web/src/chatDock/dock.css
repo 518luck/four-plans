@@ -181,6 +181,17 @@
 }
 @media (min-width: 1051px) {
   /*
+   * The docs toggle appears as soon as the layout collapses. Keep its box
+   * hidden while the pane slides out, so the dock's own collapse button stays
+   * in that spot and the summary entry does not move before the exit ends.
+   */
+  .ai-chat:has(.chat-dock[data-closing]:not([data-full="true"]))
+    > .ai-chat-topbar
+    > .ai-chat-toolbar
+    [data-docs-toggle] {
+    visibility: hidden;
+  }
+  /*
    * The docs toggle gives its slot to the dock's collapse button. Keep the
    * empty slot in the header so the summary entry does not move right.
    */

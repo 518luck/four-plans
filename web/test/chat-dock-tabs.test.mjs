@@ -8,7 +8,7 @@ import AiChatPage from "../src/AiChatPage.tsx";
 vi.mock("../src/chatDock/Panel.tsx", async () => {
   const { createElement } = await import("react");
   return {
-    default: ({ dock, closing, motion }) => {
+    default: ({ dock, closing, motion, toolbarSlot }) => {
       const { layout } = dock.surface;
       return createElement(
         "aside",
@@ -21,6 +21,10 @@ vi.mock("../src/chatDock/Panel.tsx", async () => {
           "aria-hidden": closing || undefined,
           inert: closing,
         },
+        createElement("span", {
+          key: "slot",
+          "data-toolbar-slot": toolbarSlot ? "true" : undefined,
+        }),
         createElement(
           "button",
           { key: "collapse", onClick: dock.collapse },
@@ -156,6 +160,11 @@ test("右侧面板收起时先播放退出动画再卸载，重新展开会取�
   assert.equal(closing.dataset.motion, "exit");
   assert.equal(closing.getAttribute("aria-hidden"), "true");
   assert.equal(closing.inert, true);
+  // 退出期间仍保留摘要入口的位置，面板按钮不能移到它下面。
+  assert.equal(
+    closing.querySelector("[data-toolbar-slot]").dataset.toolbarSlot,
+    "true",
+  );
   assert.ok(screen.getByRole("tab", { name: "对话" }));
 
   await act(async () => {

@@ -31,6 +31,12 @@ function Dock({
   );
   const [motion, setMotion] = useState<"enter" | "exit" | null>(null);
   const wasExpanded = useRef(expanded);
+  // Keep the header toolbar's dock slot while the panel slides out. The
+  // layout reports collapsed before the exit animation finishes, but moving
+  // the buttons during the slide would make them overlap the summary entry.
+  const overDock = useRef(false);
+  if (visible && phase === "open" && overview)
+    overDock.current = !!overview.toolbarOverDock;
   if (visible) {
     if (phase !== "open") {
       setPhase("open");
@@ -66,11 +72,13 @@ function Dock({
   }, [phase]);
   if (!overview || phase === "hidden") return null;
   const { dock } = overview;
+  const toolbarSlot =
+    !!overview.toolbarOverDock || (phase === "closing" && overDock.current);
   return (
     <Panel
       dock={dock}
       editing={files.editing}
-      toolbarSlot={overview.toolbarOverDock}
+      toolbarSlot={toolbarSlot}
       closing={phase === "closing"}
       motion={motion}
       renderTab={(tab) =>
