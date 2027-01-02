@@ -79,6 +79,7 @@ function Dock({
       dock={dock}
       editing={files.editing}
       toolbarSlot={toolbarSlot}
+      toolbarHost={overview.dockChrome}
       closing={phase === "closing"}
       motion={motion}
       renderTab={(tab) =>

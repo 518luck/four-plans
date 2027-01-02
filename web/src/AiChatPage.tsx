@@ -661,15 +661,16 @@ export default function AiChatPage({
     (space === "mascot" ? mascotConversation?.messages : detail?.messages) ??
     [];
   const [chatToolbar, setChatToolbar] = useState<HTMLElement | null>(null);
+  const [dockToolbar, setDockToolbar] = useState<HTMLElement | null>(null);
   const desktopDock = useMediaQuery("(min-width: 1051px)", { noSsr: true });
   const dock = useDock(session?.id ?? "");
-  // In the desktop side-by-side layout the header toolbar stays in place above
-  // the dock strip; the dock only reserves a slot so its collapse button lines
-  // up with the docs toggle.
+  // Move the toolbar into the dock's strip only where the dock is a top-aligned
+  // side column; fullscreen and narrow layouts keep it in the chat header.
   const toolbarOverDock =
     desktopDock &&
     dock.surface.layout.expanded &&
     dock.surface.layout.mode !== "fullscreen";
+  const dockToolbarActive = toolbarOverDock && !!dockToolbar?.isConnected;
   const chatFiles = useChatFiles(
     dock,
     pluginSession ?? "",
@@ -2545,7 +2546,9 @@ export default function AiChatPage({
           <ChatPlugins
             uploadHost={uploadHost}
             sessionId={section === "chat" && !currentId ? "" : pluginSession}
-            toolbar={chatToolbar}
+            toolbar={
+              dockToolbarActive && dockToolbar ? dockToolbar : chatToolbar
+            }
             started={started}
             trajectory={traceVisible}
             overview={{
@@ -2557,6 +2560,7 @@ export default function AiChatPage({
               active: pending?.id,
               failedId: failed?.progress?.id,
               stop,
+              dockChrome: setDockToolbar,
               toolbarOverDock,
               locate: (id, trajectory = false) => {
                 if (

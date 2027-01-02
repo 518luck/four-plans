@@ -55,7 +55,9 @@ export type Overview = {
   failedId?: string;
   onReloadBoard: () => void;
   stop: () => void;
-  /** Desktop side-by-side layout: the header toolbar stays above the dock strip. */
+  /** Container for the toolbar buttons while the dock's strip is shown. */
+  dockChrome?: (node: HTMLElement | null) => void;
+  /** Desktop side-by-side layout: the toolbar is hosted in the dock's strip. */
   toolbarOverDock?: boolean;
 };
 type Props = ChatSlotProps & {
