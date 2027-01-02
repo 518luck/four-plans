@@ -109,6 +109,8 @@ export function chatExtensions(
   {
     bucket,
     openArtifactsOrigin,
+    openArtifactsMcpToken,
+    openArtifactsPublicOrigin,
     discussionOnly,
     now,
     space,
@@ -130,6 +132,10 @@ export function chatExtensions(
   }: {
     bucket: R2Bucket;
     openArtifactsOrigin?: string;
+    /** Internal Host agent token; present replaces the user-configured OAuth MCP entry. */
+    openArtifactsMcpToken?: string;
+    /** Public portal origin for the internal Host MCP request's forwarded Host header. */
+    openArtifactsPublicOrigin?: string;
     discussionOnly?: boolean;
     now: Date;
     space: AiChatSpace;
@@ -232,11 +238,25 @@ export function chatExtensions(
   }
   sources.push({
     connect: async ({ signal }) => {
-      const connection = await connectMcpTools(
-        await loadMcpConfig(db),
-        signal,
-        { db, openArtifactsOrigin },
-      );
+      const config = await loadMcpConfig(db);
+      if (openArtifactsOrigin && openArtifactsMcpToken) {
+        config.mcpServers.artifacts = {
+          url: openArtifactsOrigin.replace(/\/+$/, "") + "/mcp",
+          headers: { Authorization: "Bearer " + openArtifactsMcpToken },
+          allowedTools: ["Artifact"],
+        };
+      }
+      const connection = await connectMcpTools(config, signal, {
+        db,
+        openArtifactsOrigin,
+        artifactsHost:
+          openArtifactsOrigin && openArtifactsPublicOrigin
+            ? {
+                publicOrigin: openArtifactsPublicOrigin,
+                internalOrigin: openArtifactsOrigin,
+              }
+            : undefined,
+      });
       if (!connection.tools.some(isHostArtifactTool)) return connection;
       try {
         const chat = space === "chat" ? hostArtifacts : undefined;

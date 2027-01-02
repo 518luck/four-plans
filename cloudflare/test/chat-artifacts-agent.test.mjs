@@ -1357,4 +1357,128 @@ describe("Agent and the existing /api/settings/mcp chat path", () => {
       title: "读书会海报",
     });
   });
+  test("an internal Host token exposes Artifact without user MCP configuration", async (t) => {
+    const completion = (deltas, finishReason) => {
+      const chunks = deltas.map((delta, index) => {
+        const choice = {
+          index: 0,
+          delta,
+          finish_reason: index === deltas.length - 1 ? finishReason : null,
+        };
+        return `data: ${JSON.stringify({ id: "completion", model: chatModel, choices: [choice] })}\n\n`;
+      });
+      return new Response(chunks.join("") + "data: [DONE]\n\n", {
+        headers: { "Content-Type": "text/event-stream" },
+      });
+    };
+    const artifact = scriptedServers();
+    const server = await createFakeArtifactServer({
+      artifactId: ARTIFACT_ID,
+      token: "internal-token",
+    });
+    server.artifacts.set(artifact.id, artifact);
+    t.onTestFinished(() => server.close());
+    const chatModel = "deepseek-flash";
+    const requests = [];
+    const f = await fixture(t, {
+      bindings: {
+        OPEN_ARTIFACTS_ORIGIN: server.origin,
+        OPEN_ARTIFACTS_MCP_TOKEN: "internal-token",
+      },
+      outboundService: async (request) => {
+        if (new URL(request.url).hostname === "127.0.0.1") {
+          const body =
+            request.method === "GET" || request.method === "HEAD"
+              ? undefined
+              : await request.text();
+          const headers = new Headers(request.headers);
+          headers.delete("host");
+          headers.delete("content-length");
+          const forwarded = await fetch(request.url, {
+            method: request.method,
+            headers,
+            body,
+          });
+          return new Response(forwarded.body, {
+            status: forwarded.status,
+            headers: forwarded.headers,
+          });
+        }
+        const body = await request.json();
+        assert.equal(new URL(request.url).hostname, "chat.local.test");
+        requests.push(body);
+        const last = body.messages.at(-1);
+        if (last.role === "tool")
+          return completion([{ content: "已读取标题。" }], "stop");
+        return completion(
+          [
+            {
+              tool_calls: [
+                {
+                  index: 0,
+                  id: "call_read",
+                  type: "function",
+                  function: {
+                    name: artifactToolName,
+                    arguments: JSON.stringify({
+                      action: "read",
+                      url: ARTIFACT_URL,
+                      path: "project/deck.json",
+                    }),
+                  },
+                },
+              ],
+            },
+          ],
+          "tool_calls",
+        );
+      },
+    });
+    await f.setup();
+    await disableChatTitles(f);
+    const provider = await f.send("PUT", "/api/settings/llm-providers", {
+      id: "fixture",
+      name: "测试供应商",
+      protocol: "openai",
+      apiKey: "fixture-key",
+      baseUrl: "https://chat.local.test",
+      defaultModel: chatModel,
+    });
+    assert.equal(provider.status, 200, await provider.clone().text());
+    const sessionId = "a".repeat(24);
+    await f.db
+      .prepare(
+        "INSERT INTO ai_chat_sessions(id,title,provider_id,model,space,user_id,created_at,updated_at) VALUES (?, '作品', 'fixture', ?, 'chat', 1, '2026','2026')",
+      )
+      .bind(sessionId, chatModel)
+      .run();
+    await f.db
+      .prepare(
+        "INSERT INTO ai_chat_host_artifacts(artifact_id,session_id,user_id,type,title,created_at,updated_at) VALUES (?,?,1,'slides','季度复盘','2026','2026')",
+      )
+      .bind(ARTIFACT_ID, sessionId)
+      .run();
+    const reply = await f.send("POST", "/api/chat/send", {
+      providerId: "fixture",
+      model: chatModel,
+      includeContext: false,
+      sessionId,
+      content: "读取标题",
+    });
+    assert.equal(reply.status, 200, await reply.clone().text());
+    const answer = await reply.json();
+    assert.equal(answer.assistantMessage.content, "已读取标题。");
+    assert.deepEqual(
+      requests[0].tools.map(({ function: tool }) => tool.name),
+      ["mcp__artifacts__Artifact"],
+    );
+    assert.equal(
+      server.requests.find((entry) => entry.url === "/mcp")?.authorization,
+      "Bearer internal-token",
+    );
+    assert.deepEqual(
+      server.calls.map(({ arguments: args }) => args.action),
+      ["read"],
+    );
+  });
 });

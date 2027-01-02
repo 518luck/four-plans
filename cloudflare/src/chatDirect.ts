@@ -145,6 +145,8 @@ export async function directResponse(
           database,
           bucket: account.env.FILES,
           openArtifactsOrigin: account.env.OPEN_ARTIFACTS_ORIGIN,
+          openArtifactsMcpToken: account.env.OPEN_ARTIFACTS_MCP_TOKEN,
+          openArtifactsPublicOrigin: account.env.OPEN_ARTIFACTS_PUBLIC_ORIGIN,
           reserveDaily: (today: string) => {
             if (session === today) return;
             account.reserve(today);

@@ -376,11 +376,11 @@ OA_OWNERS=you@example.com node scripts/open-artifacts-host.mjs serve
 OPEN_ARTIFACTS_ORIGIN=http://127.0.0.1:4900 pnpm dev
 ```
 
-首次启动 Host 会打印一次 owner 登录地址，请在浏览器新标签页打开并完成 Host 登录；之后回到四格计划聊天页创建作品。Host 应用源必须与实际访问的四格计划源一致，例如使用 `http://127.0.0.1:5178` 时默认配置可直接工作。
+完成一次 `setup` 后，`pnpm dev` 会在 `4900` 没有 Host 时自动启动它，并在开发服务退出时一并停止；已经手动启动的 Host 会被复用，自定义的 `OPEN_ARTIFACTS_ORIGIN` 不受影响。Host 应用源必须与实际访问的四格计划源一致，例如使用 `http://127.0.0.1:5178` 时默认配置可直接工作。
 
-完成一次 `setup` 后，`pnpm dev` 会在 `4900` 没有 Host 时自动启动它，并在开发服务退出时一并停止；已经手动启动的 Host 会被复用，自定义的 `OPEN_ARTIFACTS_ORIGIN` 不受影响。如果页面仍显示「作品服务不可用」，先确认 `4900` 上确实有 Host 在监听，再点提示里的「重试」。
+启动时，脚本会在 `.cache/open-artifacts-host/data/` 生成两个权限为 0600 的内部密钥：`four-plans-owner-key` 用来在服务端为门户自动建立 Host 编辑器会话，`four-plans-mcp-token.json` 是 AI 调用 Host MCP 的内部令牌。**普通使用只需要登录四格计划，不需要再登录 Host，也不需要点击 MCP 的 OAuth 授权页。** 如果页面仍显示「作品服务不可用」，先确认 `4900` 上确实有 Host 在监听，再点提示里的「重试」。
 
-在普通聊天里也可以直接让 AI 制作设计、幻灯片或电子表格。先按[聊天改写与授权](docs/OPEN-ARTIFACTS-HOST.md#聊天改写与授权)在「更多 → 插件 → MCP」完成一次 Host 授权并勾选 `Artifact` 工具；AI 创建的作品会自动关联当前会话，并出现在右侧创作目录的「此会话的作品」中。AI 也能修改当前会话已关联的作品，删除、分享和导出仍在作品页或界面完成。
+在普通聊天里也可以直接让 AI 制作设计、幻灯片或电子表格。门户使用内部 MCP 令牌调用 Host 的 `Artifact` 工具，不需要在「更多 → 插件 → MCP」里添加服务或授权；AI 创建的作品会自动关联当前会话，并出现在右侧创作目录的「此会话的作品」中。AI 也能修改当前会话已关联的作品，删除、分享和导出仍在作品页或界面完成。内部令牌和自动会话按单用户自部署设计；生产部署要设置 Worker 的 `OPEN_ARTIFACTS_MCP_TOKEN`、`OPEN_ARTIFACTS_PUBLIC_ORIGIN`、`OPEN_ARTIFACTS_OWNER_KEY`，见[私有 Open Artifacts Host](docs/OPEN-ARTIFACTS-HOST.md)。
 
 ## 常用命令
 
@@ -405,6 +405,9 @@ OPEN_ARTIFACTS_ORIGIN=http://127.0.0.1:4900 pnpm dev
 | `PORT`            | `8792`          | `pnpm start` 使用的服务端口；开发接口固定使用 `8792`  |
 | `BOOTSTRAP_TOKEN` | `local-dev-key` | 首次本地初始化账号的密钥                              |
 | `OPEN_ARTIFACTS_ORIGIN` | 未设置 | 私有 Open Artifacts Host 的内部地址；未设置时点击三格会用浮动提示说明作品服务尚未配置 |
+| `OPEN_ARTIFACTS_PUBLIC_ORIGIN` | 未设置（本地自动为 `http://127.0.0.1:5178`） | Host 期望的门户对外源，内部 MCP 请求转发时使用 |
+| `OPEN_ARTIFACTS_MCP_TOKEN` | 本地自动生成 | 门户调用 Host MCP 的内部令牌；生产环境设为 Worker secret |
+| `OPEN_ARTIFACTS_OWNER_KEY` | 本地自动生成 | Host owner key，用于自动建立编辑器会话；单用户自部署使用 |
 
 账号、计划和每日语录缓存保存在 D1（本地保存在 `cloudflare/.wrangler`，线上保存在 Cloudflare D1）。可从界面导出 JSON 备份。不要提交 `.env`、`cloudflare/.dev.vars` 或包含个人计划的导出文件。
 

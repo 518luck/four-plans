@@ -1,7 +1,7 @@
 import { prepareHealthBooks } from "../web/scripts/prepareHealthBooks.mjs";
 import { spawn } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
-import { mkdir } from "node:fs/promises";
+import { mkdir, readFile } from "node:fs/promises";
 import { connect } from "node:net";
 import path from "node:path";
 import {
@@ -123,6 +123,36 @@ if (useLocalHost && built && !localListening) {
 }
 if (useLocalHost && (built || localListening))
   process.env.OPEN_ARTIFACTS_ORIGIN = LOCAL_ARTIFACTS_ORIGIN;
+if (useLocalHost && !process.env.OPEN_ARTIFACTS_PUBLIC_ORIGIN)
+  process.env.OPEN_ARTIFACTS_PUBLIC_ORIGIN =
+    process.env.OA_APP_ORIGIN || "http://127.0.0.1:5178";
+if (useLocalHost && !process.env.OPEN_ARTIFACTS_MCP_TOKEN) {
+  const dataDir =
+    process.env.OA_DATA_DIR ||
+    path.join(root, ".cache/open-artifacts-host/data");
+  try {
+    const stored = JSON.parse(
+      await readFile(path.join(dataDir, "four-plans-mcp-token.json"), "utf8"),
+    );
+    if (typeof stored.accessToken === "string" && stored.accessToken)
+      process.env.OPEN_ARTIFACTS_MCP_TOKEN = stored.accessToken;
+  } catch {
+    // No internal token: a configured OAuth MCP entry or the sign-in page still applies.
+  }
+}
+if (useLocalHost && !process.env.OPEN_ARTIFACTS_OWNER_KEY) {
+  const dataDir =
+    process.env.OA_DATA_DIR ||
+    path.join(root, ".cache/open-artifacts-host/data");
+  try {
+    const ownerKey = (
+      await readFile(path.join(dataDir, "four-plans-owner-key"), "utf8")
+    ).trim();
+    if (ownerKey.length >= 24) process.env.OPEN_ARTIFACTS_OWNER_KEY = ownerKey;
+  } catch {
+    // No owner key file: fall back to the Host sign-in flow.
+  }
+}
 if (!process.env.OPEN_ARTIFACTS_ORIGIN)
   console.error(
     "提示: 作品服务尚未准备。运行 node scripts/open-artifacts-host.mjs setup 后，pnpm dev 会自动启动 Host。",

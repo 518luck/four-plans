@@ -83,6 +83,24 @@ export function wranglerDevArgs(host, port) {
       `OPEN_ARTIFACTS_ORIGIN:${process.env.OPEN_ARTIFACTS_ORIGIN}`,
     );
   }
+  if (process.env.OPEN_ARTIFACTS_MCP_TOKEN) {
+    args.push(
+      "--var",
+      `OPEN_ARTIFACTS_MCP_TOKEN:${process.env.OPEN_ARTIFACTS_MCP_TOKEN}`,
+    );
+  }
+  if (process.env.OPEN_ARTIFACTS_PUBLIC_ORIGIN) {
+    args.push(
+      "--var",
+      `OPEN_ARTIFACTS_PUBLIC_ORIGIN:${process.env.OPEN_ARTIFACTS_PUBLIC_ORIGIN}`,
+    );
+  }
+  if (process.env.OPEN_ARTIFACTS_OWNER_KEY) {
+    args.push(
+      "--var",
+      `OPEN_ARTIFACTS_OWNER_KEY:${process.env.OPEN_ARTIFACTS_OWNER_KEY}`,
+    );
+  }
   const hasDevVars = existsSync(path.join(root, "cloudflare/.dev.vars"));
   if (process.env.BOOTSTRAP_TOKEN) {
     args.push("--var", `BOOTSTRAP_TOKEN:${process.env.BOOTSTRAP_TOKEN}`);

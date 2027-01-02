@@ -4,7 +4,12 @@ import { input } from "../auth";
 import { findSession } from "../aiChat";
 import { HttpError, bad, text } from "../domain";
 import type { ApiEnv } from "../http";
-import { fetchOpenArtifacts, openArtifactsOrigin } from "../openArtifacts";
+import {
+  fetchOpenArtifacts,
+  openArtifactsOrigin,
+  signInOpenArtifactsOwner,
+  withHostCookie,
+} from "../openArtifacts";
 import { upstreamDetails, upstreamError } from "../upstream";
 import {
   CHAT_HOST_ARTIFACT_DEFAULT_TITLES,
@@ -186,27 +191,39 @@ openArtifactsRoutes.get("/open-artifacts", async (c) => {
   };
   if (!openArtifactsOrigin(c.env)) return c.json(status);
   status.configured = true;
-  try {
+  let setCookies: string[] = [];
+  async function readMe(request: Request) {
     const response = await fetchOpenArtifacts(
-      c.req.raw,
+      request,
       c.env,
       "/api/open-artifacts.auth.me",
     );
-    if (response.ok) {
-      const me = (await response.json().catch(() => null)) as {
-        principal?: { kind?: unknown; name?: unknown };
-      } | null;
-      status.available = true;
-      status.signedIn = me?.principal?.kind === "user";
-      status.user =
-        status.signedIn && typeof me?.principal?.name === "string"
-          ? me.principal.name
-          : null;
+    if (!response.ok) return;
+    const me = (await response.json().catch(() => null)) as {
+      principal?: { kind?: unknown; name?: unknown };
+    } | null;
+    status.available = true;
+    status.signedIn = me?.principal?.kind === "user";
+    status.user =
+      status.signedIn && typeof me?.principal?.name === "string"
+        ? me.principal.name
+        : null;
+  }
+  try {
+    await readMe(c.req.raw);
+    if (!status.signedIn && c.env.OPEN_ARTIFACTS_OWNER_KEY) {
+      const signedIn = await signInOpenArtifactsOwner(c.req.raw, c.env);
+      if (signedIn) {
+        setCookies = signedIn.setCookies;
+        await readMe(withHostCookie(c.req.raw, signedIn.cookie));
+      }
     }
   } catch {
     // A stopped Host is reported to the entry as unavailable, not as signed out.
   }
-  return c.json(status);
+  const answer = c.json(status);
+  for (const cookie of setCookies) answer.headers.append("Set-Cookie", cookie);
+  return answer;
 });
 
 export const chatHostArtifactsRoutes = new Hono<ApiEnv>();

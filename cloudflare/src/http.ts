@@ -14,6 +14,12 @@ export interface Env {
   PUBLIC_ORIGIN: string;
   /** Internal origin of the private Open Artifacts Host; unset hides Host creation entries. */
   OPEN_ARTIFACTS_ORIGIN?: string;
+  /** Long-lived Host agent token the portal uses internally for its MCP client. */
+  OPEN_ARTIFACTS_MCP_TOKEN?: string;
+  /** Public portal origin the Host expects as its app origin (for internal MCP calls). */
+  OPEN_ARTIFACTS_PUBLIC_ORIGIN?: string;
+  /** Host owner key used to create the embedded Host's browser session internally. */
+  OPEN_ARTIFACTS_OWNER_KEY?: string;
   BOOTSTRAP_TOKEN?: string;
   TEST_NOW?: string;
   QUOTE_URL?: string;

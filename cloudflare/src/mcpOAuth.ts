@@ -42,6 +42,8 @@ export interface McpOAuthContext {
   db: Pick<D1Database, "prepare">;
   userId?: number;
   openArtifactsOrigin?: string;
+  /** Trusted local Host mapping for static-token MCP servers. */
+  artifactsHost?: { publicOrigin: string; internalOrigin: string };
 }
 
 export class McpOAuthError extends Error {

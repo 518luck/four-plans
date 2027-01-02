@@ -9,7 +9,7 @@
  * with local defaults; production deployments configure the host themselves.
  */
 import { execFileSync, spawn } from "node:child_process";
-import { createHash } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
 import {
   createWriteStream,
   existsSync,
@@ -19,9 +19,11 @@ import {
   rmSync,
 } from "node:fs";
 import path from "node:path";
+import { chmod, readFile, writeFile } from "node:fs/promises";
 import { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import { fileURLToPath } from "node:url";
+import { ensureOpenArtifactsMcpToken } from "./open-artifacts-mcp-token.mjs";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const lock = JSON.parse(
@@ -107,7 +109,7 @@ async function setup() {
   console.log(`Open Artifacts Host 源码就绪：${source}`);
 }
 
-function serve() {
+async function serve() {
   if (!built()) {
     console.error(
       "尚未准备上游源码和构建产物，请先运行：node scripts/open-artifacts-host.mjs setup",
@@ -122,7 +124,34 @@ function serve() {
     OA_FRAME_ANCESTORS: process.env.OA_FRAME_ANCESTORS || appOrigin,
     OA_TRUST_PROXY: process.env.OA_TRUST_PROXY || "1",
   };
+  if (!env.OA_OWNERS?.trim()) env.OA_OWNERS = "you@example.com";
   mkdirSync(env.OA_DATA_DIR, { recursive: true });
+  if (!env.OA_OWNER_KEY) {
+    const ownerKeyFile = path.join(env.OA_DATA_DIR, "four-plans-owner-key");
+    try {
+      const saved = (await readFile(ownerKeyFile, "utf8")).trim();
+      if (saved.length >= 24) env.OA_OWNER_KEY = saved;
+    } catch {
+      // No saved key yet.
+    }
+    if (!env.OA_OWNER_KEY) {
+      env.OA_OWNER_KEY = randomBytes(32).toString("base64url");
+      await writeFile(ownerKeyFile, env.OA_OWNER_KEY + "\n", { mode: 0o600 });
+      await chmod(ownerKeyFile, 0o600);
+      console.log("Generated the internal Host owner key file.");
+    }
+  }
+  try {
+    const issued = await ensureOpenArtifactsMcpToken({
+      env,
+      log: (line) => console.log(line),
+    });
+    if (issued) console.log(`内部 MCP 令牌就绪：${issued.tokenId}`);
+  } catch (error) {
+    console.error(
+      `内部 MCP 令牌准备失败：${error instanceof Error ? error.message : error}`,
+    );
+  }
   const child = spawn(
     process.execPath,
     [path.join(source, "packages/host/src/node/main.ts"), "serve"],
@@ -139,7 +168,7 @@ function serve() {
 const command = process.argv[2] || "serve";
 try {
   if (command === "setup") await setup();
-  else if (command === "serve") serve();
+  else if (command === "serve") await serve();
   else if (command === "print-source") console.log(source);
   else {
     console.error(

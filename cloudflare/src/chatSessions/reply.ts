@@ -105,6 +105,8 @@ async function accept(
           database: account.env.DB,
           bucket: account.env.FILES,
           openArtifactsOrigin: account.env.OPEN_ARTIFACTS_ORIGIN,
+          openArtifactsMcpToken: account.env.OPEN_ARTIFACTS_MCP_TOKEN,
+          openArtifactsPublicOrigin: account.env.OPEN_ARTIFACTS_PUBLIC_ORIGIN,
           sessionToken,
           sandbox: account.env.SKILL_SANDBOX,
           side,

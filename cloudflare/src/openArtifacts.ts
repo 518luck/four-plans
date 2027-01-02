@@ -70,6 +70,55 @@ export function fetchOpenArtifacts(
   });
 }
 
+function hasHostCookie(request: Request): boolean {
+  return /(?:^|;\s*)(?:__Host-)?oa_/.test(request.headers.get("cookie") ?? "");
+}
+
+/**
+ * Signs the server itself in as the Host owner for single-user self-hosting.
+ * The resulting Host cookies are handed to the browser, so portal users never
+ * see a separate Host sign-in. Only use when no valid Host session exists.
+ */
+export async function signInOpenArtifactsOwner(
+  request: Request,
+  env: Pick<Env, "OPEN_ARTIFACTS_ORIGIN" | "OPEN_ARTIFACTS_OWNER_KEY">,
+): Promise<{ cookie: string; setCookies: string[] } | null> {
+  const origin = openArtifactsOrigin(env);
+  const key = env.OPEN_ARTIFACTS_OWNER_KEY?.trim();
+  if (!origin || !key) return null;
+  const headers = forwardedHeaders(request);
+  headers.delete("cookie");
+  headers.delete("origin");
+  headers.delete("sec-fetch-site");
+  headers.delete("sec-fetch-mode");
+  headers.delete("sec-fetch-dest");
+  headers.set("content-type", "application/x-www-form-urlencoded");
+  const response = await fetch(new URL("/auth/owner-key", origin), {
+    method: "POST",
+    headers,
+    body: new URLSearchParams({
+      key,
+      name: "Four Plans",
+      return_to: "/",
+    }).toString(),
+    redirect: "manual",
+  });
+  if (response.status < 300 || response.status >= 400) return null;
+  const setCookies = response.headers
+    .getSetCookie()
+    .filter((cookie) => /^(?:__Host-)?oa_/.test(cookie));
+  const cookie = setCookies.map((value) => value.split(";", 1)[0]).join("; ");
+  if (!cookie) return null;
+  return { cookie, setCookies };
+}
+
+/** A copy of the browser request carrying the server-obtained Host cookies. */
+export function withHostCookie(request: Request, cookie: string): Request {
+  const headers = new Headers(request.headers);
+  headers.set("cookie", cookie);
+  return new Request(request, { headers });
+}
+
 /**
  * Same-origin reverse proxy for the Host's app origin. Returns null when this
  * is not a Host path or the Host is not configured, so normal routing applies.
@@ -96,9 +145,20 @@ export async function proxyOpenArtifacts(
     );
   const target = new URL(url.pathname + url.search, origin);
   try {
+    const autoLogin =
+      !url.pathname.startsWith("/auth/") && !url.pathname.startsWith("/oauth/");
+    let hostRequest = request;
+    let signInCookies: string[] = [];
+    if (autoLogin && env.OPEN_ARTIFACTS_OWNER_KEY && !hasHostCookie(request)) {
+      const signedIn = await signInOpenArtifactsOwner(request, env);
+      if (signedIn) {
+        hostRequest = withHostCookie(request, signedIn.cookie);
+        signInCookies = signedIn.setCookies;
+      }
+    }
     const response = await fetch(target, {
       method: request.method,
-      headers: forwardedHeaders(request),
+      headers: forwardedHeaders(hostRequest),
       redirect: "manual",
       ...(request.method === "GET" || request.method === "HEAD"
         ? {}
@@ -109,6 +169,7 @@ export async function proxyOpenArtifacts(
     headers.delete("set-cookie");
     for (const cookie of cookies)
       if (/^(?:__Host-)?oa_/.test(cookie)) headers.append("set-cookie", cookie);
+    for (const cookie of signInCookies) headers.append("set-cookie", cookie);
     return new Response(response.body, {
       status: response.status,
       statusText: response.statusText,

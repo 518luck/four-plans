@@ -68,6 +68,28 @@ const discoveryTimeout = 4_000;
 const callTimeout = 12_000;
 const closeTimeout = 1_000;
 
+/**
+ * Sends a static-token Host MCP request to its internal origin while keeping
+ * the public portal origin as the forwarded Host. The Host rejects requests
+ * whose Host header is not its configured app host (421).
+ */
+async function forwardToArtifactsHost(
+  host: { publicOrigin: string; internalOrigin: string },
+  input: string | URL,
+  init?: RequestInit,
+) {
+  const url = new URL(typeof input === "string" ? input : input.href);
+  const publicUrl = new URL(host.publicOrigin);
+  if (url.origin !== host.internalOrigin && url.origin !== publicUrl.origin)
+    throw new HttpError(502, "MCP 服务地址与作品服务不一致", "mcp_failed");
+  const target = new URL(url.pathname + url.search, host.internalOrigin);
+  const headers = new Headers(init?.headers);
+  headers.set("x-forwarded-host", publicUrl.host);
+  headers.set("x-forwarded-proto", publicUrl.protocol.slice(0, -1));
+  headers.delete("host");
+  return fetch(target, { ...init, headers, redirect: "manual" });
+}
+
 async function openMcpServer(
   server: RemoteMcpServer,
   name: string,
@@ -75,6 +97,13 @@ async function openMcpServer(
   oauth?: McpOAuthContext,
 ) {
   const oauthRuntime = await runtimeOAuthFor(server, name, oauth, signal);
+  const artifactsHost =
+    !oauthRuntime &&
+    oauth?.artifactsHost &&
+    server.url.replace(/\/+$/, "") ===
+      oauth.artifactsHost.internalOrigin.replace(/\/+$/, "") + "/mcp"
+      ? oauth.artifactsHost
+      : null;
   const url = new URL(
     oauthRuntime ? oauthRuntime.host.publicMcpUrl : server.url,
   );
@@ -99,9 +128,15 @@ async function openMcpServer(
         };
       }
       if (discovering && init?.method === "POST") discovery = undefined;
-      const response = await (oauthRuntime
-        ? oauthRuntime.fetchFn(input as string | URL, init)
-        : fetch(input, init));
+      const response = oauthRuntime
+        ? await oauthRuntime.fetchFn(input as string | URL, init)
+        : artifactsHost
+          ? await forwardToArtifactsHost(
+              artifactsHost,
+              input as string | URL,
+              init,
+            )
+          : await fetch(input, init);
       const handledByAuth =
         !!oauthRuntime && (response.status === 401 || response.status === 403);
       if (discovering && init?.method === "POST") {

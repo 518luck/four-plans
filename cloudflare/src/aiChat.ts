@@ -386,6 +386,8 @@ type ChatSource = {
   database: D1Database;
   bucket: R2Bucket;
   openArtifactsOrigin?: string;
+  openArtifactsMcpToken?: string;
+  openArtifactsPublicOrigin?: string;
 } & (
   | {
       sessionToken: string;
@@ -639,6 +641,8 @@ export async function prepareAiChatMessage(
   const extensions = chatExtensions(db, {
     bucket: source.bucket,
     openArtifactsOrigin: source.openArtifactsOrigin,
+    openArtifactsMcpToken: source.openArtifactsMcpToken,
+    openArtifactsPublicOrigin: source.openArtifactsPublicOrigin,
     discussionOnly,
     includeProductSkill,
     skillExecution: sandbox
