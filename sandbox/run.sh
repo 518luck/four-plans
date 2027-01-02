@@ -77,9 +77,10 @@ if [[ -n "$target" ]]; then
   inputs=(--mount "type=bind,src=$page,dst=/capture.json,readonly")
 fi
 
-# Bound output before webhook buffers it.
+# Bound output before webhook buffers it. Matches SANDBOX_RESPONSE_MAX_BYTES
+# in cloudflare/src/skillSandbox.ts (deliverables 6 MiB + spills 1 MiB).
 set +e
-container runner.py "${inputs[@]}" < "$SKILL_JOB" | head -c 8519680
+container runner.py "${inputs[@]}" < "$SKILL_JOB" | head -c 10485760
 status=${PIPESTATUS[0]}
 if [[ $status == 124 || $status == 137 ]]; then
   echo '{"log":[],"error":"沙盒执行超时或内存不足，请精简命令或分批生成文件"}'
