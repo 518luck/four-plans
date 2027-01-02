@@ -4,11 +4,12 @@
 
 [webhook](https://github.com/adnanh/webhook) 只接受通过密钥检查的 POST。它将请求临时写入 `/run/four-plans-skills`，调用固定的 [run.sh](run.sh)，返回后删除该文件。宿主机只解析可选的网页地址，模型命令只在容器内运行。不要启用 webhook 的 verbose、debug 或文件日志，这些选项可能记录任务内容。
 
-- [runner.py](runner.py) 在任务容器内启动官方 [aiod 1.1.0](https://sandbox.agent-infra.com/daemon/start/quick-start)，仅监听容器回环地址。使用 [文件接口](https://sandbox.agent-infra.com/daemon/basic/file) 写入技能包和文本、二进制输入，通过 [Bash 接口](https://sandbox.agent-infra.com/daemon/basic/bash) 执行逐参数转义的命令。输出仍用同一个文件描述符检查普通文件、拒绝符号链接并限量读取。没有公网 MCP 入口，无需给助手添加 MCP 或安装名叫 run_skill 的技能。
+- [runner.py](runner.py) 在任务容器内启动官方 [aiod 1.1.0](https://sandbox.agent-infra.com/daemon/start/quick-start)，仅监听容器回环地址。使用 [文件接口](https://sandbox.agent-infra.com/daemon/basic/file) 写入技能包和文本、二进制输入，通过 [Bash 接口](https://sandbox.agent-infra.com/daemon/basic/bash) 执行逐参数转义的命令。每条命令的合并输出重定向到容器内临时文件（每次执行后删除），避免受 aiod 单次响应长度限制。输出文件仍用同一个文件描述符检查普通文件、拒绝符号链接并限量读取。没有公网 MCP 入口，无需给助手添加 MCP 或安装名叫 run_skill 的技能。
 - 传入 `webUrl` 时，[web.py](web.py) 只接受公开 HTTPS 域名，解析一次并限制为公网 IPv4 的 443 端口。独立的 Chromium 容器只收到网址，通过 socat 临时 Unix 套接字访问固定目标，保留证书校验。它不接收技能包、脚本或用户账户。页面渲染后先清理浏览容器和通道，再把 `page.html` 和 `page.png` 作为输入交给断网的 AIO 容器。每个输入最多 2 MiB，下载上限仍为 1 MiB。第三方资源、跨域重定向和需登录的网站可能加载不全。仅传公开链接，不传含口令或签名的 URL。
 - 2 GB 主机同时只接一个任务，忙时返回提示。网页抓取和技能执行依次运行，每个容器最多使用 2 核 CPU、1,280 MiB 内存和 128 个进程，两个阶段共用 90 秒。
 - 两个容器都用 `--network none`、非 root、只读根文件系统，移除全部 capabilities。执行组件和阶段输入只读挂载，工作目录和临时目录使用内存文件系统。Docker 套接字只留在宿主机。
-- 每次任务的命令和日志均不限制条数，共用任务时限与响应大小预算。单个命令最多输出 64 KiB，取前 2,000 个字符。每次回复最多交付 8 个文件，单个最多 1 MiB，合计最多 6 MiB。主站按请求顺序匹配内容与文件名，保留原有的下载鉴权和 ZIP 功能。
+- 每次任务的命令和日志均不限制条数，共用任务时限与响应大小预算（主站读取上限 10 MiB）。单条命令的输出超过 2,000 字节时，只向模型返回前 2,000 字节并标注显示量和总字节数；完整输出由主站保存为会话文件，每次回复最多 8 个、合计 1 MiB，可在后续 `run_skill` 中用 `inputs` 读回。输出超过本次回复的保存额度时只保存前缀并如实标注；保存的会话文件不计入交付文件限制，不自动出现在下载链接或 ZIP 中。每次回复最多交付 8 个文件，单个最多 1 MiB，合计最多 6 MiB。主站按请求顺序匹配内容与文件名，保留原有的下载鉴权和 ZIP 功能。
+- 滚动发布期间，主站未发送顶层 `spill` 参数时 runner 保持旧版行为（64 KiB 输出上限、取前 2,000 个字符、响应不含 `spills`）；新主站发送 `spill`（剩余字节数、文件数和起始编号）后才启用新格式，因此可先发布沙盒脚本再发布主站。
 - 使用独立的 Docker 引擎。执行镜像和进程共用宿主机内核，按单用户、可信技能场景维护。定期更新宿主机、Docker 和执行镜像。
 
 ## 办公技能与续改

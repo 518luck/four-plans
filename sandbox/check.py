@@ -10,10 +10,14 @@ import urllib.request
 import zipfile
 
 
-def run(job, key, pack=None, inputs=None):
+def run(job, key, pack=None, inputs=None, spill=None):
+    if spill is None:
+        spill = {"bytes": 1048576, "files": 8, "start": 1}
     request = urllib.request.Request(
         "http://127.0.0.1:18379/hooks/run",
-        data=json.dumps({"pack": pack, "job": job, "inputs": inputs or []}).encode(),
+        data=json.dumps(
+            {"pack": pack, "job": job, "inputs": inputs or [], "spill": spill}
+        ).encode(),
         headers={"Content-Type": "application/json", "Authorization": "Bearer " + key},
     )
     with urllib.request.urlopen(request, timeout=100) as response:
@@ -153,8 +157,22 @@ assert link.get("error") and "files" not in link
 literal = "a 'b' $(echo expanded); c"
 args = run({"commands": [["echo", literal]] * 12, "outputs": []}, key)
 assert args["log"] == ["echo\n" + literal] * 12, args.get("error")
-large = run({"commands": [["python3", "-c", "print('中'*22000)"]], "outputs": []}, key)
-assert "64 KB" in large.get("error", ""), large.get("error")
+large = run({"commands": [["python3", "-c", "print('中'*2000)"]], "outputs": []}, key)
+assert "error" not in large, large.get("error")
+assert "显示前 2000 字节 / 共 6001 字节" in large["log"][0], large["log"]
+assert large["log"][0].endswith(
+    "[输出已截断：显示前 2000 字节 / 共 6001 字节；完整输出已保存为 "
+    "command-output-1.log，可在后续 run_skill 中用 inputs 读取]"
+), large["log"]
+assert [spill["name"] for spill in large["spills"]] == ["command-output-1.log"], large["spills"]
+assert base64.b64decode(large["spills"][0]["base64"]) == ("中" * 2000 + "\n").encode()
+readback = run(
+    {"commands": [["wc", "-c", "command-output-1.log"]], "outputs": []},
+    key,
+    inputs=[{"name": "command-output-1.log", "base64": large["spills"][0]["base64"]}],
+)
+assert "error" not in readback, readback.get("error")
+assert readback["log"][0].split() == ["wc", "6001", "command-output-1.log"], readback["log"]
 for url in ("http://example.org/", "https://127.0.0.1/", "https://169.254.169.254/"):
     bad = run({"webUrl": url, "outputs": ["page.png"]}, key)
     assert "公网 HTTPS" in bad.get("error", ""), bad.get("error")

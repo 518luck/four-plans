@@ -183,7 +183,7 @@ export const runSkillParameters = {
       },
       maxItems: 8,
       description:
-        "按文件名取本轮已保留或交付的文件，否则取本会话同名最新文件。指定 messageId 可读对应回复中用户最新保存的原件。",
+        "按文件名取本轮已保留、已交付或命令完整输出的文件，否则取本会话同名最新文件。指定 messageId 可读对应回复中用户最新保存的原件。",
     },
     keep: {
       type: "array",

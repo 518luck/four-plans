@@ -1,5 +1,10 @@
 import type { ChatTurn } from "./chatSessions/turn";
-import { artifactLinks, saveArtifacts, type Artifact } from "./chatArtifacts";
+import {
+  artifactLinks,
+  saveArtifacts,
+  saveSpills,
+  type Artifact,
+} from "./chatArtifacts";
 import type { Env } from "./http";
 import { fileKind } from "../../shared/chatAttachments.mjs";
 import { errorFields, logger } from "../../shared/logger";
@@ -641,6 +646,7 @@ export async function prepareAiChatMessage(
   const boardTurn: BoardTurn | undefined =
     "sessionToken" in source && includeContext ? {} : undefined;
   const artifacts: Artifact[] = [];
+  const spills: Artifact[] = [];
   const includeProductSkill =
     includeContext && "sessionToken" in source && !source.side;
   // The Host MCP token belongs to the portal user, never to the deployment.
@@ -686,7 +692,7 @@ export async function prepareAiChatMessage(
     discussionOnly,
     includeProductSkill,
     skillExecution: sandbox
-      ? { sandbox, artifacts, bucket: source.bucket }
+      ? { sandbox, artifacts, spills, bucket: source.bucket }
       : undefined,
     boardTurn,
     onCreatePlan:
@@ -964,6 +970,7 @@ export async function prepareAiChatMessage(
     writes.push(
       ...(await saveArtifacts(db, source.bucket, replyId, artifacts)),
     );
+    writes.push(...(await saveSpills(db, source.bucket, replyId, spills)));
     if (boardTurn?.tag)
       writes.push(insertTag(db, boardTurn.tag, userMessage.id));
     if (newPlan) writes.push(insertTask(db, newPlan, userMessage.id));

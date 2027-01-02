@@ -1,6 +1,7 @@
 """Runs only inside the disposable container, with /workspace as the cwd."""
 
 import base64
+import codecs
 import json
 import os
 from pathlib import Path
@@ -12,6 +13,8 @@ import time
 from urllib.request import Request, urlopen
 
 MB = 1024 * 1024
+PREVIEW_BYTES = 2000
+CAPTURE_PATH = "/tmp/.four-plans-output"
 
 
 def relative(name, nested=False):
@@ -63,21 +66,117 @@ def start_aio():
     raise ValueError("AIO Sandbox 启动失败")
 
 
-def command(argv):
-    # aiod accepts Bash, while run_skill takes literal argv, including empty strings.
-    data = aio(
-        "bash/exec",
-        command="exec -- " + shlex.join(argv),
-        exec_dir="/workspace",
-        session_id="job",
-        max_output_length=65536,
+def spill_state(options):
+    if not isinstance(options, dict):
+        raise ValueError("spill 参数必须是对象")
+    state = {}
+    for name, limit in (("bytes", MB), ("files", 8)):
+        value = options.get(name, limit)
+        if type(value) is not int or value < 0:
+            raise ValueError(f"spill.{name} 必须是非负整数")
+        state[name] = min(value, limit)
+    start = options.get("start", 1)
+    if type(start) is not int or start < 1:
+        raise ValueError("spill.start 必须是大于等于 1 的整数")
+    state["start"] = start
+    return state
+
+
+def decode(data):
+    # Drop a trailing sequence split by the 2000-byte cut instead of failing.
+    return codecs.getincrementaldecoder("utf-8")(errors="replace").decode(
+        data, final=False
     )
-    if data["offset"] + data["stderr_offset"] > 65536:
-        raise ValueError("命令输出超过 64 KB，请减少打印内容")
-    message = (data.get("output") or "").strip()[:2000]
+
+
+def complete(data):
+    # Saved output must not end in the middle of a UTF-8 character.
+    decoder = codecs.getincrementaldecoder("utf-8")(errors="replace")
+    decoder.decode(data, final=False)
+    pending, _ = decoder.getstate()
+    return data[: len(data) - len(pending)]
+
+
+def truncation(total, saved, name):
+    prefix = f"[输出已截断：显示前 {PREVIEW_BYTES} 字节 / 共 {total} 字节；"
+    if saved == total:
+        return prefix + f"完整输出已保存为 {name}，可在后续 run_skill 中用 inputs 读取]"
+    if saved:
+        return prefix + (
+            f"完整输出超过本次回复的保存上限，已保存前 {saved} 字节为 {name}，"
+            "可在后续 run_skill 中用 inputs 读取]"
+        )
+    return prefix + "完整输出未保存（本次回复的输出保存额度已用完）]"
+
+
+def command(argv, state=None, spills=None):
+    # aiod accepts Bash, while run_skill takes literal argv, including empty strings.
+    if state is None:
+        data = aio(
+            "bash/exec",
+            command="exec -- " + shlex.join(argv),
+            exec_dir="/workspace",
+            session_id="job",
+            max_output_length=65536,
+        )
+        if data["offset"] + data["stderr_offset"] > 65536:
+            raise ValueError("命令输出超过 64 KB，请减少打印内容")
+        message = (data.get("output") or "").strip()[:2000]
+        code = data["exit_code"]
+        if data["status"] != "completed" or code != 0:
+            raise ValueError(f"退出码 {code}，{message}")
+        return argv[0][:128] + ("\n" + message if message else " 执行成功")
+    path = Path(CAPTURE_PATH)
+    if spills is None:
+        spills = []
+    try:
+        data = aio(
+            "bash/exec",
+            command=shlex.join(
+                [
+                    "bash", "-c", 'out=$1; shift; exec "$@" >"$out" 2>&1',
+                    "_", str(path), *argv,
+                ]
+            ),
+            exec_dir="/workspace",
+            session_id="job",
+        )
+        try:
+            with path.open("rb") as file:
+                total = os.fstat(file.fileno()).st_size
+                preview = decode(file.read(PREVIEW_BYTES)).strip()
+                saved = b""
+                if (
+                    total > PREVIEW_BYTES
+                    and state["files"] > 0
+                    and state["bytes"] > 0
+                ):
+                    file.seek(0)
+                    saved = complete(file.read(min(total, state["bytes"])))
+        except FileNotFoundError:
+            # The redirect never created a file, so fall back to aiod's output.
+            content = (data.get("output") or "").encode()
+            total = len(content)
+            preview = decode(content[:PREVIEW_BYTES]).strip()
+            saved = b""
+            if total > PREVIEW_BYTES and state["files"] > 0 and state["bytes"] > 0:
+                saved = complete(content[: min(total, state["bytes"])])
+    finally:
+        path.unlink(missing_ok=True)
+    name = ""
+    if total > PREVIEW_BYTES and saved:
+        name = f"command-output-{state['start']}.log"
+        state["start"] += 1
+        state["files"] -= 1
+        state["bytes"] -= len(saved)
+        spills.append({"name": name, "base64": base64.b64encode(saved).decode()})
+    annotation = truncation(total, len(saved), name) if total > PREVIEW_BYTES else ""
     code = data["exit_code"]
     if data["status"] != "completed" or code != 0:
-        raise ValueError(f"退出码 {code}，{message}")
+        raise ValueError(
+            f"退出码 {code}，{preview}" + ("\n" + annotation if annotation else "")
+        )
+    message = "\n".join(part for part in (preview, annotation) if part)
     return argv[0][:128] + ("\n" + message if message else " 执行成功")
 
 
@@ -95,7 +194,8 @@ def output(name):
     return data
 
 
-def execute(request, log):
+def execute(request, log, spills):
+    state = spill_state(request["spill"]) if "spill" in request else None
     pack = request.get("pack")
     job = request["job"]
     start_aio()
@@ -119,7 +219,7 @@ def execute(request, log):
             raise ValueError("文件重名：SKILL.md")
         write(relative(file["name"]), file["content"])
     for argv in job.get("commands", []):
-        log.append(command(argv))
+        log.append(command(argv, state, spills))
     files = []
     total = 0
     for name in job["outputs"]:
@@ -131,10 +231,25 @@ def execute(request, log):
     return files
 
 
+def run(request):
+    spill = isinstance(request, dict) and "spill" in request
+    log, spills = [], []
+    try:
+        files = execute(request, log, spills)
+        result = {"log": log, "files": files}
+    except (OSError, ValueError, KeyError, TypeError) as error:
+        result = {"log": log, "error": str(error)[:4000 if spill else 2000]}
+    if not spill:
+        return result
+    if "error" in result:
+        return {"log": log, "spills": spills, "error": result["error"]}
+    return {"log": log, "files": result["files"], "spills": spills}
+
+
 if __name__ == "__main__":
     result = {"log": []}
     try:
-        result["files"] = execute(json.load(sys.stdin), result["log"])
+        result = run(json.load(sys.stdin))
     except (OSError, ValueError, KeyError, TypeError) as error:
         result["error"] = str(error)[:2000]
     print(json.dumps(result, ensure_ascii=False))

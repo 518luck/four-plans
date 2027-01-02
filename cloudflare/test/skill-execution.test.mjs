@@ -290,7 +290,9 @@ test("run_skill 可向京东云请求公开网页截图，仍通过会话鉴权�
     /^invalid arguments: "webUrl" must match pattern/,
   );
   assert.ok(requests[1].messages.at(-1).content.includes('"^https://"'));
-  assert.deepEqual(received, [{ job }]);
+  assert.deepEqual(received, [
+    { job, spill: { bytes: 1024 * 1024, files: 8, start: 1 } },
+  ]);
   const overview = await (
     await f.send("GET", "/api/chat/sessions/" + session.id + "/overview")
   ).json();
@@ -393,6 +395,232 @@ test("run_skill 按顺序传递超过八条命令和日志，成功与失败仍�
   assert.match(replies[2], /日志无效/);
 });
 
+test("命令输出超限时保存完整输出供 inputs 读取，且不作为交付文件发布", async (t) => {
+  const full = "日志行\n".repeat(700) + "末尾";
+  const base64 = Buffer.from(full).toString("base64");
+  const spill = { name: "command-output-2.log", base64 };
+  const steps = [
+    {
+      name: "run_skill",
+      args: {
+        files: [{ name: "command-output-1.log", content: "print('build')" }],
+        commands: [["python3", "command-output-1.log"]],
+        outputs: [],
+      },
+    },
+    {
+      name: "run_skill",
+      args: {
+        inputs: [{ name: spill.name }],
+        commands: [["cat", spill.name]],
+        outputs: [],
+      },
+    },
+  ];
+  const seen = [];
+  const { f, requests, assistantMessage, session } = await setup(t, steps, {
+    install: false,
+    async service(request) {
+      const body = await request.json();
+      seen.push(body);
+      if (seen.length === 1)
+        return Response.json({
+          log: [
+            "python3\n预览\n[输出已截断：显示前 2000 字节 / 共 " +
+              Buffer.byteLength(full) +
+              " 字节；完整输出已保存为 command-output-2.log，可在后续 run_skill 中用 inputs 读取]",
+          ],
+          spills: [spill],
+          files: [],
+        });
+      return Response.json({ log: ["已读取完整输出"], spills: [], files: [] });
+    },
+  });
+  assert.equal(seen.length, 2);
+  assert.deepEqual(seen[0].spill, {
+    bytes: 1024 * 1024,
+    files: 8,
+    start: 2,
+  });
+  assert.deepEqual(seen[1].inputs, [{ name: spill.name, base64 }]);
+  assert.deepEqual(seen[1].spill, {
+    bytes: 1024 * 1024 - Buffer.byteLength(full),
+    files: 7,
+    start: 3,
+  });
+  assert.match(requests[1].messages.at(-1).content, /输出已截断/);
+  assert.match(requests[1].messages.at(-1).content, /inputs 读取/);
+  assert.match(requests[2].messages.at(-1).content, /已读取完整输出/);
+  assert.doesNotMatch(assistantMessage.content, /artifacts/);
+  const stored = await f.db
+    .prepare(
+      "SELECT name,byte_size AS bytes,object_key AS key FROM ai_chat_spills WHERE message_id=?",
+    )
+    .bind(assistantMessage.id)
+    .all();
+  assert.deepEqual(
+    stored.results.map(({ name, bytes }) => [name, bytes]),
+    [[spill.name, Buffer.byteLength(full)]],
+  );
+  const bucket = await f.mf.getR2Bucket("FILES");
+  assert.equal(
+    await (await bucket.get(stored.results[0].key)).text(),
+    full,
+  );
+  const overview = await (
+    await f.send("GET", "/api/chat/sessions/" + session.id + "/overview")
+  ).json();
+  assert.deepEqual(overview.outputs, []);
+  steps[requests.length] = {
+    name: "run_skill",
+    args: {
+      inputs: [{ name: spill.name }],
+      commands: [["cat", spill.name]],
+      outputs: [],
+    },
+  };
+  const next = await f.send("POST", "/api/chat/send", {
+    content: "继续读完整输出",
+    sessionId: session.id,
+    providerId: "fixture",
+    model: "fixture-model",
+    includeContext: false,
+  });
+  assert.equal(next.status, 200, await next.clone().text());
+  assert.equal(seen.length, 3);
+  assert.deepEqual(seen[2].inputs, [{ name: spill.name, base64 }]);
+  assert.match(requests.at(-1).messages.at(-1).content, /已读取完整输出/);
+  assert.equal(
+    (await f.send("DELETE", "/api/chat/sessions/" + session.id)).status,
+    204,
+  );
+  assert.equal(
+    await f.db.prepare("SELECT count(*) FROM ai_chat_spills").first("count(*)"),
+    0,
+  );
+});
+
+test("失败命令返回的完整输出仍保存，后续 inputs 可读", async (t) => {
+  const full = "错误日志\n".repeat(700) + "根因";
+  const base64 = Buffer.from(full).toString("base64");
+  const spill = { name: "command-output-1.log", base64 };
+  const steps = [
+    {
+      name: "run_skill",
+      args: { commands: [["python3", "build.py"]], outputs: ["报告.txt"] },
+    },
+    {
+      name: "run_skill",
+      args: {
+        inputs: [{ name: spill.name }],
+        commands: [["cat", spill.name]],
+        outputs: [],
+      },
+    },
+  ];
+  const seen = [];
+  const { f, requests, assistantMessage } = await setup(t, steps, {
+    install: false,
+    async service(request) {
+      const body = await request.json();
+      seen.push(body);
+      if (seen.length === 1)
+        return Response.json({
+          log: ["准备完成"],
+          spills: [spill],
+          error:
+            "退出码 1，\n[输出已截断：显示前 2000 字节 / 共 " +
+            Buffer.byteLength(full) +
+            " 字节；完整输出已保存为 command-output-1.log，可在后续 run_skill 中用 inputs 读取]",
+        });
+      return Response.json({ log: ["读到日志"], spills: [], files: [] });
+    },
+  });
+  assert.match(requests[1].messages.at(-1).content, /退出码 1/);
+  assert.match(
+    requests[1].messages.at(-1).content,
+    /完整输出已保存为 command-output-1\.log/,
+  );
+  assert.match(requests[1].messages.at(-1).content, /本次沙盒已销毁/);
+  assert.deepEqual(seen[1].inputs, [{ name: spill.name, base64 }]);
+  assert.doesNotMatch(assistantMessage.content, /artifacts/);
+  assert.equal(
+    await f.db
+      .prepare("SELECT count(*) FROM ai_chat_spills WHERE message_id=?")
+      .bind(assistantMessage.id)
+      .first("count(*)"),
+    1,
+  );
+});
+
+test("非法的输出文件响应不会保存或发布", async (t) => {
+  const warnings = [];
+  const big = Buffer.alloc(1024 * 1024 + 1).toString("base64");
+  const responses = [
+    Response.json({
+      log: [],
+      files: [],
+      spills: [{ name: "bad.log", base64: "YQ==" }],
+    }),
+    Response.json({
+      log: [],
+      files: [],
+      spills: [{ name: "command-output-9.log", base64: "YQ==" }],
+    }),
+    Response.json({
+      log: [],
+      files: [],
+      spills: [{ name: "command-output-1.log", base64: "private-invalid!" }],
+    }),
+    Response.json({
+      log: [],
+      files: [],
+      spills: [{ name: "command-output-1.log", base64: "" }],
+    }),
+    Response.json({
+      log: [],
+      files: [],
+      spills: [
+        { name: "command-output-1.log", base64: "YQ==" },
+        { name: "command-output-1.log", base64: "YQ==" },
+      ],
+    }),
+    Response.json({
+      log: [],
+      files: [],
+      spills: [{ name: "command-output-1.log", base64: big }],
+    }),
+  ];
+  const { f, requests, assistantMessage } = await setup(
+    t,
+    responses.map((_, index) => ({
+      name: "run_skill",
+      args: { commands: [["echo", "attempt-" + index]], outputs: [] },
+    })),
+    {
+      install: false,
+      handleStructuredLogs({ level, message }) {
+        if (level === "warn") warnings.push(message);
+      },
+      service: async () => responses.shift(),
+    },
+  );
+  assert.equal(warnings.length, 6);
+  assert.match(warnings[0], /reason\W+invalid_response/);
+  assert.match(warnings[1], /reason\W+spill_name/);
+  assert.match(warnings[2], /reason\W+invalid_base64/);
+  assert.match(warnings[3], /reason\W+empty_spill/);
+  assert.match(warnings[4], /reason\W+duplicate_spill/);
+  assert.match(warnings[5], /reason\W+spill_budget/);
+  for (const request of requests.slice(1))
+    assert.match(request.messages.at(-1).content, /无效/);
+  assert.doesNotMatch(assistantMessage.content, /artifacts/);
+  assert.equal(
+    await f.db.prepare("SELECT count(*) FROM ai_chat_spills").first("count(*)"),
+    0,
+  );
+});
+
 test("invalid command arrays and unsafe output paths cannot reach the sandbox", async (t) => {
   const { requests, assistantMessage } = await setup(t, [
     { name: "run_skill", args: { commands: [[]], outputs: ["ok.txt"] } },
@@ -466,8 +694,13 @@ test("the private service receives only the active package and job, and returns 
   assert.equal(call.url, "https://skills.internal/run");
   assert.equal(call.method, "POST");
   assert.equal(call.auth, null);
-  assert.deepEqual(Object.keys(call.body).sort(), ["job", "pack"]);
+  assert.deepEqual(Object.keys(call.body).sort(), ["job", "pack", "spill"]);
   assert.deepEqual(call.body.job, job.args);
+  assert.deepEqual(call.body.spill, {
+    bytes: 1024 * 1024,
+    files: 8,
+    start: 1,
+  });
   assert.deepEqual(call.body.pack.files, [
     { path: "scripts/check.py", base64: btoa("print(1)") },
   ]);

@@ -41,6 +41,25 @@ export async function saveArtifacts(
   }
   return writes;
 }
+export async function saveSpills(
+  db: DB,
+  bucket: R2Bucket,
+  id: string,
+  files: Artifact[],
+) {
+  const writes: D1PreparedStatement[] = [];
+  for (const { name, data } of files) {
+    const key = await storeFile(db, bucket, "spills", data);
+    writes.push(
+      db
+        .prepare(
+          "INSERT INTO ai_chat_spills(message_id,name,object_key,byte_size) SELECT id,?,?,? FROM ai_chat_messages WHERE id=? AND role='assistant'",
+        )
+        .bind(name, key, data.length, id),
+    );
+  }
+  return writes;
+}
 async function artifactBytes(
   bucket: R2Bucket,
   row: FileRef & { data: number[] },
@@ -184,6 +203,28 @@ export async function artifactInput(
       )
       .bind(sessionId, name, messageId ?? null, messageId ?? null)
       .first<FileRef & { data: number[]; messageId: string }>());
-  if (!file) throw new HttpError(400, "当前会话找不到交付文件：" + name);
-  return { data: await artifactBytes(bucket, file), messageId: file.messageId };
+  if (file)
+    return {
+      data: await artifactBytes(bucket, file),
+      messageId: file.messageId,
+    };
+  const spill =
+    sessionId &&
+    (await db
+      .prepare(
+        `SELECT s.object_key,s.message_id AS messageId FROM ai_chat_spills s
+ JOIN ai_chat_messages m ON m.id=s.message_id
+ JOIN ai_chat_sessions ss ON ss.id=m.session_id
+ WHERE ss.user_id=1 AND m.session_id=? AND m.role='assistant' AND s.name=?
+ AND (? IS NULL OR s.message_id=?)
+ ORDER BY m.created_at DESC, m.rowid DESC LIMIT 1`,
+      )
+      .bind(sessionId, name, messageId ?? null, messageId ?? null)
+      .first<{ object_key: string; messageId: string }>());
+  if (spill)
+    return {
+      data: await fileBytes(bucket, spill.object_key),
+      messageId: spill.messageId,
+    };
+  throw new HttpError(400, "当前会话找不到文件：" + name);
 }
