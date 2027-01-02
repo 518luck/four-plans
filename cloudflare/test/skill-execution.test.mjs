@@ -572,7 +572,7 @@ test("Word、Excel 编辑保存后单文件及 ZIP 读取新版，拒绝格式�
   assert.equal(stored.len, 0);
   assert.equal(stored.byte_size, Buffer.byteLength("原件"));
   assert.equal(await (await bucket.get(stored.object_key)).text(), "原件");
-  assert.deepEqual(await (await f.send("GET", doc + "/versions")).json(), []);
+  assert.equal((await f.send("GET", doc + "/versions")).status, 404);
   const main = "/api/chat/sessions/" + session.id;
   const overview = await (await f.send("GET", main + "/overview")).json();
   assert.equal(overview.outputs.length, 4);
@@ -616,27 +616,16 @@ test("Word、Excel 编辑保存后单文件及 ZIP 读取新版，拒绝格式�
       bytes,
     );
   }
-  const history = async () => (await f.send("GET", doc + "/versions")).json();
-  const versions = await history();
-  assert.equal(versions.length, 1);
-  const previous = doc + "/versions/" + versions[0].id;
-  assert.equal(await (await f.send("GET", previous)).text(), "原件");
-  assert.equal(
-    (await f.send("GET", sheet + "/versions/" + versions[0].id)).status,
-    404,
-  );
+  const previous = doc + "/versions/1";
+  assert.equal((await f.send("GET", previous)).status, 404);
   assert.equal((await f.send("PUT", doc, word)).status, 204);
-  assert.deepEqual(await history(), versions);
   const files = unzipSync(
     new Uint8Array(await (await f.send("GET", url)).arrayBuffer()),
   );
   assert.deepEqual(files["执行单.docx"], word);
   assert.deepEqual(files["预算.xlsx"], excel);
   await f.send("DELETE", "/api/chat/sessions/" + session.id);
-  assert.equal((await f.send("GET", previous)).status, 404);
-  assert.deepEqual(await history(), []);
   assert.equal((await f.send("PUT", doc, word)).status, 404);
-  assert.deepEqual(await history(), []);
   assert.equal((await f.send("GET", previous)).status, 404);
 });
 

@@ -842,7 +842,7 @@ test("文件插件和另一个插槽共享资源，保存发布新值，最后�
     "/api/chat/sessions/" + "a".repeat(24) + "/originals/" + "b".repeat(16),
   );
   await assert.rejects(save(original, bytes));
-  await assert.rejects(save(address + "/versions/1", bytes));
+  await assert.rejects(save(address + "/versions/1", bytes), /文件地址无效/);
   await act(() => save(address, bytes));
   assert.equal(requests[1].path, url);
   assert.equal(requests[1].method, "PUT");

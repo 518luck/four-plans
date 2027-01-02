@@ -5,11 +5,7 @@ import { Hono } from "hono";
 import { chatDocRoutes } from "./chatDocs";
 import { chatHostArtifactsRoutes } from "./chatHostArtifacts";
 import { type ApiEnv } from "../http";
-import {
-  artifactHistory,
-  downloadArtifact,
-  updateArtifact,
-} from "../chatArtifacts";
+import { downloadArtifact, updateArtifact } from "../chatArtifacts";
 import { imageResponse, readAttachment, readImage } from "../chatAttachments";
 import { beijingDate } from "../../../shared/planDates.mjs";
 import { input } from "../auth";
@@ -52,23 +48,6 @@ chatRoutes.get("/artifacts/:id/:name?", (c) =>
     c.req.param("id"),
     c.req.param("name"),
   ),
-);
-
-chatRoutes.get("/artifacts/:id/:name/versions", async (c) =>
-  c.json(
-    await artifactHistory(c.var.db, c.req.param("id"), c.req.param("name")),
-  ),
-);
-chatRoutes.get(
-  "/artifacts/:id/:name/versions/:version{[1-9][0-9]{0,14}}",
-  (c) =>
-    downloadArtifact(
-      c.var.db,
-      c.env.FILES,
-      c.req.param("id"),
-      c.req.param("name"),
-      Number(c.req.param("version")),
-    ),
 );
 chatRoutes.put("/artifacts/:id/:name", async (c) => {
   const { id, name } = c.req.param();

@@ -195,7 +195,7 @@ DSH 的 [llm-retry 插件](../../cloudflare/src/agent/runtime.ts)固定挂载在
 
 ### 聊天文件存储
 
-[文件存储](../../cloudflare/src/chatFiles.ts)通过 Worker 的 `FILES` 绑定访问私有 R2。每个新对象使用分类前缀和随机 ID。下载与预览沿用原有的登录、会话和路径校验，前端不接收对象键或桶凭据。新建和保存只在写入 R2 成功后提交 D1 元数据。文档编辑与 Office 保存使用新对象，旧对象的引用在同一事务中转给历史版本。
+[文件存储](../../cloudflare/src/chatFiles.ts)通过 Worker 的 `FILES` 绑定访问私有 R2。每个新对象使用分类前缀和随机 ID。下载与预览沿用原有的登录、会话和路径校验，前端不接收对象键或桶凭据。新建和保存只在写入 R2 成功后提交 D1 元数据。文档编辑使用新对象并把旧对象保留为历史版本；Office 保存只覆盖当前文件，旧对象进入回收队列，不再保留历史版本。
 
 [0073 迁移](../../cloudflare/migrations/0073_chat_files_r2.sql)保留旧文件，尚未迁移的记录仍可读。每五分钟后台按表分批上传并逐字节读回校验，成功后再替换对应旧字段。新记录的旧正文列仅保留满足非空约束的空值。原件和 DSH 变体由账号宿主迁移，旧分块同样在校验通过后释放。
 
@@ -228,11 +228,11 @@ DSH 的 [llm-retry 插件](../../cloudflare/src/agent/runtime.ts)固定挂载在
 
 [宿主](../../web/src/chatPlugins/host.tsx)在安装插槽渲染器后，直接注册 `@deepseek-ai/dsh-client-resources` 随包发布的 `src/client/index.ts`。上游插件提供 `ctx.resources` 和插槽的 `useResource`。同一宿主内，订阅者与 `pin` 按地址共享读取和快照。最后一个持有者释放时，上游取消读取并清空快照。插件卸载时注销协议，重新注册时由上游恢复仍被持有的资源。
 
-[文件资源提供者](../../web/src/chatFiles/resources.ts)处理 `dsh-resource://chat-artifact/<回复 ID>/<编码文件名>` 及其只读版本，同时按固定会话 ID 和附件路径识别只读原件。按[交付链接](../../web/src/chatFiles/artifacts.ts)的格式验证地址，读写原有的同源文件接口。Word、Excel、PPT 和 PDF 预览共享这一协议。读取文件或加载查看器脚本期间，预览内容区居中显示共用的[四格加载提示](../../web/src/PageLoading.tsx)；无法预览时在内容区居中说明并保留取消编辑入口。保存成功后向当前宿主仍打开的流发布新内容，保存失败保留原值。未保存的编辑状态归[文件面板](../../web/src/chatFiles/ChatFiles.tsx)管理。切换到另一会话时，加载期间卸载旧会话的插件面板并清除编辑状态。同一会话同步任务状态时保留面板。跨标签页的外部修改要再次打开文件才会读取。
+[文件资源提供者](../../web/src/chatFiles/resources.ts)处理 `dsh-resource://chat-artifact/<回复 ID>/<编码文件名>`，同时按固定会话 ID 和附件路径识别只读原件。按[交付链接](../../web/src/chatFiles/artifacts.ts)的格式验证地址，读写原有的同源文件接口。Word、Excel、PPT 和 PDF 预览共享这一协议。读取文件或加载查看器脚本期间，预览内容区居中显示共用的[四格加载提示](../../web/src/PageLoading.tsx)；无法预览时在内容区居中说明并保留取消编辑入口。保存成功后向当前宿主仍打开的流发布新内容，保存失败保留原值。未保存的编辑状态归[文件面板](../../web/src/chatFiles/ChatFiles.tsx)管理。切换到另一会话时，加载期间卸载旧会话的插件面板并清除编辑状态。同一会话同步任务状态时保留面板。跨标签页的外部修改要再次打开文件才会读取。
 
 [插件测试](../../web/test/chat-plugins.test.mjs)验证两个插槽和一个 pin 只发起一次读取、保存成功与失败、最后释放、非法路径、401 和取消后的迟到响应。手动验证时修改 Excel 单元格，保存后检查预览，切换会话后重新打开并核对下载文件。开发模式下 React StrictMode 可能先取消一次订阅再重新读取。
 
-[迁移 0070](../../cloudflare/migrations/0070_chat_artifact_versions.sql)给交付表增加版本表和更新触发器。保存内容改变时，旧字节在同一事务中进入只读版本表。按消息和文件名读取 `/versions` 或 `/versions/:version`，删除交付时级联删除。下载 ZIP、后续修改和原链接仍使用当前内容。跨回复同名交付在摘要中按时间排列，未覆盖彼此。[交付测试](../../cloudflare/test/skill-execution.test.mjs)覆盖从 0069 带数据升级、字节一致、跨文件拒绝和删除清理。
+[迁移 0070](../../cloudflare/migrations/0070_chat_artifact_versions.sql)曾给交付表增加版本表和更新触发器；[0080 迁移](../../cloudflare/migrations/0080_drop_chat_artifact_versions.sql)移除文件版本历史，保存内容改变时直接覆盖当前文件，旧对象进入回收队列，已有版本对象随迁移回收。`/versions` 接口不再提供，下载 ZIP、后续修改和原链接仍使用当前内容。跨回复同名交付在摘要中按时间排列，未覆盖彼此。[交付测试](../../cloudflare/test/skill-execution.test.mjs)覆盖从 0069 带数据升级、字节一致、跨文件拒绝、删除清理和旧版本接口失效。
 
 ### DSH 会话存储与投影
 

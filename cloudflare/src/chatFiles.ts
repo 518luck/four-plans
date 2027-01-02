@@ -76,11 +76,10 @@ export async function maintainFiles(
     "doc_images",
     "doc_versions",
     "artifacts",
-    "artifact_versions",
     "skill_files",
   ]) {
     const text = table === "attachments";
-    const binary = table === "artifacts" || table === "artifact_versions";
+    const binary = table === "artifacts";
     const column = text
       ? "content"
       : table === "skill_files"

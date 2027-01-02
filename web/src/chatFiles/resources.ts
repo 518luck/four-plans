@@ -37,14 +37,7 @@ function artifactUrl(address: string) {
     const url = address.slice(prefix.length + "original".length);
     return original.test(url) ? url : undefined;
   }
-  const [id, encoded, versions, revision, extra] = address
-    .slice(prefix.length)
-    .split("/");
-  if (
-    versions !== undefined &&
-    (versions !== "versions" || !/^[1-9][0-9]{0,14}$/.test(revision ?? ""))
-  )
-    return;
+  const [id, encoded, extra] = address.slice(prefix.length).split("/");
   if (!/^[a-f0-9]+$/i.test(id) || !encoded || extra !== undefined) return;
   try {
     const name = decodeURIComponent(encoded);
@@ -52,9 +45,7 @@ function artifactUrl(address: string) {
       /^[\p{L}\p{N}_.-]+\.(docx|xlsx|pptx|pdf)$/iu.test(name) &&
       encodeURIComponent(name) === encoded
     )
-      return (
-        root + id + "/" + encoded + (revision ? "/versions/" + revision : "")
-      );
+      return root + id + "/" + encoded;
   } catch {
     return;
   }
@@ -112,8 +103,7 @@ export function createArtifactResources() {
   };
   async function saveArtifact(address: string, data: ArrayBuffer) {
     const url = artifactUrl(address);
-    if (!url || original.test(url) || url.includes("/versions/"))
-      throw new Error("文件地址无效");
+    if (!url || original.test(url)) throw new Error("文件地址无效");
     await request(url, {
       method: "PUT",
       headers: { "Content-Type": "application/octet-stream" },
