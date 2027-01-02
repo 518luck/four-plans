@@ -1,15 +1,11 @@
 import { errorFields, logger } from "../../../shared/logger.ts";
-import { useRef, useState, type ReactNode } from "react";
+import { useMemo, useRef, useState, type ReactNode } from "react";
 import { Copy, X } from "lucide-react";
-import {
-  JsonTree,
-  type JsonTreeLabels,
-  type JsonTreeProps,
-} from "@deepseek-ai/dsh-client-ui-primitives/src/client/JsonTree.tsx";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { Button } from "@/components/ui/button";
 import ChatMarkdown from "../ChatMarkdown";
 import { readPreference, savePreference } from "../localPreferences";
+import { JsonTree, type JsonTreeLabels, type JsonTreeProps } from "./JsonTree";
 import {
   extensionName,
   kinds,
@@ -42,14 +38,21 @@ const jsonStringWrapping: NonNullable<JsonTreeProps["stringWrapping"]> = {
 
 function Payload({
   text,
+  title,
   plain = false,
   lines = false,
 }: {
   text: string;
+  title?: string;
   plain?: boolean;
   lines?: boolean;
 }) {
   const [status, setStatus] = useState("");
+  const [expansion, setExpansion] = useState<{
+    text: string;
+    version: number;
+    expanded: boolean;
+  }>();
   let json: object | undefined;
   if (!plain && /^[\s]*[\[{]/.test(text)) {
     try {
@@ -60,49 +63,85 @@ function Payload({
       /* Truncated and non-JSON results stay readable. */
     }
   }
-  return (
-    <div className={css.payload}>
-      <div className={css.actions}>
-        <Button
-          size="xs"
-          variant="ghost"
-          onClick={async () => {
-            try {
-              await navigator.clipboard.writeText(text);
-              setStatus("已复制");
-            } catch (error) {
-              logger.warn({
-                event: "clipboard.copy_failed",
-                ...errorFields(error, [text]),
-              });
-              setStatus("复制失败");
-            }
-          }}
-        >
-          <Copy />
-          {status || "复制"}
-        </Button>
-      </div>
-      {lines ? (
-        <div className={css.raw}>
-          {text.split(/\r?\n/).map((line, i) => (
-            <span key={i} className={css.codeLine}>
-              {line}
-            </span>
-          ))}
-        </div>
-      ) : json !== undefined ? (
-        <JsonTree
-          data={json}
-          label="JSON 内容"
-          labels={jsonTreeLabels}
-          collapsedStringLines={12}
-          stringWrapping={jsonStringWrapping}
-        />
-      ) : (
-        <div className={css.raw}>{text}</div>
+  const tree = json !== undefined && !lines;
+  const activeExpansion = useMemo(
+    () =>
+      expansion?.text === text
+        ? { version: expansion.version, expanded: expansion.expanded }
+        : undefined,
+    [expansion, text],
+  );
+  const expand = (expanded: boolean) =>
+    setExpansion((current) => ({
+      text,
+      version: (current?.version ?? 0) + 1,
+      expanded,
+    }));
+  const actions = (
+    <div className={css.actions}>
+      {tree && (
+        <>
+          <Button size="xs" variant="ghost" onClick={() => expand(true)}>
+            全部展开
+          </Button>
+          <Button size="xs" variant="ghost" onClick={() => expand(false)}>
+            全部收缩
+          </Button>
+        </>
       )}
+      <Button
+        size="xs"
+        variant="ghost"
+        onClick={async () => {
+          try {
+            await navigator.clipboard.writeText(text);
+            setStatus("已复制");
+          } catch (error) {
+            logger.warn({
+              event: "clipboard.copy_failed",
+              ...errorFields(error, [text]),
+            });
+            setStatus("复制失败");
+          }
+        }}
+      >
+        <Copy />
+        {status || "复制"}
+      </Button>
     </div>
+  );
+  return (
+    <>
+      {title !== undefined && (
+        <div className={css.payloadTitle}>
+          <h4>{title}</h4>
+          {actions}
+        </div>
+      )}
+      <div className={css.payload}>
+        {title === undefined && actions}
+        {lines ? (
+          <div className={css.raw}>
+            {text.split(/\r?\n/).map((line, i) => (
+              <span key={i} className={css.codeLine}>
+                {line}
+              </span>
+            ))}
+          </div>
+        ) : json !== undefined && !lines ? (
+          <JsonTree
+            data={json}
+            label="JSON 内容"
+            labels={jsonTreeLabels}
+            collapsedStringLines={12}
+            stringWrapping={jsonStringWrapping}
+            expansion={activeExpansion}
+          />
+        ) : (
+          <div className={css.raw}>{text}</div>
+        )}
+      </div>
+    </>
   );
 }
 function Fields({ items }: { items: Record<string, ReactNode> }) {
@@ -500,10 +539,9 @@ export function Inspector({
               </>
             ) : cell.toolName ? (
               <>
-                <h4>参数</h4>
-                <Payload text={cell.args ?? ""} />
-                <h4>结果</h4>
+                <Payload title="参数" text={cell.args ?? ""} />
                 <Payload
+                  title="结果"
                   text={
                     text ||
                     cell.error ||

@@ -986,7 +986,27 @@
 .actions {
   display: flex;
   justify-content: flex-end;
+  align-items: center;
+  gap: 2px;
   margin-bottom: 4px;
+}
+.payloadTitle {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-right: 14px;
+  border-top: 0.5px solid var(--dsw-alias-border-l1);
+}
+.detailBody .payloadTitle h4 {
+  flex: 1;
+  min-width: 0;
+  padding: 10px 14px 3px;
+  border-top: 0;
+}
+.payloadTitle .actions {
+  flex: none;
+  margin: 0;
 }
 .raw {
   overflow: auto;

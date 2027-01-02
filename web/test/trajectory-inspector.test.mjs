@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { createElement } from "react";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { test } from "vitest";
 import { Inspector } from "../src/trajectory/Inspector.tsx";
 import { layout } from "../src/trajectory/layout.ts";
@@ -55,4 +55,23 @@ test("嵌套数组也直接显示内容预览", async () => {
   assert.match(text, /outputs:\s*\["ok\.txt"\]/);
   assert.doesNotMatch(text, /\{2\}/);
   assert.doesNotMatch(text, /\[1\]/);
+});
+
+test("参数标题行提供全部展开、全部收缩和复制", async () => {
+  const { container } = renderArgs({
+    outer: { a: 1, b: 2, c: 3, d: 4, e: "HIDDEN_VALUE" },
+  });
+  const heading = screen.getByRole("heading", { name: "参数", level: 4 });
+  const header = heading.parentElement;
+  assert.ok(header);
+  for (const label of ["全部展开", "全部收缩", "复制"])
+    assert.ok(header.textContent?.includes(label), label);
+  const text = () => container.textContent ?? "";
+  assert.doesNotMatch(text(), /HIDDEN_VALUE/);
+
+  fireEvent.click(screen.getByRole("button", { name: "全部展开" }));
+  await waitFor(() => assert.match(text(), /HIDDEN_VALUE/));
+
+  fireEvent.click(screen.getByRole("button", { name: "全部收缩" }));
+  await waitFor(() => assert.doesNotMatch(text(), /HIDDEN_VALUE/));
 });
