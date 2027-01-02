@@ -8,7 +8,7 @@ import AiChatPage from "../src/AiChatPage.tsx";
 vi.mock("../src/chatDock/Panel.tsx", async () => {
   const { createElement } = await import("react");
   return {
-    default: ({ dock, toolbarSlot, toolbarHost }) => {
+    default: ({ dock, toolbarSlot, toolbarHost, closing }) => {
       const { layout } = dock.surface;
       return createElement(
         "aside",
@@ -16,6 +16,9 @@ vi.mock("../src/chatDock/Panel.tsx", async () => {
           className: "chat-dock",
           "data-open": layout.expanded,
           "data-full": layout.mode === "fullscreen",
+          "data-closing": closing || undefined,
+          "aria-hidden": closing || undefined,
+          inert: closing,
         },
         toolbarSlot &&
           createElement("span", {
@@ -131,11 +134,12 @@ test("右侧面板展开时隐藏对话与轨迹标签，收起后恢复", async
   );
 
   fireEvent.click(screen.getByRole("button", { name: "收起面板" }));
-  assert.ok(screen.getByRole("tab", { name: "轨迹" }));
   await act(async () => {
     await new Promise((resolve) => setTimeout(resolve, 300));
   });
   assert.equal(document.querySelector(".chat-dock"), null);
+  assert.ok(screen.getByRole("tab", { name: "对话" }));
+  assert.ok(screen.getByRole("tab", { name: "轨迹" }));
   assert.ok(document.querySelector('.ai-chat-toolbar [aria-label="会话摘要"]'));
   assert.equal(
     document.querySelector(".chat-dock [aria-label='会话摘要']"),
@@ -159,13 +163,15 @@ test("右侧面板收起时保留到缓动结束再卸载", async (t) => {
   const closing = document.querySelector(".chat-dock");
   assert.ok(closing);
   assert.equal(closing.dataset.open, "false");
-  assert.ok(screen.getByRole("tab", { name: "对话" }));
-  // 缓动期间工具栏和摘要入口仍留在面板顶条，结束后一起回到聊天顶栏。
+  assert.equal(closing.dataset.closing, "true");
+  // 缓动期间工具栏和摘要入口仍留在面板顶条，对话/轨迹标签暂不出现。
   assert.ok(document.querySelector('.chat-dock [aria-label="会话摘要"]'));
+  assert.equal(screen.queryByRole("tab", { name: "对话" }), null);
   await act(async () => {
     await new Promise((resolve) => setTimeout(resolve, 300));
   });
   assert.equal(document.querySelector(".chat-dock"), null);
+  assert.ok(screen.getByRole("tab", { name: "对话" }));
   assert.ok(document.querySelector('.ai-chat-toolbar [aria-label="会话摘要"]'));
   fireEvent.click(screen.getByRole("button", { name: "会话文档" }));
   await act(async () => {

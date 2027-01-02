@@ -51,12 +51,14 @@ export default function Panel({
   editing,
   toolbarSlot = false,
   toolbarHost,
+  closing = false,
 }: {
   dock: ChatDock;
   renderTab: TabRenderer;
   editing: boolean;
   toolbarSlot?: boolean;
   toolbarHost?: (node: HTMLElement | null) => void;
+  closing?: boolean;
 }) {
   const { surface, intents } = dock;
   const { layout } = surface;
@@ -66,8 +68,11 @@ export default function Panel({
     <aside
       className="chat-dock"
       aria-label="会话面板"
+      aria-hidden={closing || undefined}
       data-full={full}
       data-open={layout.expanded}
+      data-closing={closing || undefined}
+      inert={closing}
     >
       <svg
         width="0"

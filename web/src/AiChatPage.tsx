@@ -2025,23 +2025,26 @@ export default function AiChatPage({
             {session.title}
           </span>
         )}
-        {section === "chat" && started && !dock.surface.layout.expanded && (
-          <Tabs
-            className="ai-chat-view-tabs"
-            value={traceOpen ? "trajectory" : "chat"}
-            onValueChange={(value) => {
-              setTraceOpen(value === "trajectory");
-              if (value === "trajectory") setTraceVisited(true);
-            }}
-          >
-            <TabsList variant="line" aria-label="会话视图">
-              <TabsTrigger value="chat">对话</TabsTrigger>
-              <TabsTrigger value="trajectory" disabled={!!loadingId}>
-                轨迹
-              </TabsTrigger>
-            </TabsList>
-          </Tabs>
-        )}
+        {section === "chat" &&
+          started &&
+          !dock.surface.layout.expanded &&
+          !closingDock && (
+            <Tabs
+              className="ai-chat-view-tabs"
+              value={traceOpen ? "trajectory" : "chat"}
+              onValueChange={(value) => {
+                setTraceOpen(value === "trajectory");
+                if (value === "trajectory") setTraceVisited(true);
+              }}
+            >
+              <TabsList variant="line" aria-label="会话视图">
+                <TabsTrigger value="chat">对话</TabsTrigger>
+                <TabsTrigger value="trajectory" disabled={!!loadingId}>
+                  轨迹
+                </TabsTrigger>
+              </TabsList>
+            </Tabs>
+          )}
         {section === "mascot" && (
           <MascotChatProfile
             name={mascotName}
