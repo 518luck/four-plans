@@ -1,9 +1,15 @@
 import { errorFields, logger } from "../../../shared/logger.ts";
 import { useRef, useState, type ReactNode } from "react";
 import { Copy, X } from "lucide-react";
+import {
+  JsonTree,
+  type JsonTreeLabels,
+  type JsonTreeProps,
+} from "@deepseek-ai/dsh-client-ui-primitives/src/client/JsonTree.tsx";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { Button } from "@/components/ui/button";
 import ChatMarkdown from "../ChatMarkdown";
+import { readPreference, savePreference } from "../localPreferences";
 import {
   extensionName,
   kinds,
@@ -13,35 +19,26 @@ import { codeProgram } from "./code-program";
 import { Kind } from "./Kind";
 import css from "./TrajectoryTable.module.css";
 
-function tree(value: unknown, depth = 0): ReactNode {
-  if (!value || typeof value !== "object") {
-    const text = typeof value === "string" ? value : JSON.stringify(value);
-    return text.split("\n").length > 12 ? (
-      <details>
-        <summary>{text.split("\n").slice(0, 12).join("\n")}…</summary>
-        {text}
-      </details>
-    ) : (
-      text
-    );
-  }
-  const entries = Object.entries(value);
-  if (!entries.length) return JSON.stringify(value);
-  return (
-    <details open={depth < 2}>
-      <summary>
-        {Array.isArray(value)
-          ? "[" + entries.length + "]"
-          : "{" + entries.length + "}"}
-      </summary>
-      {entries.map(([key, child]) => (
-        <div className={css.branch} key={key}>
-          <b>{key}</b> {tree(child, depth + 1)}
-        </div>
-      ))}
-    </details>
-  );
-}
+const wrapPreference = "four-plans.trajectory.jsonStringWrapping";
+const jsonTreeLabels: JsonTreeLabels = {
+  copyValue: "复制值",
+  copyJson: "复制 JSON",
+  copyPath: "复制路径",
+  copyPrettyJson: "复制格式化 JSON",
+  copyCompactJson: "复制压缩 JSON",
+  copied: "已复制",
+  copyFailed: "复制失败",
+  collapseNode: "收起",
+  expandNode: "展开",
+  copyButtonTitle: (action) => `复制：${action}`,
+};
+const jsonStringWrapping: NonNullable<JsonTreeProps["stringWrapping"]> = {
+  label: "自动换行",
+  getDefault: () => readPreference(wrapPreference) === "true",
+  setDefault: (wrapped) => {
+    savePreference(wrapPreference, String(wrapped));
+  },
+};
 
 function Payload({
   text,
@@ -53,10 +50,12 @@ function Payload({
   lines?: boolean;
 }) {
   const [status, setStatus] = useState("");
-  let json: unknown;
+  let json: object | undefined;
   if (!plain && /^[\s]*[\[{]/.test(text)) {
     try {
-      json = JSON.parse(text);
+      const parsed: unknown = JSON.parse(text);
+      if (parsed !== null && typeof parsed === "object")
+        json = parsed as object;
     } catch {
       /* Truncated and non-JSON results stay readable. */
     }
@@ -84,17 +83,25 @@ function Payload({
           {status || "复制"}
         </Button>
       </div>
-      <div className={css.raw}>
-        {lines
-          ? text.split(/\r?\n/).map((line, i) => (
-              <span key={i} className={css.codeLine}>
-                {line}
-              </span>
-            ))
-          : json === undefined
-            ? text
-            : tree(json)}
-      </div>
+      {lines ? (
+        <div className={css.raw}>
+          {text.split(/\r?\n/).map((line, i) => (
+            <span key={i} className={css.codeLine}>
+              {line}
+            </span>
+          ))}
+        </div>
+      ) : json !== undefined ? (
+        <JsonTree
+          data={json}
+          label="JSON 内容"
+          labels={jsonTreeLabels}
+          collapsedStringLines={12}
+          stringWrapping={jsonStringWrapping}
+        />
+      ) : (
+        <div className={css.raw}>{text}</div>
+      )}
     </div>
   );
 }

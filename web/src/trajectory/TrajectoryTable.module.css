@@ -994,13 +994,6 @@
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
-.branch {
-  margin-left: 14px;
-}
-.branch b {
-  font-weight: 500;
-  color: var(--dsw-alias-state-business-primary);
-}
 .detailBody summary {
   cursor: pointer;
 }

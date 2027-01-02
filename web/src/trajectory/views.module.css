@@ -73,6 +73,16 @@
     rgb(39, 36, 31)
   );
   --dsw-alias-trajectory-accent: rgb(59, 130, 246);
+  --dsw-alias-json-tree-hover: light-dark(
+    rgb(60 64 67 / 4%),
+    rgb(232 234 237 / 5%)
+  );
+  --dsw-alias-json-tree-icon: light-dark(#5f6368, #9aa0a6);
+  --dsw-alias-json-tree-keyword: light-dark(#1c00cf, #99c8ff);
+  --dsw-alias-json-tree-number: light-dark(#1c00cf, #99c8ff);
+  --dsw-alias-json-tree-property: light-dark(#881391, #5db0d7);
+  --dsw-alias-json-tree-punctuation: light-dark(#202124, #e8eaed);
+  --dsw-alias-json-tree-string: light-dark(#c41a16, #f28b82);
   --dsw-radius-sm: 8px;
   --dsw-radius-xs: 4px;
   --ds-ease-in-out: cubic-bezier(0.4, 0, 0.2, 1);
